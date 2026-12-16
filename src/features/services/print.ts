@@ -9,6 +9,7 @@ type BuildServiceDocumentPrintHtmlParams = {
   lines: ServiceDocumentLine[];
   attachments?: ServiceDocumentAttachment[];
   companySettings: CompanySettings;
+  forPrinting?: boolean;
 };
 
 function buildServiceRows(lines: ServiceDocumentLine[], showLinePrices: boolean, currencyCode: string) {
@@ -82,8 +83,10 @@ export function buildServiceDocumentPrintHtml({
   lines,
   attachments = [],
   companySettings,
+  forPrinting = false,
 }: BuildServiceDocumentPrintHtmlParams) {
   const isRemito = document.type === "REMITO";
+  const largePaper = isRemito && forPrinting;
   const documentLabel = isRemito ? "Remito de servicio" : "Presupuesto de servicio";
   const documentNumber = `${SERVICE_DOCUMENT_PREFIX}-${String(document.number).padStart(6, "0")}`;
   const legalName = companySettings.legal_name ?? companySettings.app_name ?? "Stock Sur";
@@ -104,8 +107,8 @@ export function buildServiceDocumentPrintHtml({
   ${PRINT_FAVICON_TAG}
   <style>
     @page{size:A4 portrait;margin:0}
-    @page service-remito{size:A4 portrait;margin:8mm 0}
-    @page service-remito:first{margin-top:0}
+    ${largePaper ? `@page service-remito{size:A4 portrait;margin:10mm 0}
+    @page service-remito:first{margin-top:0}` : ""}
     *{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
     html,body{margin:0;padding:0}
     body{font-family:Inter,Arial,sans-serif;color:#101828;background:#e7ebf0}
@@ -193,26 +196,6 @@ export function buildServiceDocumentPrintHtml({
     .is-service-quote .grand-total strong{font-size:21px}
     .signature-line{padding-top:8mm;border-top:1px solid #cbd5e1;text-align:center}
     .footer{display:flex;justify-content:space-between;gap:5mm;margin-top:4mm;padding-top:2.5mm;border-top:1px solid #e2e8f0;color:#64748b;font-size:7.7px;line-height:1.3}
-    .is-service-remito .brand-sub,.is-service-remito .company-meta{font-size:9pt}
-    .is-service-remito .company-meta{grid-template-columns:1fr}
-    .is-service-remito .brand-title{overflow-wrap:anywhere}
-    .is-service-remito .doc-kind{font-size:15pt}
-    .is-service-remito .doc-number{font-size:11pt}
-    .is-service-remito .doc-kicker,.is-service-remito .badge-line span,.is-service-remito .meta-line span,
-    .is-service-remito .box-title,.is-service-remito .text-block strong,.is-service-remito .condition span,
-    .is-service-remito .section-head .section-title,.is-service-remito .line-count,
-    .is-service-remito .grand-total span,.is-service-remito .exchange-note strong{font-size:9pt}
-    .is-service-remito .badge-line strong,.is-service-remito .meta-line strong,
-    .is-service-remito .text-block div,.is-service-remito .condition strong,.is-service-remito .totals-line,
-    .is-service-remito .exchange-note,.is-service-remito .attachment-card figcaption{font-size:10pt}
-    .is-service-remito .attachment-card p,.is-service-remito .signature-row,.is-service-remito .footer{font-size:9pt}
-    .is-service-remito .meta-line{grid-template-columns:27mm minmax(0,1fr)}
-    .is-service-remito .doc-meta>*,.is-service-remito .condition strong,.is-service-remito .footer>*{overflow-wrap:anywhere}
-    .is-service-remito th{font-size:9pt;letter-spacing:.03em}
-    .is-service-remito td{font-size:10.5pt;line-height:1.25}
-    .is-service-remito.density-compact td,.is-service-remito.density-dense td{font-size:10pt;line-height:1.2}
-    .is-service-remito .section-row td{font-size:10.5pt}
-    .is-service-remito .grand-total strong{font-size:16pt}
     .print-action{display:block;margin:5mm auto 0;border:0;border-radius:999px;background:#0f172a;color:#fff;padding:10px 16px;font-size:13px;font-weight:750;box-shadow:0 10px 22px rgba(15,23,42,.20);cursor:pointer}
     .avoid-break{break-inside:avoid;page-break-inside:avoid}
     @media print{
@@ -220,17 +203,48 @@ export function buildServiceDocumentPrintHtml({
       .preview-shell{width:210mm;padding:0}
       .sheet{width:210mm;min-height:297mm;border:0;border-radius:0;box-shadow:none}
       .content{min-height:calc(297mm - 4px)}
-      .is-service-remito.sheet{page:service-remito;display:block;min-height:0;overflow:visible}
-      .is-service-remito .content{display:block;min-height:0}
-      .is-service-remito .summary-row{break-inside:avoid}
-      .is-service-remito .signature-row{break-inside:avoid}
+      ${largePaper ? `
+      .large-paper.sheet{page:service-remito;display:block;min-height:0;overflow:visible}
+      .large-paper .content{display:block;min-height:0;padding:8mm 10mm 3mm}
+      .large-paper .header{grid-template-columns:minmax(0,1fr) 67mm;gap:5mm}
+      .large-paper .brand{grid-template-columns:38mm minmax(0,1fr);gap:4mm}
+      .large-paper .brand-mark{min-height:32mm}
+      .large-paper .brand-title{font-size:17pt;overflow-wrap:anywhere}
+      .large-paper .brand-sub,.large-paper .company-meta{font-size:11pt}
+      .large-paper .company-meta{grid-template-columns:1fr}
+      .large-paper .doc-kind{font-size:17pt}
+      .large-paper .doc-number{font-size:14pt}
+      .large-paper .doc-kicker,.large-paper .badge-line span,.large-paper .meta-line span,
+      .large-paper .box-title,.large-paper .text-block strong,.large-paper .condition span,
+      .large-paper .section-head .section-title,.large-paper .line-count,
+      .large-paper .grand-total span,.large-paper .exchange-note strong{font-size:11pt;letter-spacing:.035em}
+      .large-paper .badge-line strong,.large-paper .meta-line strong,
+      .large-paper .text-block div,.large-paper .condition strong,.large-paper .totals-line,
+      .large-paper .exchange-note,.large-paper .attachment-card figcaption{font-size:13pt}
+      .large-paper .attachment-card p,.large-paper .signature-row,.large-paper .footer{font-size:11pt}
+      .large-paper .meta-line{grid-template-columns:28mm minmax(0,1fr)}
+      .large-paper .doc-meta>*,.large-paper .condition strong,.large-paper .footer>*{overflow-wrap:anywhere}
+      .large-paper th{font-size:11pt;letter-spacing:0}
+      .large-paper td,.large-paper.density-compact td,.large-paper.density-dense td{height:auto;font-size:14pt;line-height:1.18}
+      .large-paper.density-dense td{padding-block:.6mm}
+      .large-paper .section-row td{font-size:14pt}
+      .large-paper .c-index{font-size:11pt;width:10mm}
+      .large-paper .c-qty{width:19mm}
+      .large-paper .c-unit{width:15mm}
+      .large-paper .c-money{width:40mm}
+      .large-paper .c-qty,.large-paper .c-unit,.large-paper .c-money{overflow-wrap:anywhere;white-space:normal}
+      .large-paper .paper-close{break-inside:avoid}
+      .large-paper .summary-row{grid-template-columns:minmax(0,1fr) 68mm}
+      .large-paper .grand-total strong{font-size:20pt}
+      .large-paper .signature-row{break-inside:avoid}
+      ` : ""}
       .print-action{display:none}
     }
   </style>
 </head>
 <body>
   <div class="preview-shell">
-    <article class="sheet ${isRemito ? "tone-service is-service-remito" : "tone-service-quote is-service-quote"} ${densityClass}">
+    <article class="sheet ${isRemito ? "tone-service is-service-remito" : "tone-service-quote is-service-quote"} ${densityClass}${largePaper ? " large-paper" : ""}">
       <div class="top-rule"></div>
       <div class="content">
         <header class="header avoid-break">
@@ -305,6 +319,7 @@ export function buildServiceDocumentPrintHtml({
         ${document.closing_text ? `<section class="text-block avoid-break"><strong>Cierre</strong><div>${escapeHtmlWithLineBreaks(document.closing_text)}</div></section>` : ""}
         ${buildAttachments(attachments)}
 
+        ${largePaper ? '<div class="paper-close">' : ""}
         <section class="summary-row avoid-break">
           <div class="signature-row">
             <div class="signature-line">Recibi conforme</div>
@@ -323,6 +338,7 @@ export function buildServiceDocumentPrintHtml({
           <span>Generado por ${escapeHtml(companySettings.app_name)}</span>
           <span>${escapeHtml(companySettings.document_footer ?? "Este documento no reemplaza comprobantes fiscales")}</span>
         </footer>
+        ${largePaper ? "</div>" : ""}
       </div>
     </article>
     <button class="print-action" onclick="window.print()">Imprimir / Guardar PDF</button>

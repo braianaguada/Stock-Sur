@@ -122,9 +122,8 @@ export function ServiceDocumentPreviewDialog({
   onOpenPrint,
 }: ServiceDocumentPreviewDialogProps) {
   const [mobilePanel, setMobilePanel] = useState<"document" | "history">("document");
-  const isRemito = previewDocument?.type === "REMITO";
-  const documentTitle = isRemito ? "Remito de servicio" : "Presupuesto de servicio";
-  const previewTitle = isRemito
+  const documentTitle = previewDocument?.type === "REMITO" ? "Remito de servicio" : "Presupuesto de servicio";
+  const previewTitle = previewDocument?.type === "REMITO"
     ? "Vista previa del remito de servicio"
     : "Vista previa del presupuesto de servicio";
   const brandName = settings.app_name || settings.legal_name || "Stock Sur";
@@ -147,7 +146,7 @@ export function ServiceDocumentPreviewDialog({
         {previewDocument ? (
           <div className="grid min-h-0 flex-1 gap-4 overflow-hidden p-2 sm:p-4 xl:grid-cols-[minmax(0,1.85fr)_minmax(330px,390px)]">
             <div className={`${mobilePanel === "document" ? "block" : "hidden"} min-h-0 min-w-0 overflow-y-auto [scrollbar-gutter:stable] xl:block xl:pr-1`}>
-              <section className={`mx-auto min-h-full max-w-[1050px] overflow-hidden rounded-2xl border border-slate-300 bg-white shadow-xl ${isRemito ? "[--preview-label:0.75rem] [--preview-small:0.875rem] [--preview-body:1rem]" : ""}`}>
+              <section className="mx-auto min-h-full max-w-[1050px] overflow-hidden rounded-2xl border border-slate-300 bg-white shadow-xl">
                 <div className={`h-2 bg-gradient-to-r ${SERVICE_PREVIEW_ACCENT_CLASS[previewDocument.type]}`} />
 
                 <div className="grid gap-5 border-b border-slate-200 px-4 py-5 sm:px-6 lg:grid-cols-[minmax(0,1.2fr)_minmax(310px,.8fr)]">
@@ -160,10 +159,10 @@ export function ServiceDocumentPreviewDialog({
                       )}
                     </div>
                     <div className="min-w-0">
-                      <p className="text-[length:var(--preview-label,10px)] font-bold uppercase tracking-[0.26em] text-slate-400">Documentacion comercial</p>
+                      <p className="text-[10px] font-bold uppercase tracking-[0.26em] text-slate-400">Documentacion comercial</p>
                       <h3 className="mt-2 text-2xl font-black tracking-tight text-slate-950">{legalName}</h3>
-                      <p className="mt-1 text-[length:var(--preview-body,0.875rem)] font-medium text-slate-500">{settings.document_tagline ?? "Servicios tecnicos y presupuestos"}</p>
-                      <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[length:var(--preview-small,0.75rem)] leading-4 text-slate-500">
+                      <p className="mt-1 text-sm font-medium text-slate-500">{settings.document_tagline ?? "Servicios tecnicos y presupuestos"}</p>
+                      <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500">
                         {settings.tax_id ? <span>CUIT {settings.tax_id}</span> : null}
                         {settings.phone ? <span>{settings.phone}</span> : null}
                         {settings.email ? <span>{settings.email}</span> : null}
@@ -174,14 +173,14 @@ export function ServiceDocumentPreviewDialog({
                   <div className="rounded-2xl bg-slate-950 p-4 text-white shadow-sm">
                     <div className="flex items-start justify-between gap-3">
                       <div>
-                        <p className="text-[length:var(--preview-label,10px)] font-bold uppercase tracking-[0.26em] text-slate-400">Servicio</p>
+                        <p className="text-[10px] font-bold uppercase tracking-[0.26em] text-slate-400">Servicio</p>
                         <h4 className="mt-2 text-2xl font-black tracking-tight">{documentTitle}</h4>
                       </div>
                       <StatusBadge tone={SERVICE_PREVIEW_STATUS_TONE[previewDocument.status]}>
                         {SERVICE_STATUS_LABEL[previewDocument.status]}
                       </StatusBadge>
                     </div>
-                    <div className="mt-5 grid grid-cols-2 gap-3 text-[length:var(--preview-small,0.75rem)] leading-4">
+                    <div className="mt-5 grid grid-cols-2 gap-3 text-xs">
                       <div>
                         <p className="font-bold uppercase tracking-[0.18em] text-slate-500">Numero</p>
                         <p className="mt-1 font-semibold">{formatDocumentNumber(previewDocument)}</p>
@@ -221,21 +220,21 @@ export function ServiceDocumentPreviewDialog({
                   <section>
                     <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
                       <div>
-                        <p className="text-[length:var(--preview-label,10px)] font-black uppercase tracking-[0.26em] text-slate-400">Trabajos</p>
-                        <p className="mt-1 text-[length:var(--preview-body,0.875rem)] text-slate-500">Detalle del servicio presupuestado.</p>
+                        <p className="text-[10px] font-black uppercase tracking-[0.26em] text-slate-400">Trabajos</p>
+                        <p className="mt-1 text-sm text-slate-500">Detalle del servicio presupuestado.</p>
                       </div>
-                      <p className="text-[length:var(--preview-small,0.75rem)] leading-4 font-semibold text-slate-500">{previewLines.length} item{previewLines.length === 1 ? "" : "s"}</p>
+                      <p className="text-xs font-semibold text-slate-500">{previewLines.length} item{previewLines.length === 1 ? "" : "s"}</p>
                     </div>
                     <div className="overflow-x-auto rounded-xl border border-slate-200">
                       <Table className="min-w-[680px]">
                         <TableHeader className="bg-slate-950">
                           <TableRow className="border-slate-800 hover:bg-slate-950">
-                            <TableHead className="h-9 w-10 text-[length:var(--preview-small,0.75rem)] leading-4 font-black uppercase tracking-[0.18em] text-slate-300">#</TableHead>
-                            <TableHead className="h-9 text-[length:var(--preview-small,0.75rem)] leading-4 font-black uppercase tracking-[0.18em] text-slate-300">Descripcion</TableHead>
-                            <TableHead className="h-9 w-20 text-right text-[length:var(--preview-small,0.75rem)] leading-4 font-black uppercase tracking-[0.18em] text-slate-300">Cant.</TableHead>
-                            <TableHead className="h-9 w-20 text-[length:var(--preview-small,0.75rem)] leading-4 font-black uppercase tracking-[0.18em] text-slate-300">Unidad</TableHead>
-                            {showLinePrices ? <TableHead className="h-9 w-28 text-right text-[length:var(--preview-small,0.75rem)] leading-4 font-black uppercase tracking-[0.18em] text-slate-300">P. unit.</TableHead> : null}
-                            {showLinePrices ? <TableHead className="h-9 w-28 text-right text-[length:var(--preview-small,0.75rem)] leading-4 font-black uppercase tracking-[0.18em] text-slate-300">Total</TableHead> : null}
+                            <TableHead className="h-9 w-10 text-xs font-black uppercase tracking-[0.18em] text-slate-300">#</TableHead>
+                            <TableHead className="h-9 text-xs font-black uppercase tracking-[0.18em] text-slate-300">Descripcion</TableHead>
+                            <TableHead className="h-9 w-20 text-right text-xs font-black uppercase tracking-[0.18em] text-slate-300">Cant.</TableHead>
+                            <TableHead className="h-9 w-20 text-xs font-black uppercase tracking-[0.18em] text-slate-300">Unidad</TableHead>
+                            {showLinePrices ? <TableHead className="h-9 w-28 text-right text-xs font-black uppercase tracking-[0.18em] text-slate-300">P. unit.</TableHead> : null}
+                            {showLinePrices ? <TableHead className="h-9 w-28 text-right text-xs font-black uppercase tracking-[0.18em] text-slate-300">Total</TableHead> : null}
                           </TableRow>
                         </TableHeader>
                         <TableBody>
@@ -243,21 +242,21 @@ export function ServiceDocumentPreviewDialog({
                             previewLines.map((line, index) => (line.line_type ?? "ITEM") !== "ITEM" ? (
                               <TableRow key={line.id ?? `${line.sort_order}-${line.description}`} className="border-slate-200 bg-white">
                                 <TableCell aria-hidden="true" className="w-10 py-1" />
-                                <TableCell colSpan={showLinePrices ? 5 : 3} className={`${(line.line_type ?? "ITEM") === "TITLE" ? "py-1.5 text-[length:var(--preview-body,0.875rem)] text-slate-950" : "py-1 text-[length:var(--preview-small,0.75rem)] leading-4 text-slate-700"} ${line.is_bold ? "font-bold" : "font-normal"} ${line.is_underlined ? "underline underline-offset-2" : ""}`}>{line.description}</TableCell>
+                                <TableCell colSpan={showLinePrices ? 5 : 3} className={`${(line.line_type ?? "ITEM") === "TITLE" ? "py-1.5 text-sm text-slate-950" : "py-1 text-xs text-slate-700"} ${line.is_bold ? "font-bold" : "font-normal"} ${line.is_underlined ? "underline underline-offset-2" : ""}`}>{line.description}</TableCell>
                               </TableRow>
                             ) : (
                               <TableRow key={line.id ?? `${line.sort_order}-${line.description}`} className="border-slate-200">
-                                <TableCell className="py-2 text-[length:var(--preview-small,0.75rem)] leading-4 font-semibold text-slate-500">{previewLines.slice(0, index + 1).filter((candidate) => (candidate.line_type ?? "ITEM") === "ITEM").length}</TableCell>
-                                <TableCell className="py-2 text-[length:var(--preview-body,0.875rem)] font-semibold leading-5 text-slate-950">{line.description || "-"}</TableCell>
-                                <TableCell className="py-2 text-right text-[length:var(--preview-body,0.875rem)] text-slate-700">{line.quantity ?? "-"}</TableCell>
-                                <TableCell className="py-2 text-[length:var(--preview-body,0.875rem)] text-slate-700">{line.unit || "-"}</TableCell>
-                                {showLinePrices ? <TableCell className="py-2 text-right text-[length:var(--preview-body,0.875rem)] text-slate-700">{formatMoney(line.unit_price ?? 0, previewDocument.currency)}</TableCell> : null}
-                                {showLinePrices ? <TableCell className="py-2 text-right text-[length:var(--preview-body,0.875rem)] font-black text-slate-950">{formatMoney(line.line_total ?? 0, previewDocument.currency)}</TableCell> : null}
+                                <TableCell className="py-2 text-xs font-semibold text-slate-500">{previewLines.slice(0, index + 1).filter((candidate) => (candidate.line_type ?? "ITEM") === "ITEM").length}</TableCell>
+                                <TableCell className="py-2 text-sm font-semibold leading-5 text-slate-950">{line.description || "-"}</TableCell>
+                                <TableCell className="py-2 text-right text-sm text-slate-700">{line.quantity ?? "-"}</TableCell>
+                                <TableCell className="py-2 text-sm text-slate-700">{line.unit || "-"}</TableCell>
+                                {showLinePrices ? <TableCell className="py-2 text-right text-sm text-slate-700">{formatMoney(line.unit_price ?? 0, previewDocument.currency)}</TableCell> : null}
+                                {showLinePrices ? <TableCell className="py-2 text-right text-sm font-black text-slate-950">{formatMoney(line.line_total ?? 0, previewDocument.currency)}</TableCell> : null}
                               </TableRow>
                             ))
                           ) : (
                             <TableRow>
-                              <TableCell colSpan={showLinePrices ? 6 : 4} className="py-6 text-center text-[length:var(--preview-body,0.875rem)] text-slate-500">Sin trabajos cargados</TableCell>
+                              <TableCell colSpan={showLinePrices ? 6 : 4} className="py-6 text-center text-sm text-slate-500">Sin trabajos cargados</TableCell>
                             </TableRow>
                           )}
                         </TableBody>
@@ -270,13 +269,13 @@ export function ServiceDocumentPreviewDialog({
                       <PreviewTextSection title="Cierre" value={previewDocument.closing_text} />
                       {previewAttachments.filter((attachment) => attachment.include_in_print).length > 0 ? (
                         <section className="rounded-xl border border-slate-200 bg-white p-4">
-                          <p className="text-[length:var(--preview-label,10px)] font-black uppercase tracking-[0.26em] text-slate-400">Imagenes / referencias</p>
+                          <p className="text-[10px] font-black uppercase tracking-[0.26em] text-slate-400">Imagenes / referencias</p>
                           <div className="mt-3 grid gap-3 sm:grid-cols-2">
                             {previewAttachments.filter((attachment) => attachment.include_in_print).map((attachment) => (
                               <figure key={attachment.id} className="rounded-lg border border-slate-200 bg-slate-50 p-2">
                                 {attachment.signed_url ? <img src={attachment.signed_url} alt={attachment.title || attachment.file_name} className="h-36 w-full rounded-md object-contain" /> : null}
-                                {attachment.title ? <figcaption className="mt-2 text-[length:var(--preview-small,0.75rem)] leading-4 font-bold text-slate-900">{attachment.title}</figcaption> : null}
-                                {attachment.description ? <p className="mt-1 text-[length:var(--preview-small,0.75rem)] leading-4 text-slate-500">{attachment.description}</p> : null}
+                                {attachment.title ? <figcaption className="mt-2 text-xs font-bold text-slate-900">{attachment.title}</figcaption> : null}
+                                {attachment.description ? <p className="mt-1 text-xs text-slate-500">{attachment.description}</p> : null}
                               </figure>
                             ))}
                           </div>
@@ -284,19 +283,19 @@ export function ServiceDocumentPreviewDialog({
                       ) : null}
                     </div>
                     <div className={`self-start rounded-2xl border border-slate-200 border-t-4 bg-slate-50 p-4 ${SERVICE_PREVIEW_TOTAL_ACCENT_CLASS[previewDocument.type]}`}>
-                      <div className="flex items-center justify-between border-b border-slate-200 pb-2 text-[length:var(--preview-body,0.875rem)] text-slate-600">
+                      <div className="flex items-center justify-between border-b border-slate-200 pb-2 text-sm text-slate-600">
                         <span>Subtotal sin IVA</span>
                         <span className="font-semibold text-slate-950">{formatMoney(previewDocument.subtotal ?? previewDocument.total ?? 0, previewDocument.currency)}</span>
                       </div>
-                      <div className="flex items-center justify-between border-b border-slate-200 py-2 text-[length:var(--preview-body,0.875rem)] text-slate-600">
+                      <div className="flex items-center justify-between border-b border-slate-200 py-2 text-sm text-slate-600">
                         <span>{previewDocument.include_tax ? `IVA (${Number(previewDocument.tax_rate ?? 0).toLocaleString("es-AR")}%)` : "IVA"}</span>
                         <span className="font-semibold text-slate-500">{previewDocument.include_tax ? formatMoney(previewDocument.tax_total ?? 0, previewDocument.currency) : "No incluido"}</span>
                       </div>
                       <div className="pt-3">
-                        <p className="text-[length:var(--preview-label,10px)] font-black uppercase tracking-[0.22em] text-slate-400">{previewDocument.include_tax ? "Total con IVA" : "Total sin IVA"}</p>
+                        <p className="text-[10px] font-black uppercase tracking-[0.22em] text-slate-400">{previewDocument.include_tax ? "Total con IVA" : "Total sin IVA"}</p>
                         <p className="mt-1 text-3xl font-black tracking-tight text-slate-950">{formatMoney(previewDocument.total ?? 0, previewDocument.currency)}</p>
                         {previewDocument.currency === "USD" && previewDocument.exchange_rate ? (
-                          <p className="mt-2 text-[length:var(--preview-small,0.75rem)] font-semibold leading-5 text-slate-600">
+                          <p className="mt-2 text-xs font-semibold leading-5 text-slate-600">
                             BNA: 1 USD = {formatMoney(previewDocument.exchange_rate, "ARS")} · Estimado {formatMoney(Number(previewDocument.total ?? 0) * Number(previewDocument.exchange_rate), "ARS")}
                           </p>
                         ) : null}
@@ -391,7 +390,7 @@ export function ServiceDocumentPreviewDialog({
 function PreviewPanel({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="rounded-xl border border-slate-200 bg-slate-50 p-4">
-      <p className="text-[length:var(--preview-label,10px)] font-black uppercase tracking-[0.26em] text-slate-400">{title}</p>
+      <p className="text-[10px] font-black uppercase tracking-[0.26em] text-slate-400">{title}</p>
       <div className="mt-3 space-y-2">{children}</div>
     </section>
   );
@@ -400,8 +399,8 @@ function PreviewPanel({ title, children }: { title: string; children: ReactNode 
 function PreviewFact({ label, value, strong = false }: { label: string; value: string; strong?: boolean }) {
   return (
     <div className="grid grid-cols-[94px_minmax(0,1fr)] gap-3 border-b border-slate-200 pb-1.5 last:border-b-0 last:pb-0">
-      <span className="text-[length:var(--preview-label,10px)] font-black uppercase tracking-[0.18em] text-slate-400">{label}</span>
-      <span className={strong ? "text-[length:var(--preview-body,0.875rem)] font-black text-slate-950" : "text-[length:var(--preview-body,0.875rem)] font-semibold text-slate-700"}>{value}</span>
+      <span className="text-[10px] font-black uppercase tracking-[0.18em] text-slate-400">{label}</span>
+      <span className={strong ? "text-sm font-black text-slate-950" : "text-sm font-semibold text-slate-700"}>{value}</span>
     </div>
   );
 }
@@ -409,8 +408,8 @@ function PreviewFact({ label, value, strong = false }: { label: string; value: s
 function PreviewTextSection({ title, value }: { title: string; value: string | null }) {
   return (
     <section className="rounded-xl border border-slate-200 bg-white p-4">
-      <p className="text-[length:var(--preview-label,10px)] font-black uppercase tracking-[0.26em] text-slate-400">{title}</p>
-      <p className="mt-2 whitespace-pre-line text-[length:var(--preview-body,0.875rem)] font-medium leading-6 text-slate-700">{value?.trim() || "-"}</p>
+      <p className="text-[10px] font-black uppercase tracking-[0.26em] text-slate-400">{title}</p>
+      <p className="mt-2 whitespace-pre-line text-sm font-medium leading-6 text-slate-700">{value?.trim() || "-"}</p>
     </section>
   );
 }

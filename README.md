@@ -1,7 +1,7 @@
-### Legibilidad de remitos de servicio
+### Letra grande al imprimir remitos de Servicios
 
-- Solo los remitos de Servicios muestran renglones y datos con tipografía más grande en la vista previa, impresión y PDF. Los presupuestos y remitos comerciales conservan su tamaño.
-- El PDF sigue en A4 y las tablas largas continúan en varias páginas sin reducir los renglones por debajo de 10 pt. Sin migraciones ni cambios contables.
+- Solo al usar **Imprimir** en los remitos de Servicios: renglones de 14 pt, datos principales de 13 pt y total de 20 pt en papel. La vista previa en pantalla y **Guardar PDF** conservan el formato anterior.
+- Impresión A4 con encabezados de tabla repetidos al continuar en otra hoja, sin achicar los renglones. No cambia presupuestos, remitos comerciales, migraciones ni reglas contables.
 
 ### Emitir y compartir presupuestos de documentos
 

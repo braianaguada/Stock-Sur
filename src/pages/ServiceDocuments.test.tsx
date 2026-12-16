@@ -7,6 +7,7 @@ const supabaseInvokeMock = vi.hoisted(() => vi.fn());
 const choosePdfSaveTargetMock = vi.hoisted(() => vi.fn());
 const savePrintHtmlAsPdfMock = vi.hoisted(() => vi.fn());
 const serviceDocumentsParamsMock = vi.hoisted(() => vi.fn());
+let documentType: "QUOTE" | "REMITO" = "QUOTE";
 
 vi.mock("@/components/AppLayout", () => ({ AppLayout: ({ children }: { children: ReactNode }) => <>{children}</> }));
 vi.mock("@/components/common/CompanyAccessNotice", () => ({ CompanyAccessNotice: ({ description }: { description: string }) => <div>{description}</div> }));
@@ -52,6 +53,7 @@ vi.mock("@/features/services/hooks/useServiceDocuments", () => ({
     documents: [
       {
         id: "doc-1",
+        type: documentType,
         customer_id: "cust-1",
         number: 12,
         issue_date: "2026-04-29",
@@ -62,6 +64,7 @@ vi.mock("@/features/services/hooks/useServiceDocuments", () => ({
     ],
     selectedDocument: {
       id: "doc-1",
+      type: documentType,
       customer_id: "cust-1",
       number: 12,
       issue_date: "2026-04-29",
@@ -117,6 +120,8 @@ describe("ServiceDocumentsPage", () => {
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    documentType = "QUOTE";
     supabaseInvokeMock.mockReset();
     choosePdfSaveTargetMock.mockReset();
     savePrintHtmlAsPdfMock.mockReset();
@@ -159,6 +164,26 @@ describe("ServiceDocumentsPage", () => {
       proof: { mode: "authenticated", kind: "service", documentId: "doc-1" },
       target,
     })));
+  });
+
+  it("passes large paper styling to print, not to the preview or PDF download", async () => {
+    documentType = "REMITO";
+    const write = vi.fn();
+    vi.stubGlobal("open", vi.fn(() => ({ document: { open: vi.fn(), write, close: vi.fn() }, focus: vi.fn(), close: vi.fn() })));
+    choosePdfSaveTargetMock.mockResolvedValue({ handle: null });
+    savePrintHtmlAsPdfMock.mockResolvedValue(undefined);
+
+    renderPage();
+    fireEvent.click(screen.getAllByTitle("Vista previa")[0]);
+    expect(screen.getByText("Vista previa del remito de servicio")).toBeInTheDocument();
+    expect(screen.getByText("Trabajo")).toHaveClass("text-sm");
+    fireEvent.click(screen.getByText("Abrir impresión"));
+    await waitFor(() => expect(write).toHaveBeenCalledWith(expect.stringContaining("density-normal large-paper")));
+
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    fireEvent.click(screen.getAllByTitle("Guardar PDF")[0]);
+    await waitFor(() => expect(savePrintHtmlAsPdfMock).toHaveBeenCalled());
+    expect(savePrintHtmlAsPdfMock.mock.lastCall?.[0].html).not.toContain("large-paper");
   });
 
   it("uses an in-app confirmation before changing document status", () => {
