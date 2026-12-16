@@ -1,3 +1,8 @@
+### Legibilidad de remitos de servicio
+
+- Solo los remitos de Servicios muestran renglones y datos con tipografía más grande en la vista previa, impresión y PDF. Los presupuestos y remitos comerciales conservan su tamaño.
+- El PDF sigue en A4 y las tablas largas continúan en varias páginas sin reducir los renglones por debajo de 10 pt. Sin migraciones ni cambios contables.
+
 ### Emitir y compartir presupuestos de documentos
 
 - Al crear un presupuesto, `Emitir y compartir` emite y prepara el mensaje con numero definitivo, importe y enlace publico. `Copiar mensaje` permite pegarlo en el canal elegido.
