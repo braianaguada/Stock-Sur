@@ -33,6 +33,7 @@ export default function PublicServiceDocumentPage() {
     document: payload.document,
     lines: payload.lines,
     attachments: payload.attachments,
+    embedded: true,
     companySettings: { ...DEFAULT_COMPANY_SETTINGS, ...payload.company },
   });
   const savePdf = async () => {
@@ -55,8 +56,8 @@ export default function PublicServiceDocumentPage() {
 
   return (
     <main className="min-h-screen bg-slate-200">
-      <div className="print-action sticky top-0 z-20 border-b bg-white/95 px-4 py-3 shadow-sm backdrop-blur print:hidden">
-        <div className="mx-auto flex max-w-5xl items-center justify-between gap-3">
+      <div className="sticky top-0 z-20 border-b bg-white/95 px-4 py-3 shadow-sm backdrop-blur print:hidden">
+        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3">
           <div>
             <p className="text-sm font-semibold text-slate-950">Presupuesto de servicio</p>
             <p className="text-xs text-slate-500">Elegí dónde guardar el archivo PDF.</p>

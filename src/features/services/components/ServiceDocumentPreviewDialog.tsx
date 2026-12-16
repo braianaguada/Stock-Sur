@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { CompanySettings } from "@/contexts/company-brand-context";
+import { buildServiceDocumentPrintHtml } from "@/features/services/print";
 import { SERVICE_DOCUMENT_PREFIX, SERVICE_STATUS_LABEL } from "@/features/services/constants";
 import type { ServiceDocument, ServiceDocumentEvent, ServiceDocumentLine, ServiceDocumentStatus } from "@/features/services/types";
 import { formatBusinessDate, formatMoney, formatTimestampDate, formatTimestampTime } from "@/lib/formatters";
@@ -146,6 +147,20 @@ export function ServiceDocumentPreviewDialog({
         {previewDocument ? (
           <div className="grid min-h-0 flex-1 gap-4 overflow-hidden p-2 sm:p-4 xl:grid-cols-[minmax(0,1.85fr)_minmax(330px,390px)]">
             <div className={`${mobilePanel === "document" ? "block" : "hidden"} min-h-0 min-w-0 overflow-y-auto [scrollbar-gutter:stable] xl:block xl:pr-1`}>
+              {previewDocument.type === "QUOTE" ? (
+                <iframe
+                  title="Presupuesto de servicio para el cliente"
+                  className="block h-full min-h-[240px] w-full rounded-xl border border-slate-300 bg-white"
+                  sandbox=""
+                  srcDoc={buildServiceDocumentPrintHtml({
+                    document: previewDocument,
+                    lines: previewLines,
+                    attachments: previewAttachments,
+                    companySettings: settings,
+                    embedded: true,
+                  })}
+                />
+              ) : (
               <section className="mx-auto min-h-full max-w-[1050px] overflow-hidden rounded-2xl border border-slate-300 bg-white shadow-xl">
                 <div className={`h-2 bg-gradient-to-r ${SERVICE_PREVIEW_ACCENT_CLASS[previewDocument.type]}`} />
 
@@ -304,6 +319,7 @@ export function ServiceDocumentPreviewDialog({
                   </div>
                 </div>
               </section>
+              )}
             </div>
 
             <aside className={`${mobilePanel === "history" ? "block" : "hidden"} min-h-0 overflow-y-auto [scrollbar-gutter:stable] xl:block xl:pr-1`}>
