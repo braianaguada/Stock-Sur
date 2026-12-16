@@ -104,6 +104,8 @@ export function buildServiceDocumentPrintHtml({
   ${PRINT_FAVICON_TAG}
   <style>
     @page{size:A4 portrait;margin:0}
+    @page service-remito{size:A4 portrait;margin:8mm 0}
+    @page service-remito:first{margin-top:0}
     *{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
     html,body{margin:0;padding:0}
     body{font-family:Inter,Arial,sans-serif;color:#101828;background:#e7ebf0}
@@ -191,6 +193,26 @@ export function buildServiceDocumentPrintHtml({
     .is-service-quote .grand-total strong{font-size:21px}
     .signature-line{padding-top:8mm;border-top:1px solid #cbd5e1;text-align:center}
     .footer{display:flex;justify-content:space-between;gap:5mm;margin-top:4mm;padding-top:2.5mm;border-top:1px solid #e2e8f0;color:#64748b;font-size:7.7px;line-height:1.3}
+    .is-service-remito .brand-sub,.is-service-remito .company-meta{font-size:9pt}
+    .is-service-remito .company-meta{grid-template-columns:1fr}
+    .is-service-remito .brand-title{overflow-wrap:anywhere}
+    .is-service-remito .doc-kind{font-size:15pt}
+    .is-service-remito .doc-number{font-size:11pt}
+    .is-service-remito .doc-kicker,.is-service-remito .badge-line span,.is-service-remito .meta-line span,
+    .is-service-remito .box-title,.is-service-remito .text-block strong,.is-service-remito .condition span,
+    .is-service-remito .section-head .section-title,.is-service-remito .line-count,
+    .is-service-remito .grand-total span,.is-service-remito .exchange-note strong{font-size:9pt}
+    .is-service-remito .badge-line strong,.is-service-remito .meta-line strong,
+    .is-service-remito .text-block div,.is-service-remito .condition strong,.is-service-remito .totals-line,
+    .is-service-remito .exchange-note,.is-service-remito .attachment-card figcaption{font-size:10pt}
+    .is-service-remito .attachment-card p,.is-service-remito .signature-row,.is-service-remito .footer{font-size:9pt}
+    .is-service-remito .meta-line{grid-template-columns:27mm minmax(0,1fr)}
+    .is-service-remito .doc-meta>*,.is-service-remito .condition strong,.is-service-remito .footer>*{overflow-wrap:anywhere}
+    .is-service-remito th{font-size:9pt;letter-spacing:.03em}
+    .is-service-remito td{font-size:10.5pt;line-height:1.25}
+    .is-service-remito.density-compact td,.is-service-remito.density-dense td{font-size:10pt;line-height:1.2}
+    .is-service-remito .section-row td{font-size:10.5pt}
+    .is-service-remito .grand-total strong{font-size:16pt}
     .print-action{display:block;margin:5mm auto 0;border:0;border-radius:999px;background:#0f172a;color:#fff;padding:10px 16px;font-size:13px;font-weight:750;box-shadow:0 10px 22px rgba(15,23,42,.20);cursor:pointer}
     .avoid-break{break-inside:avoid;page-break-inside:avoid}
     @media print{
@@ -198,6 +220,10 @@ export function buildServiceDocumentPrintHtml({
       .preview-shell{width:210mm;padding:0}
       .sheet{width:210mm;min-height:297mm;border:0;border-radius:0;box-shadow:none}
       .content{min-height:calc(297mm - 4px)}
+      .is-service-remito.sheet{page:service-remito;display:block;min-height:0;overflow:visible}
+      .is-service-remito .content{display:block;min-height:0}
+      .is-service-remito .summary-row{break-inside:avoid}
+      .is-service-remito .signature-row{break-inside:avoid}
       .print-action{display:none}
     }
   </style>

@@ -96,6 +96,18 @@ describe("buildServiceDocumentPrintHtml", () => {
     expect(html).toContain("Footer configurado");
   });
 
+  it("keeps service remito information and dense item rows legible in print", () => {
+    const html = buildServiceDocumentPrintHtml({
+      document,
+      lines: Array.from({ length: 18 }, (_, index) => ({ ...line, sort_order: index + 1 })),
+      companySettings: DEFAULT_COMPANY_SETTINGS,
+    });
+
+    expect(html).toContain('class="sheet tone-service is-service-remito density-dense"');
+    expect(html).toContain(".is-service-remito.density-dense td{font-size:10pt");
+    expect(html).toMatch(/\.is-service-remito \.meta-line strong,[\s\S]*?\{font-size:10pt\}/);
+  });
+
   it("uses a service quote totals close without signature", () => {
     const html = buildServiceDocumentPrintHtml({
       document: {
