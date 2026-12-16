@@ -105,9 +105,17 @@ describe("buildServiceDocumentPrintHtml", () => {
     const printHtml = buildServiceDocumentPrintHtml({ ...input, forPrinting: true });
     const pdfHtml = buildServiceDocumentPrintHtml(input);
 
-    expect(printHtml).toContain('density-dense large-paper"');
-    expect(printHtml).toMatch(/@media print\{[\s\S]*?\.large-paper\.density-dense td\{height:auto;font-size:14pt/);
+    if (type === "REMITO") {
+      expect(printHtml).toContain('density-dense large-paper"');
+      expect(printHtml).toMatch(/@media print\{[\s\S]*?\.large-paper\.density-dense td\{height:auto;font-size:14pt/);
+    } else {
+      expect(printHtml).toContain('density-dense readable-quote"');
+      expect(printHtml).toMatch(/@media print\{[\s\S]*?\.readable-quote td[\s\S]*?font-size:9pt/);
+      expect(printHtml).not.toContain("large-paper");
+      expect(printHtml).not.toContain("paper-close");
+    }
     expect(pdfHtml).not.toContain("large-paper");
+    expect(pdfHtml).not.toContain("readable-quote");
   });
 
   it("uses a service quote totals close without signature", () => {

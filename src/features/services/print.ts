@@ -86,7 +86,8 @@ export function buildServiceDocumentPrintHtml({
   forPrinting = false,
 }: BuildServiceDocumentPrintHtmlParams) {
   const isRemito = document.type === "REMITO";
-  const largePaper = forPrinting;
+  const largePaper = isRemito && forPrinting;
+  const readableQuote = !isRemito && forPrinting;
   const documentLabel = isRemito ? "Remito de servicio" : "Presupuesto de servicio";
   const documentNumber = `${SERVICE_DOCUMENT_PREFIX}-${String(document.number).padStart(6, "0")}`;
   const legalName = companySettings.legal_name ?? companySettings.app_name ?? "Stock Sur";
@@ -235,13 +236,20 @@ export function buildServiceDocumentPrintHtml({
       .large-paper .c-qty,.large-paper .c-unit,.large-paper .c-money{overflow-wrap:anywhere;white-space:normal}
       .large-paper .paper-close{break-inside:avoid}
       .large-paper .summary-row{grid-template-columns:minmax(0,1fr) 68mm}
-      .large-paper.is-service-quote .header{padding-bottom:2.5mm}
-      .large-paper.is-service-quote .brand-logo{max-height:36mm}
-      .large-paper.is-service-quote .text-block{margin-top:2.5mm;min-height:0;padding:2mm}
-      .large-paper.is-service-quote .lines-section{margin-top:3mm}
-      .large-paper.is-service-quote .summary-row{grid-template-columns:minmax(0,80mm);padding-top:2.5mm}
       .large-paper .grand-total strong{font-size:20pt;overflow-wrap:anywhere}
       .large-paper .signature-row{break-inside:avoid}
+      ` : ""}
+      ${readableQuote ? `
+      .readable-quote .badge-line strong,.readable-quote .meta-line strong,
+      .readable-quote .text-block div,.readable-quote .condition strong,
+      .readable-quote td,.readable-quote.density-compact td,.readable-quote.density-dense td,
+      .readable-quote .totals-line,.readable-quote .exchange-note{font-size:9pt}
+      .readable-quote .company-meta,.readable-quote .brand-sub,.readable-quote .doc-kicker,
+      .readable-quote .badge-line span,.readable-quote .meta-line span,.readable-quote .box-title,
+      .readable-quote .text-block strong,.readable-quote .condition span,.readable-quote .section-title,
+      .readable-quote .line-count,.readable-quote th,.readable-quote.density-dense th,
+      .readable-quote .grand-total span,.readable-quote .attachment-card p,
+      .readable-quote .attachment-card figcaption,.readable-quote .footer{font-size:8pt}
       ` : ""}
       .print-action{display:none}
     }
@@ -249,7 +257,7 @@ export function buildServiceDocumentPrintHtml({
 </head>
 <body>
   <div class="preview-shell">
-    <article class="sheet ${isRemito ? "tone-service is-service-remito" : "tone-service-quote is-service-quote"} ${densityClass}${largePaper ? " large-paper" : ""}">
+    <article class="sheet ${isRemito ? "tone-service is-service-remito" : "tone-service-quote is-service-quote"} ${densityClass}${largePaper ? " large-paper" : readableQuote ? " readable-quote" : ""}">
       <div class="top-rule"></div>
       <div class="content">
         <header class="header avoid-break">
