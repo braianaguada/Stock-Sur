@@ -178,12 +178,13 @@ describe("ServiceDocumentsPage", () => {
     expect(screen.getByText(`Vista previa del ${label} de servicio`)).toBeInTheDocument();
     expect(screen.getByText("Trabajo")).toHaveClass("text-sm");
     fireEvent.click(screen.getByText("Abrir impresión"));
-    await waitFor(() => expect(write).toHaveBeenCalledWith(expect.stringContaining("density-normal large-paper")));
+    await waitFor(() => expect(write).toHaveBeenCalledWith(expect.stringContaining(type === "REMITO" ? "density-normal large-paper" : "density-normal readable-quote")));
 
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
     fireEvent.click(screen.getAllByTitle("Guardar PDF")[0]);
     await waitFor(() => expect(savePrintHtmlAsPdfMock).toHaveBeenCalled());
     expect(savePrintHtmlAsPdfMock.mock.lastCall?.[0].html).not.toContain("large-paper");
+    expect(savePrintHtmlAsPdfMock.mock.lastCall?.[0].html).not.toContain("readable-quote");
   });
 
   it("uses an in-app confirmation before changing document status", () => {
