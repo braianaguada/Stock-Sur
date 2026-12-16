@@ -1,7 +1,13 @@
+### Desglose de IVA en la impresión y el PDF
+
+- Presupuestos y remitos valorizados de Documentos muestran unitarios netos, neto por renglón, IVA y total final cuando los importes guardados concilian. El remito sin importes imprime solo productos, cantidades y firmas.
+- En presupuestos de Servicios se respeta «Incluir IVA sobre el subtotal» y la alícuota guardada. El precio global mantiene ocultos los importes de cada trabajo; el IVA, si aplica, aparece solo al cierre.
+- El cierre alinea subtotal, IVA y total debajo de la tabla. Los centavos se muestran como un ajuste de redondeo; no se cambia el importe guardado ni se recalculan los documentos históricos incompatibles. Sin migraciones ni cambios en producción.
+
 ### Letra grande al imprimir remitos de Servicios
 
 - Al usar **Imprimir** en un presupuesto de servicio, se agranda solo la letra (9 pt para renglones y datos; 8 pt para etiquetas), conservando la maqueta original. Para remitos de Servicios se mantiene el formato de 14 pt. La vista previa y **Guardar PDF** no cambian.
-- Impresión A4 con encabezados de tabla repetidos al continuar en otra hoja, sin achicar los renglones. No cambia presupuestos, remitos comerciales, migraciones ni reglas contables.
+- Impresión A4 con encabezados de tabla repetidos al continuar en otra hoja, sin achicar los renglones. La tipografía no cambia reglas contables ni requiere migraciones.
 
 ### Emitir y compartir presupuestos de documentos
 
