@@ -1,6 +1,6 @@
 ### Letra grande al imprimir remitos de Servicios
 
-- Solo al usar **Imprimir** en los remitos de Servicios: renglones de 14 pt, datos principales de 13 pt y total de 20 pt en papel. La vista previa en pantalla y **Guardar PDF** conservan el formato anterior.
+- Solo al usar **Imprimir** en los remitos y presupuestos de Servicios: renglones de 14 pt, datos principales de 13 pt y total de 20 pt en papel. La vista previa en pantalla y **Guardar PDF** conservan el formato anterior.
 - Impresión A4 con encabezados de tabla repetidos al continuar en otra hoja, sin achicar los renglones. No cambia presupuestos, remitos comerciales, migraciones ni reglas contables.
 
 ### Emitir y compartir presupuestos de documentos
