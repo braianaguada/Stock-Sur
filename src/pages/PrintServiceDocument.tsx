@@ -31,6 +31,7 @@ export default function PrintServiceDocumentPage() {
           lines: selectedLines,
           attachments: selectedAttachments,
           companySettings: settings,
+          forPrinting: true,
         }),
       }}
     />

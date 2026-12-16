@@ -269,7 +269,7 @@ export default function ServiceDocumentsPage() {
     try {
       const resources = await fetchServiceDocumentPrintResources(currentCompany?.id ?? null, document.id);
       win.document.open();
-      win.document.write(buildServiceDocumentPrintHtml({ document, ...resources, companySettings: settings }));
+      win.document.write(buildServiceDocumentPrintHtml({ document, ...resources, companySettings: settings, forPrinting: true }));
       win.document.close();
       win.focus();
     } catch (error) {

@@ -1,5 +1,6 @@
 import type { CompanySettings } from "@/contexts/company-brand-context";
 import { escapeHtml, PRINT_BRAND_MARK, PRINT_FAVICON_TAG, renderOptionalPrintMeta } from "@/lib/print";
+import { buildPrintVat, formatPrintUnitPrice, PRINT_AMOUNTS_CSS } from "@/lib/print-vat";
 import { formatBusinessDate, formatDateTime } from "@/lib/formatters";
 import { DOC_LABEL, INTERNAL_REMITO_LABEL, STATUS_LABEL } from "./constants";
 import type { DocLineRow, DocRow } from "./types";
@@ -32,25 +33,24 @@ function optionalBadge(label: string, value: unknown) {
   return `<div class="badge-line"><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong></div>`;
 }
 
-function buildRows(lines: PrintableLine[]) {
+function buildRows(lines: PrintableLine[], showPrices: boolean, vat: ReturnType<typeof buildPrintVat>) {
+  const columns = vat ? 6 : showPrices ? 4 : 2;
   if (lines.length === 0) {
-    return `<tr><td colspan="6" class="empty-row">Sin productos cargados</td></tr>`;
+    return `<tr><td colspan="${columns}" class="empty-row">Sin productos cargados</td></tr>`;
   }
-
-  return lines
-    .map(
-      (line) => `
-        <tr>
-          <td class="c-index">${line.line_order}</td>
-          <td class="c-desc">${escapeHtml(line.description)}</td>
-          <td class="c-qty">${numberFormatter.format(Number(line.quantity))}</td>
-          <td class="c-unit">${escapeHtml(line.unit ?? "un")}</td>
-          <td class="c-money">${moneyFormatter.format(Number(line.unit_price))}</td>
-          <td class="c-money c-total">${moneyFormatter.format(Number(line.line_total))}</td>
-        </tr>
-      `,
-    )
-    .join("");
+  const rows = lines.map((line, index) => {
+    const rowVat = vat?.rows[index];
+    return `<tr>
+      <td class="c-desc">${escapeHtml(line.description)}</td>
+      <td class="c-qty">${numberFormatter.format(Number(line.quantity))} ${escapeHtml(line.unit ?? "un")}</td>
+      ${showPrices ? `<td class="c-price">${formatPrintUnitPrice(Number(line.unit_price) / (rowVat ? 1.21 : 1), "ARS")}</td>` : ""}
+      ${rowVat ? `<td class="c-price">${moneyFormatter.format(rowVat.net)}</td><td class="c-price c-line-vat">${moneyFormatter.format(rowVat.vat)}</td>` : ""}
+      ${showPrices ? `<td class="c-price c-total-price">${moneyFormatter.format(Number(line.line_total))}</td>` : ""}
+    </tr>`;
+  }).join("");
+  const adjustment = vat?.adjustment;
+  return rows + (adjustment && (adjustment.net || adjustment.vat)
+    ? `<tr class="vat-adjustment"><td colspan="3">Ajuste de redondeo</td><td class="c-price">${moneyFormatter.format(adjustment.net)}</td><td class="c-price c-line-vat">${moneyFormatter.format(adjustment.vat)}</td><td class="c-price c-total-price">${moneyFormatter.format(adjustment.gross)}</td></tr>` : "");
 }
 
 function getDensityClass(lineCount: number) {
@@ -81,7 +81,14 @@ export function buildDocumentPrintHtml({
   const documentKindClass = document.doc_type === "PRESUPUESTO" ? "is-budget" : "is-remito";
   const legalName = companySettings.legal_name ?? companySettings.app_name;
   const title = `${documentTypeLabel} ${documentNumber}`;
-  const totalLabel = document.doc_type === "PRESUPUESTO" ? "Total presupuesto" : "Total documento";
+  const showPrices = document.doc_type !== "REMITO" || Number(document.total) !== 0
+    || lines.some((line) => Number(line.unit_price) !== 0 || Number(line.line_total) !== 0);
+  const vat = showPrices && document.doc_type !== "REMITO_DEVOLUCION" && Number(document.tax_total) > 0
+    ? buildPrintVat(lines.map((line) => Number(line.line_total)), document, 21, "gross")
+    : null;
+  const hasVat = document.doc_type !== "REMITO_DEVOLUCION" && Number(document.tax_total) > 0;
+  const totalLabel = document.doc_type === "PRESUPUESTO" ? "Total presupuesto"
+    : document.doc_type === "REMITO" ? "Total valorizado" : "Total documento";
   const sourceLabel =
     document.source_document_type && document.source_document_number_snapshot
       ? `${DOC_LABEL[document.source_document_type]} ${document.source_document_number_snapshot}`
@@ -184,10 +191,19 @@ export function buildDocumentPrintHtml({
     .footer{display:flex;justify-content:space-between;gap:5mm;margin-top:4mm;padding-top:2.5mm;border-top:1px solid #e2e8f0;color:#64748b;font-size:7.7px;line-height:1.3}
     .print-action{display:block;margin:5mm auto 0;border:0;border-radius:999px;background:#0f172a;color:#fff;padding:10px 16px;font-size:13px;font-weight:750;box-shadow:0 10px 22px rgba(15,23,42,.20);cursor:pointer}
     .avoid-break{break-inside:avoid;page-break-inside:avoid}
+    .sheet{--amount-accent:#2759aa;--amount-soft:#edf4ff;--amount-ink:#204c94}
+    ${PRINT_AMOUNTS_CSS}
+    .amounts-end{margin-top:auto}
+    @media print{
+      .density-compact .amounts-table td{padding-block:.65mm}
+      .amounts-end{break-inside:avoid}
+      .amounts-end .footer{margin-top:2.5mm;padding-top:1.5mm}
+    }
     @media print{
       body{background:white}
       .preview-shell{width:210mm;padding:0}
       .sheet{width:210mm;min-height:297mm;border:0;border-radius:0;box-shadow:none}
+      .sheet{overflow:visible}
       .content{min-height:calc(297mm - 4px)}
       .print-action{display:none}
     }
@@ -255,31 +271,29 @@ export function buildDocumentPrintHtml({
             <p class="section-title">Productos</p>
             <span class="line-count">${lines.length} item${lines.length === 1 ? "" : "s"}</span>
           </div>
-          <table>
-            <thead>
-              <tr>
-                <th class="c-index">#</th>
-                <th class="c-desc">Descripcion</th>
-                <th class="c-qty">Cant.</th>
-                <th class="c-unit">Un.</th>
-                <th class="c-money">P.Unit.</th>
-                <th class="c-money">Importe</th>
-              </tr>
-            </thead>
-            <tbody>${buildRows(lines)}</tbody>
+          <table class="amounts-table">
+            <thead><tr>
+              <th class="c-desc">Descripción</th>
+              <th class="c-qty">Cant.</th>
+              ${showPrices ? `<th class="c-price">Unitario${vat ? "<small>sin IVA</small>" : ""}</th>` : ""}
+              ${vat ? '<th class="c-price">Subtotal<small>sin IVA</small></th><th class="c-price c-line-vat">IVA<small>21 %</small></th>' : ""}
+              ${showPrices ? `<th class="c-price c-total-price">${vat ? "Total<small>con IVA</small>" : "Importe"}</th>` : ""}
+            </tr></thead>
+            <tbody>${buildRows(lines, showPrices, vat)}</tbody>
           </table>
         </section>
 
-        <section class="summary-row avoid-break">
+        <div class="amounts-end">
+        <section class="summary-row amounts-summary avoid-break">
+          ${showPrices ? `<div class="totals">
+            ${hasVat ? `<div class="totals-line"><span>Subtotal neto (sin IVA)</span><strong>${moneyFormatter.format(Number(document.subtotal ?? 0))}</strong></div>
+            <div class="totals-line"><span>IVA incluido (21%)</span><strong>${moneyFormatter.format(Number(document.tax_total ?? 0))}</strong></div>` : ""}
+            <div class="grand-total"><span>${escapeHtml(totalLabel)}</span><strong>${moneyFormatter.format(Number(document.total ?? 0))}</strong></div>
+          </div>` : ""}
           <div class="signature-row">
             <div class="signature-line">Recibi conforme</div>
             <div class="signature-line">Aclaracion</div>
             <div class="signature-line">Documento</div>
-          </div>
-          <div class="totals">
-            <div class="totals-line"><span>Subtotal neto</span><strong>${moneyFormatter.format(Number(document.subtotal ?? 0))}</strong></div>
-            <div class="totals-line"><span>IVA incluido (21%)</span><strong>${moneyFormatter.format(Number(document.tax_total ?? 0))}</strong></div>
-            <div class="grand-total"><span>${escapeHtml(totalLabel)}</span><strong>${moneyFormatter.format(Number(document.total ?? 0))}</strong></div>
           </div>
         </section>
 
@@ -287,6 +301,7 @@ export function buildDocumentPrintHtml({
           <span>Generado por ${escapeHtml(companySettings.app_name)}</span>
           <span>${escapeHtml(companySettings.document_footer ?? "Este documento no reemplaza comprobantes fiscales")}</span>
         </footer>
+        </div>
       </div>
     </article>
     <button class="print-action" onclick="window.print()">Imprimir / Guardar PDF</button>
