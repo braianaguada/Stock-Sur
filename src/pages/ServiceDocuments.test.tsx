@@ -166,8 +166,8 @@ describe("ServiceDocumentsPage", () => {
     })));
   });
 
-  it("passes large paper styling to print, not to the preview or PDF download", async () => {
-    documentType = "REMITO";
+  it.each([["REMITO", "remito"], ["QUOTE", "presupuesto"]] as const)("passes large paper styling for %s to print, not to preview or PDF download", async (type, label) => {
+    documentType = type;
     const write = vi.fn();
     vi.stubGlobal("open", vi.fn(() => ({ document: { open: vi.fn(), write, close: vi.fn() }, focus: vi.fn(), close: vi.fn() })));
     choosePdfSaveTargetMock.mockResolvedValue({ handle: null });
@@ -175,7 +175,7 @@ describe("ServiceDocumentsPage", () => {
 
     renderPage();
     fireEvent.click(screen.getAllByTitle("Vista previa")[0]);
-    expect(screen.getByText("Vista previa del remito de servicio")).toBeInTheDocument();
+    expect(screen.getByText(`Vista previa del ${label} de servicio`)).toBeInTheDocument();
     expect(screen.getByText("Trabajo")).toHaveClass("text-sm");
     fireEvent.click(screen.getByText("Abrir impresión"));
     await waitFor(() => expect(write).toHaveBeenCalledWith(expect.stringContaining("density-normal large-paper")));

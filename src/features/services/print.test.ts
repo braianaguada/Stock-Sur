@@ -96,20 +96,18 @@ describe("buildServiceDocumentPrintHtml", () => {
     expect(html).toContain("Footer configurado");
   });
 
-  it("uses larger paper typography only when printing a service remito", () => {
+  it.each(["REMITO", "QUOTE"] as const)("uses larger paper typography only when printing %s", (type) => {
     const input = {
-      document,
+      document: { ...document, type },
       lines: Array.from({ length: 18 }, (_, index) => ({ ...line, sort_order: index + 1 })),
       companySettings: DEFAULT_COMPANY_SETTINGS,
     };
     const printHtml = buildServiceDocumentPrintHtml({ ...input, forPrinting: true });
     const pdfHtml = buildServiceDocumentPrintHtml(input);
-    const quoteHtml = buildServiceDocumentPrintHtml({ ...input, forPrinting: true, document: { ...document, type: "QUOTE" } });
 
-    expect(printHtml).toContain('class="sheet tone-service is-service-remito density-dense large-paper"');
+    expect(printHtml).toContain('density-dense large-paper"');
     expect(printHtml).toMatch(/@media print\{[\s\S]*?\.large-paper\.density-dense td\{height:auto;font-size:14pt/);
     expect(pdfHtml).not.toContain("large-paper");
-    expect(quoteHtml).not.toContain("large-paper");
   });
 
   it("uses a service quote totals close without signature", () => {

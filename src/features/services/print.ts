@@ -86,7 +86,7 @@ export function buildServiceDocumentPrintHtml({
   forPrinting = false,
 }: BuildServiceDocumentPrintHtmlParams) {
   const isRemito = document.type === "REMITO";
-  const largePaper = isRemito && forPrinting;
+  const largePaper = forPrinting;
   const documentLabel = isRemito ? "Remito de servicio" : "Presupuesto de servicio";
   const documentNumber = `${SERVICE_DOCUMENT_PREFIX}-${String(document.number).padStart(6, "0")}`;
   const legalName = companySettings.legal_name ?? companySettings.app_name ?? "Stock Sur";
@@ -107,8 +107,8 @@ export function buildServiceDocumentPrintHtml({
   ${PRINT_FAVICON_TAG}
   <style>
     @page{size:A4 portrait;margin:0}
-    ${largePaper ? `@page service-remito{size:A4 portrait;margin:10mm 0}
-    @page service-remito:first{margin-top:0}` : ""}
+    ${largePaper ? `@page service-document{size:A4 portrait;margin:10mm 0}
+    @page service-document:first{margin-top:0}` : ""}
     *{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
     html,body{margin:0;padding:0}
     body{font-family:Inter,Arial,sans-serif;color:#101828;background:#e7ebf0}
@@ -204,7 +204,7 @@ export function buildServiceDocumentPrintHtml({
       .sheet{width:210mm;min-height:297mm;border:0;border-radius:0;box-shadow:none}
       .content{min-height:calc(297mm - 4px)}
       ${largePaper ? `
-      .large-paper.sheet{page:service-remito;display:block;min-height:0;overflow:visible}
+      .large-paper.sheet{page:service-document;display:block;min-height:0;overflow:visible}
       .large-paper .content{display:block;min-height:0;padding:8mm 10mm 3mm}
       .large-paper .header{grid-template-columns:minmax(0,1fr) 67mm;gap:5mm}
       .large-paper .brand{grid-template-columns:38mm minmax(0,1fr);gap:4mm}
@@ -223,7 +223,7 @@ export function buildServiceDocumentPrintHtml({
       .large-paper .exchange-note,.large-paper .attachment-card figcaption{font-size:13pt}
       .large-paper .attachment-card p,.large-paper .signature-row,.large-paper .footer{font-size:11pt}
       .large-paper .meta-line{grid-template-columns:28mm minmax(0,1fr)}
-      .large-paper .doc-meta>*,.large-paper .condition strong,.large-paper .footer>*{overflow-wrap:anywhere}
+      .large-paper .doc-meta>*,.large-paper .meta-line strong,.large-paper .condition strong,.large-paper .footer>*{overflow-wrap:anywhere}
       .large-paper th{font-size:11pt;letter-spacing:0}
       .large-paper td,.large-paper.density-compact td,.large-paper.density-dense td{height:auto;font-size:14pt;line-height:1.18}
       .large-paper.density-dense td{padding-block:.6mm}
@@ -235,7 +235,12 @@ export function buildServiceDocumentPrintHtml({
       .large-paper .c-qty,.large-paper .c-unit,.large-paper .c-money{overflow-wrap:anywhere;white-space:normal}
       .large-paper .paper-close{break-inside:avoid}
       .large-paper .summary-row{grid-template-columns:minmax(0,1fr) 68mm}
-      .large-paper .grand-total strong{font-size:20pt}
+      .large-paper.is-service-quote .header{padding-bottom:2.5mm}
+      .large-paper.is-service-quote .brand-logo{max-height:36mm}
+      .large-paper.is-service-quote .text-block{margin-top:2.5mm;min-height:0;padding:2mm}
+      .large-paper.is-service-quote .lines-section{margin-top:3mm}
+      .large-paper.is-service-quote .summary-row{grid-template-columns:minmax(0,80mm);padding-top:2.5mm}
+      .large-paper .grand-total strong{font-size:20pt;overflow-wrap:anywhere}
       .large-paper .signature-row{break-inside:avoid}
       ` : ""}
       .print-action{display:none}
