@@ -58,6 +58,23 @@ describe("buildDocumentPrintHtml", () => {
       expect(html).toContain(new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS" }).format(amount));
     }
   });
+  it.each(["PRESUPUESTO", "REMITO"] as const)("displays included VAT by line for %s", (doc_type) => {
+    const html = buildDocumentPrintHtml({ document: { ...document, doc_type }, lines: [{ ...line, unit_price: 60.5, line_total: 121 }], companySettings: DEFAULT_COMPANY_SETTINGS });
+    expect(html).toContain("Unitario<small>sin IVA</small>");
+    expect(html).toContain("IVA<small>21 %</small>");
+    expect(html).toContain("Total<small>con IVA</small>");
+    expect(html).toContain("121,00");
+    expect(html).not.toContain("Ajuste de redondeo</td>");
+  });
+
+  it("keeps unvalued remitos free of price columns and totals", () => {
+    const html = buildDocumentPrintHtml({ document: { ...document, subtotal: 0, tax_total: 0, total: 0 }, lines: [{ ...line, unit_price: 0, line_total: 0 }], companySettings: DEFAULT_COMPANY_SETTINGS });
+    expect(html).toContain("Aceite - refrigeracion");
+    expect(html).not.toContain(">Unitario");
+    expect(html).not.toContain(">Total valorizado");
+    expect(html).not.toContain(">IVA incluido");
+  });
+
   it("destaca visualmente las notas para impresión", () => {
     const html = buildDocumentPrintHtml({
       document: { ...document, notes: "Entregar únicamente por la mañana" },

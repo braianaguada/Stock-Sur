@@ -156,6 +156,31 @@ describe("buildServiceDocumentPrintHtml", () => {
     expect(html).toContain("850,00");
   });
 
+  it("desglosa IVA por trabajo con la tasa guardada e ignora los títulos", () => {
+    const html = buildServiceDocumentPrintHtml({
+      document: { ...document, type: "QUOTE", include_tax: true, tax_rate: 10.5, tax_total: 10.5, total: 110.5 },
+      lines: [{ ...line, description: "Mano de obra", line_type: "TITLE" }, line],
+      companySettings: DEFAULT_COMPANY_SETTINGS,
+    });
+    expect(html).toContain("IVA<small>10,5 %</small>");
+    expect(html).toContain("110,50");
+    expect(html).toContain("Mano de obra");
+  });
+
+  it("omite la columna de IVA sin IVA y los precios por línea con precio global", () => {
+    const actual = { ...document, type: "QUOTE" as const, include_tax: false };
+    const html = buildServiceDocumentPrintHtml({ document: actual, lines: [line], companySettings: DEFAULT_COMPANY_SETTINGS });
+    expect(html).not.toContain("IVA<small>");
+    expect(html).toContain("Este presupuesto no incluye IVA.");
+    const global = buildServiceDocumentPrintHtml({ document: {
+      ...actual, pricing_mode: "GLOBAL_TOTAL", hide_line_prices: true, include_tax: true, tax_rate: 21, tax_total: 21, total: 121,
+    }, lines: [line], companySettings: DEFAULT_COMPANY_SETTINGS });
+    expect(global).not.toContain(">Unitario");
+    expect(global).not.toContain("IVA<small>");
+    expect(global).toContain("IVA (21 %)");
+    expect(global).toContain("121,00");
+  });
+
   it("prints USD exchange snapshot and visible attachments", () => {
     const html = buildServiceDocumentPrintHtml({
       document: {

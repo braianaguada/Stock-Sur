@@ -1,6 +1,7 @@
 import type { CompanySettings } from "@/contexts/company-brand-context";
 import { formatBusinessDate, formatMoney } from "@/lib/formatters";
 import { escapeHtml, escapeHtmlWithLineBreaks, PRINT_BRAND_MARK, PRINT_FAVICON_TAG, renderOptionalPrintMeta } from "@/lib/print";
+import { buildPrintVat, formatPrintUnitPrice, PRINT_AMOUNTS_CSS } from "@/lib/print-vat";
 import { SERVICE_DOCUMENT_PREFIX, SERVICE_STATUS_LABEL } from "./constants";
 import type { ServiceDocument, ServiceDocumentAttachment, ServiceDocumentLine } from "./types";
 
@@ -12,29 +13,40 @@ type BuildServiceDocumentPrintHtmlParams = {
   forPrinting?: boolean;
 };
 
-function buildServiceRows(lines: ServiceDocumentLine[], showLinePrices: boolean, currencyCode: string) {
+function buildServiceRows(
+  lines: ServiceDocumentLine[], showLinePrices: boolean, currencyCode: string,
+  redesignedQuote: boolean, vat: ReturnType<typeof buildPrintVat>,
+) {
+  const columns = redesignedQuote ? (vat ? 6 : showLinePrices ? 4 : 2) : showLinePrices ? 5 : 4;
   if (lines.length === 0) {
-    return `<tr><td colspan="${showLinePrices ? 5 : 4}" class="empty-row">Sin trabajos cargados</td></tr>`;
+    return `<tr><td colspan="${columns}" class="empty-row">Sin trabajos cargados</td></tr>`;
   }
-
-  return lines
-    .map(
-      (line, index) => (line.line_type ?? "ITEM") !== "ITEM" ? `
-        <tr class="section-row ${(line.line_type ?? "ITEM") === "TITLE" ? "section-title" : "section-subtitle"}">
-          <td class="c-index"></td>
-          <td colspan="${showLinePrices ? 4 : 3}" class="${line.is_bold ? "line-bold" : ""} ${line.is_underlined ? "line-underlined" : ""}">${escapeHtml(line.description)}</td>
-        </tr>
-      ` : `
-        <tr>
-          <td class="c-index">${lines.slice(0, index + 1).filter((candidate) => (candidate.line_type ?? "ITEM") === "ITEM").length}</td>
-          <td class="c-desc">${escapeHtml(line.description)}</td>
-          <td class="c-qty">${Number(line.quantity ?? 0).toLocaleString("es-AR", { maximumFractionDigits: 2 })}</td>
-          <td class="c-unit">${escapeHtml(line.unit ?? "-")}</td>
-          ${showLinePrices ? `<td class="c-money">${formatMoney(line.line_total ?? 0, currencyCode)}</td>` : ""}
-        </tr>
-      `,
-    )
-    .join("");
+  let item = 0;
+  const rows = lines.map((line) => {
+    if ((line.line_type ?? "ITEM") !== "ITEM") {
+      return `<tr class="section-row ${line.line_type === "TITLE" ? "section-title" : "section-subtitle"}">
+        ${redesignedQuote ? "" : '<td class="c-index"></td>'}
+        <td colspan="${redesignedQuote ? columns : columns - 1}" class="${line.is_bold ? "line-bold" : ""} ${line.is_underlined ? "line-underlined" : ""}">${escapeHtml(line.description)}</td>
+      </tr>`;
+    }
+    const rowVat = vat?.rows[item++];
+    const quantity = Number(line.quantity ?? 0).toLocaleString("es-AR", { maximumFractionDigits: 2 });
+    const unit = escapeHtml(line.unit ?? "-");
+    if (!redesignedQuote) {
+      return `<tr><td class="c-index">${item}</td><td class="c-desc">${escapeHtml(line.description)}</td>
+        <td class="c-qty">${quantity}</td><td class="c-unit">${unit}</td>
+        ${showLinePrices ? `<td class="c-money">${formatMoney(line.line_total ?? 0, currencyCode)}</td>` : ""}</tr>`;
+    }
+    return `<tr>
+      <td class="c-desc">${escapeHtml(line.description)}</td><td class="c-qty">${quantity} ${unit}</td>
+      ${showLinePrices ? `<td class="c-price">${formatPrintUnitPrice(line.unit_price, currencyCode)}</td>` : ""}
+      ${rowVat ? `<td class="c-price">${formatMoney(rowVat.net, currencyCode)}</td><td class="c-price c-line-vat">${formatMoney(rowVat.vat, currencyCode)}</td>` : ""}
+      ${showLinePrices ? `<td class="c-price c-total-price">${formatMoney(rowVat?.gross ?? line.line_total ?? 0, currencyCode)}</td>` : ""}
+    </tr>`;
+  }).join("");
+  const adjustment = vat?.adjustment;
+  return rows + (adjustment && (adjustment.net || adjustment.vat)
+    ? `<tr class="vat-adjustment"><td colspan="3">Ajuste de redondeo</td><td class="c-price">${formatMoney(adjustment.net, currencyCode)}</td><td class="c-price c-line-vat">${formatMoney(adjustment.vat, currencyCode)}</td><td class="c-price c-total-price">${formatMoney(adjustment.gross, currencyCode)}</td></tr>` : "");
 }
 
 function buildExchangeRateNote(document: ServiceDocument) {
@@ -96,6 +108,11 @@ export function buildServiceDocumentPrintHtml({
   const totalLabel = document.include_tax ? (isRemito ? "Total servicio con IVA" : "Total presupuesto con IVA") : (isRemito ? "Total servicio sin IVA" : "Total presupuesto sin IVA");
   const showLinePrices = document.pricing_mode !== "GLOBAL_TOTAL" && !document.hide_line_prices;
   const currencyCode = document.currency ?? "ARS";
+  const taxRate = Number(document.tax_rate ?? 0);
+  const taxLabel = `${taxRate.toLocaleString("es-AR")} %`;
+  const vat = !isRemito && showLinePrices && document.include_tax
+    ? buildPrintVat(lines.filter((line) => (line.line_type ?? "ITEM") === "ITEM").map((line) => Number(line.line_total)), document, taxRate, "net")
+    : null;
   const logoMarkup = companySettings.logo_url
     ? `<img class="brand-logo" src="${escapeHtml(companySettings.logo_url)}" alt="${escapeHtml(appName)}" />`
     : `<div class="brand-fallback">${PRINT_BRAND_MARK}</div>`;
@@ -199,10 +216,14 @@ export function buildServiceDocumentPrintHtml({
     .footer{display:flex;justify-content:space-between;gap:5mm;margin-top:4mm;padding-top:2.5mm;border-top:1px solid #e2e8f0;color:#64748b;font-size:7.7px;line-height:1.3}
     .print-action{display:block;margin:5mm auto 0;border:0;border-radius:999px;background:#0f172a;color:#fff;padding:10px 16px;font-size:13px;font-weight:750;box-shadow:0 10px 22px rgba(15,23,42,.20);cursor:pointer}
     .avoid-break{break-inside:avoid;page-break-inside:avoid}
+    .is-service-quote{--amount-accent:#157c76;--amount-soft:#eaf7f4;--amount-ink:#12645e}
+    ${PRINT_AMOUNTS_CSS}
+    .is-service-quote .amounts-summary.summary-row .grand-total strong{font-size:16pt}
     @media print{
       body{background:white}
       .preview-shell{width:210mm;padding:0}
       .sheet{width:210mm;min-height:297mm;border:0;border-radius:0;box-shadow:none}
+      .is-service-quote.sheet{overflow:visible}
       .content{min-height:calc(297mm - 4px)}
       ${largePaper ? `
       .large-paper.sheet{page:service-document;display:block;min-height:0;overflow:visible}
@@ -315,17 +336,17 @@ export function buildServiceDocumentPrintHtml({
             <p class="section-title">Trabajos</p>
             <span class="line-count">${lines.length} item${lines.length === 1 ? "" : "s"}</span>
           </div>
-          <table class="${showLinePrices ? "" : "lines-global-total"}">
-            <thead>
-              <tr>
-                <th class="c-index">#</th>
-                <th class="c-desc">Descripcion</th>
-                <th class="c-qty">Cant.</th>
-                <th class="c-unit">Un.</th>
-                ${showLinePrices ? `<th class="c-money">Importe</th>` : ""}
-              </tr>
-            </thead>
-            <tbody>${buildServiceRows(lines, showLinePrices, currencyCode)}</tbody>
+          <table class="${isRemito ? (showLinePrices ? "" : "lines-global-total") : "amounts-table"}">
+            <thead><tr>
+              ${isRemito ? '<th class="c-index">#</th>' : ""}
+              <th class="c-desc">Descripción</th>
+              <th class="c-qty">Cant.</th>
+              ${isRemito ? '<th class="c-unit">Un.</th>' : ""}
+              ${!isRemito && showLinePrices ? '<th class="c-price">Unitario<small>sin IVA</small></th>' : ""}
+              ${vat ? `<th class="c-price">Subtotal<small>sin IVA</small></th><th class="c-price c-line-vat">IVA<small>${taxLabel}</small></th>` : ""}
+              ${showLinePrices ? (isRemito ? '<th class="c-money">Importe</th>' : `<th class="c-price c-total-price">${vat ? "Total<small>con IVA</small>" : "Importe<small>sin IVA</small>"}</th>`) : ""}
+            </tr></thead>
+            <tbody>${buildServiceRows(lines, showLinePrices, currencyCode, !isRemito, vat)}</tbody>
           </table>
         </section>
 
@@ -333,7 +354,7 @@ export function buildServiceDocumentPrintHtml({
         ${buildAttachments(attachments)}
 
         ${largePaper ? '<div class="paper-close">' : ""}
-        <section class="summary-row avoid-break">
+        <section class="summary-row ${isRemito ? "" : "amounts-summary "}avoid-break">
           <div class="signature-row">
             <div class="signature-line">Recibi conforme</div>
             <div class="signature-line">Aclaracion</div>
@@ -341,7 +362,7 @@ export function buildServiceDocumentPrintHtml({
           </div>
           <div class="totals">
             <div class="totals-line"><span>Subtotal sin IVA</span><strong>${formatMoney(document.subtotal ?? 0, currencyCode)}</strong></div>
-            <div class="totals-line"><span>${document.include_tax ? `IVA (${Number(document.tax_rate ?? 0).toLocaleString("es-AR")}%)` : "IVA"}</span><strong>${document.include_tax ? formatMoney(document.tax_total ?? 0, currencyCode) : "No incluido"}</strong></div>
+            ${document.include_tax || isRemito ? `<div class="totals-line"><span>${document.include_tax ? `IVA (${taxLabel})` : "IVA"}</span><strong>${document.include_tax ? formatMoney(document.tax_total ?? 0, currencyCode) : "No incluido"}</strong></div>` : '<div class="totals-line">Este presupuesto no incluye IVA.</div>'}
             <div class="grand-total"><span>${escapeHtml(totalLabel)}</span><strong>${formatMoney(document.total ?? 0, currencyCode)}</strong></div>
             ${buildExchangeRateNote(document)}
           </div>
