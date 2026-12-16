@@ -166,7 +166,7 @@ describe("ServiceDocumentsPage", () => {
     })));
   });
 
-  it.each([["REMITO", "remito"], ["QUOTE", "presupuesto"]] as const)("passes large paper styling for %s to print, not to preview or PDF download", async (type, label) => {
+  it.each([["REMITO", "remito"], ["QUOTE", "presupuesto"]] as const)("uses the correct preview and print/PDF typography for %s", async (type, label) => {
     documentType = type;
     const write = vi.fn();
     vi.stubGlobal("open", vi.fn(() => ({ document: { open: vi.fn(), write, close: vi.fn() }, focus: vi.fn(), close: vi.fn() })));
@@ -176,7 +176,14 @@ describe("ServiceDocumentsPage", () => {
     renderPage();
     fireEvent.click(screen.getAllByTitle("Vista previa")[0]);
     expect(screen.getByText(`Vista previa del ${label} de servicio`)).toBeInTheDocument();
-    expect(screen.getByText("Trabajo")).toHaveClass("text-sm");
+    if (type === "QUOTE") {
+      const preview = screen.getByTitle("Presupuesto de servicio para el cliente");
+      expect(preview).toHaveAttribute("sandbox", "");
+      expect(preview.getAttribute("srcdoc")).toContain("density-normal readable-quote");
+      expect(preview.getAttribute("srcdoc")).toContain("Trabajo");
+    } else {
+      expect(screen.getByText("Trabajo")).toHaveClass("text-sm");
+    }
     fireEvent.click(screen.getByText("Abrir impresión"));
     await waitFor(() => expect(write).toHaveBeenCalledWith(expect.stringContaining(type === "REMITO" ? "density-normal large-paper" : "density-normal readable-quote")));
 
@@ -184,7 +191,9 @@ describe("ServiceDocumentsPage", () => {
     fireEvent.click(screen.getAllByTitle("Guardar PDF")[0]);
     await waitFor(() => expect(savePrintHtmlAsPdfMock).toHaveBeenCalled());
     expect(savePrintHtmlAsPdfMock.mock.lastCall?.[0].html).not.toContain("large-paper");
-    expect(savePrintHtmlAsPdfMock.mock.lastCall?.[0].html).not.toContain("readable-quote");
+    const pdfHtml = savePrintHtmlAsPdfMock.mock.lastCall?.[0].html;
+    if (type === "QUOTE") expect(pdfHtml).toContain("density-normal readable-quote");
+    else expect(pdfHtml).not.toContain("readable-quote");
   });
 
   it("uses an in-app confirmation before changing document status", () => {

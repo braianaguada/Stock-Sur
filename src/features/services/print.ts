@@ -11,6 +11,7 @@ type BuildServiceDocumentPrintHtmlParams = {
   attachments?: ServiceDocumentAttachment[];
   companySettings: CompanySettings;
   forPrinting?: boolean;
+  embedded?: boolean;
 };
 
 function buildServiceRows(
@@ -38,15 +39,15 @@ function buildServiceRows(
         ${showLinePrices ? `<td class="c-money">${formatMoney(line.line_total ?? 0, currencyCode)}</td>` : ""}</tr>`;
     }
     return `<tr>
-      <td class="c-desc">${escapeHtml(line.description)}</td><td class="c-qty">${quantity} ${unit}</td>
-      ${showLinePrices ? `<td class="c-price">${formatPrintUnitPrice(line.unit_price, currencyCode)}</td>` : ""}
-      ${rowVat ? `<td class="c-price">${formatMoney(rowVat.net, currencyCode)}</td><td class="c-price c-line-vat">${formatMoney(rowVat.vat, currencyCode)}</td>` : ""}
-      ${showLinePrices ? `<td class="c-price c-total-price">${formatMoney(rowVat?.gross ?? line.line_total ?? 0, currencyCode)}</td>` : ""}
+      <td class="c-desc">${escapeHtml(line.description)}</td><td class="c-qty" data-label="Cantidad">${quantity} ${unit}</td>
+      ${showLinePrices ? `<td class="c-price" data-label="Unitario sin IVA">${formatPrintUnitPrice(line.unit_price, currencyCode)}</td>` : ""}
+      ${rowVat ? `<td class="c-price" data-label="Subtotal sin IVA">${formatMoney(rowVat.net, currencyCode)}</td><td class="c-price c-line-vat" data-label="IVA">${formatMoney(rowVat.vat, currencyCode)}</td>` : ""}
+      ${showLinePrices ? `<td class="c-price c-total-price" data-label="${rowVat ? "Total con IVA" : "Importe sin IVA"}">${formatMoney(rowVat?.gross ?? line.line_total ?? 0, currencyCode)}</td>` : ""}
     </tr>`;
   }).join("");
   const adjustment = vat?.adjustment;
   return rows + (adjustment && (adjustment.net || adjustment.vat)
-    ? `<tr class="vat-adjustment"><td colspan="3">Ajuste de redondeo</td><td class="c-price">${formatMoney(adjustment.net, currencyCode)}</td><td class="c-price c-line-vat">${formatMoney(adjustment.vat, currencyCode)}</td><td class="c-price c-total-price">${formatMoney(adjustment.gross, currencyCode)}</td></tr>` : "");
+    ? `<tr class="vat-adjustment"><td colspan="3" class="c-desc">Ajuste de redondeo</td><td class="c-price" data-label="Subtotal sin IVA">${formatMoney(adjustment.net, currencyCode)}</td><td class="c-price c-line-vat" data-label="IVA">${formatMoney(adjustment.vat, currencyCode)}</td><td class="c-price c-total-price" data-label="Total con IVA">${formatMoney(adjustment.gross, currencyCode)}</td></tr>` : "");
 }
 
 function buildExchangeRateNote(document: ServiceDocument) {
@@ -96,10 +97,11 @@ export function buildServiceDocumentPrintHtml({
   attachments = [],
   companySettings,
   forPrinting = false,
+  embedded = false,
 }: BuildServiceDocumentPrintHtmlParams) {
   const isRemito = document.type === "REMITO";
   const largePaper = isRemito && forPrinting;
-  const readableQuote = !isRemito && forPrinting;
+  const readableQuote = !isRemito;
   const documentLabel = isRemito ? "Remito de servicio" : "Presupuesto de servicio";
   const documentNumber = `${SERVICE_DOCUMENT_PREFIX}-${String(document.number).padStart(6, "0")}`;
   const legalName = companySettings.legal_name ?? companySettings.app_name ?? "Stock Sur";
@@ -121,6 +123,7 @@ export function buildServiceDocumentPrintHtml({
 <html>
 <head>
   <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>${escapeHtml(documentNumber)}</title>
   ${PRINT_FAVICON_TAG}
   <style>
@@ -219,6 +222,48 @@ export function buildServiceDocumentPrintHtml({
     .is-service-quote{--amount-accent:#157c76;--amount-soft:#eaf7f4;--amount-ink:#12645e}
     ${PRINT_AMOUNTS_CSS}
     .is-service-quote .amounts-summary.summary-row .grand-total strong{font-size:16pt}
+      ${readableQuote ? `
+      .readable-quote .badge-line strong,.readable-quote .meta-line strong,
+      .readable-quote .text-block div,.readable-quote .condition strong,
+      .readable-quote td,.readable-quote.density-compact td,.readable-quote.density-dense td,
+      .readable-quote .totals-line,.readable-quote .exchange-note{font-size:9pt}
+      .readable-quote .company-meta,.readable-quote .brand-sub,.readable-quote .doc-kicker,
+      .readable-quote .badge-line span,.readable-quote .meta-line span,.readable-quote .box-title,
+      .readable-quote .text-block strong,.readable-quote .condition span,.readable-quote .section-title,
+      .readable-quote .line-count,.readable-quote th,.readable-quote.density-dense th,
+      .readable-quote .grand-total span,.readable-quote .attachment-card p,
+      .readable-quote .attachment-card figcaption,.readable-quote .footer{font-size:8pt}
+      ` : ""}
+    ${readableQuote ? `
+    @media screen and (max-width: 820px){
+      .preview-shell.quote-shell{width:100%;padding:0 6px 12px}
+      .readable-quote.sheet{width:100%;min-height:0;border-radius:8px}
+      .readable-quote .content{min-height:0;padding:16px 14px}
+      .readable-quote .header,.readable-quote .meta-grid,.readable-quote .conditions{grid-template-columns:minmax(0,1fr);gap:12px}
+      .readable-quote .brand{grid-template-columns:minmax(56px,92px) minmax(0,1fr);gap:12px}
+      .readable-quote .brand-mark{min-height:0;padding:5px}
+      .readable-quote .brand-logo,.readable-quote .brand-fallback{width:100%;max-height:84px;height:auto}
+      .readable-quote .brand-title,.readable-quote .doc-kind{font-size:22px;overflow-wrap:anywhere}
+      .readable-quote .doc-number,.readable-quote .badge-line strong,.readable-quote .meta-line strong,
+      .readable-quote .text-block div,.readable-quote .condition strong,.readable-quote .totals-line,
+      .readable-quote .exchange-note{font-size:15px;overflow-wrap:anywhere}
+      .readable-quote .company-meta,.readable-quote .brand-sub,.readable-quote .box-title,
+      .readable-quote .badge-line span,.readable-quote .meta-line span,.readable-quote .condition span,
+      .readable-quote .text-block strong,.readable-quote .section-title,.readable-quote .line-count,
+      .readable-quote .grand-total span,.readable-quote .footer{font-size:12px;letter-spacing:0}
+      .readable-quote .meta-line{grid-template-columns:minmax(74px,26%) minmax(0,1fr);line-height:1.3}
+      .readable-quote .doc-meta>*,.readable-quote .status-chip{max-width:100%;overflow-wrap:anywhere}
+      .readable-quote .attachments-grid{grid-template-columns:minmax(0,1fr)}
+      .readable-quote .footer{flex-wrap:wrap}
+      .readable-quote .amounts-table,.readable-quote .amounts-table tbody{display:block}
+      .readable-quote .amounts-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+      .readable-quote .amounts-table tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px 10px;padding:9px 0;border-bottom:1px solid #dce5ef}
+      .readable-quote .amounts-table td{width:auto;height:auto;border:0;text-align:left;padding:3px 7px;font-size:15px;line-height:1.35;overflow-wrap:anywhere}
+      .readable-quote .amounts-table td[data-label]::before{display:block;content:attr(data-label);font-size:12px;font-weight:600;color:#425675}
+      .readable-quote .amounts-table .c-desc,.readable-quote .amounts-table td[colspan]{grid-column:1/-1}
+      .readable-quote .amounts-table .c-total-price{border-radius:4px}
+    }
+    ` : ""}
     @media print{
       body{background:white}
       .preview-shell{width:210mm;padding:0}
@@ -260,24 +305,12 @@ export function buildServiceDocumentPrintHtml({
       .large-paper .grand-total strong{font-size:20pt;overflow-wrap:anywhere}
       .large-paper .signature-row{break-inside:avoid}
       ` : ""}
-      ${readableQuote ? `
-      .readable-quote .badge-line strong,.readable-quote .meta-line strong,
-      .readable-quote .text-block div,.readable-quote .condition strong,
-      .readable-quote td,.readable-quote.density-compact td,.readable-quote.density-dense td,
-      .readable-quote .totals-line,.readable-quote .exchange-note{font-size:9pt}
-      .readable-quote .company-meta,.readable-quote .brand-sub,.readable-quote .doc-kicker,
-      .readable-quote .badge-line span,.readable-quote .meta-line span,.readable-quote .box-title,
-      .readable-quote .text-block strong,.readable-quote .condition span,.readable-quote .section-title,
-      .readable-quote .line-count,.readable-quote th,.readable-quote.density-dense th,
-      .readable-quote .grand-total span,.readable-quote .attachment-card p,
-      .readable-quote .attachment-card figcaption,.readable-quote .footer{font-size:8pt}
-      ` : ""}
       .print-action{display:none}
     }
   </style>
 </head>
 <body>
-  <div class="preview-shell">
+  <div class="preview-shell${readableQuote ? " quote-shell" : ""}">
     <article class="sheet ${isRemito ? "tone-service is-service-remito" : "tone-service-quote is-service-quote"} ${densityClass}${largePaper ? " large-paper" : readableQuote ? " readable-quote" : ""}">
       <div class="top-rule"></div>
       <div class="content">
@@ -375,7 +408,7 @@ export function buildServiceDocumentPrintHtml({
         ${largePaper ? "</div>" : ""}
       </div>
     </article>
-    <button class="print-action" onclick="window.print()">Imprimir / Guardar PDF</button>
+    ${embedded ? "" : '<button class="print-action" onclick="window.print()">Imprimir / Guardar PDF</button>'}
   </div>
 </body>
 </html>`;
