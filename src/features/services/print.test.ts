@@ -96,7 +96,7 @@ describe("buildServiceDocumentPrintHtml", () => {
     expect(html).toContain("Footer configurado");
   });
 
-  it.each(["REMITO", "QUOTE"] as const)("uses larger paper typography only when printing %s", (type) => {
+  it.each(["REMITO", "QUOTE"] as const)("applies the intended legible typography to %s", (type) => {
     const input = {
       document: { ...document, type },
       lines: Array.from({ length: 18 }, (_, index) => ({ ...line, sort_order: index + 1 })),
@@ -110,12 +110,27 @@ describe("buildServiceDocumentPrintHtml", () => {
       expect(printHtml).toMatch(/@media print\{[\s\S]*?\.large-paper\.density-dense td\{height:auto;font-size:14pt/);
     } else {
       expect(printHtml).toContain('density-dense readable-quote"');
-      expect(printHtml).toMatch(/@media print\{[\s\S]*?\.readable-quote td[\s\S]*?font-size:9pt/);
+      expect(printHtml).toMatch(/\.readable-quote td[\s\S]*?font-size:9pt/);
+      expect(pdfHtml).toContain('density-dense readable-quote"');
+      expect(pdfHtml).toContain("@media screen and (max-width: 820px)");
       expect(printHtml).not.toContain("large-paper");
       expect(printHtml).not.toContain("paper-close");
     }
     expect(pdfHtml).not.toContain("large-paper");
-    expect(pdfHtml).not.toContain("readable-quote");
+    if (type === "REMITO") expect(pdfHtml).not.toContain("readable-quote");
+  });
+
+  it("embeds a readable quote without adding a second print button", () => {
+    const html = buildServiceDocumentPrintHtml({
+      document: { ...document, type: "QUOTE" },
+      lines: [line],
+      companySettings: DEFAULT_COMPANY_SETTINGS,
+      embedded: true,
+    });
+    expect(html).toContain('class="preview-shell quote-shell"');
+    expect(html).toContain('data-label="Cantidad"');
+    expect(html).toContain('data-label="Importe sin IVA"');
+    expect(html).not.toContain("onclick=");
   });
 
   it("uses a service quote totals close without signature", () => {

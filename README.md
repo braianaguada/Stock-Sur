@@ -4,10 +4,10 @@
 - En presupuestos de Servicios se respeta «Incluir IVA sobre el subtotal» y la alícuota guardada. El precio global mantiene ocultos los importes de cada trabajo; el IVA, si aplica, aparece solo al cierre.
 - El cierre alinea subtotal, IVA y total debajo de la tabla. Los centavos se muestran como un ajuste de redondeo; no se cambia el importe guardado ni se recalculan los documentos históricos incompatibles. Sin migraciones ni cambios en producción.
 
-### Letra grande al imprimir remitos de Servicios
+### Legibilidad del presupuesto de servicio
 
-- Al usar **Imprimir** en un presupuesto de servicio, se agranda solo la letra (9 pt para renglones y datos; 8 pt para etiquetas), conservando la maqueta original. Para remitos de Servicios se mantiene el formato de 14 pt. La vista previa y **Guardar PDF** no cambian.
-- Impresión A4 con encabezados de tabla repetidos al continuar en otra hoja, sin achicar los renglones. La tipografía no cambia reglas contables ni requiere migraciones.
+- Vista previa, enlace compartido y PDF usan el mismo diseño con letra más grande. En teléfonos, los trabajos se apilan con sus cantidades e importes etiquetados, sin achicar toda la hoja.
+- Impresión y PDF mantienen el formato A4 y la letra aprobada (9 pt para renglones y datos; 8 pt para etiquetas). El desglose, los precios guardados, los enlaces, sus permisos y los demás documentos no cambian. Sin migraciones.
 
 ### Emitir y compartir presupuestos de documentos
 
