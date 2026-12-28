@@ -39,19 +39,31 @@ begin
 
   payload := public.get_dashboard_timeseries(company, 'day', '2026-09-01', '2026-09-30');
   products := public.get_dashboard_period_product_insights(company, '2026-09-01', '2026-09-30');
+  if payload->>'metricVersion' <> '2' or products->>'metricVersion' <> '2' then raise exception 'Dashboard v2 migration absent'; end if;
   if jsonb_array_length(payload->'buckets') <> 30 then raise exception 'Missing date buckets'; end if;
   select coalesce(sum(amount_total), 0) into expected from public.cash_sales
     where company_id = company and business_date between '2026-09-01' and '2026-09-30' and status <> 'ANULADA';
+  expected := expected + (select coalesce(sum(signed_amount), 0) from public.cash_adjustments
+    where company_id = company and business_date between '2026-09-01' and '2026-09-30' and cancelled_at is null);
   select coalesce(sum((b->>'sales')::numeric), 0) into actual from jsonb_array_elements(payload->'buckets') b;
   if actual <> expected then raise exception 'Cash totals mismatch'; end if;
   select coalesce(sum((m->>'total')::numeric), 0) into actual from jsonb_array_elements(payload->'paymentMethods') m;
   if actual <> expected then raise exception 'Payment method totals mismatch'; end if;
-  select coalesce(sum((case when d.doc_type = 'REMITO_DEVOLUCION' then -1 else 1 end) * coalesce(dl.line_total, dl.quantity * dl.unit_price, 0)), 0)
+  select coalesce(sum((case when d.doc_type = 'REMITO_DEVOLUCION' then -1 else 1 end) * coalesce(dl.line_total, dl.quantity * dl.unit_price, 0) / (1 + greatest(coalesce(dl.tax_pct, 0), 0) / 100)), 0)
     into expected from public.documents d join public.document_lines dl on dl.document_id = d.id
     where d.company_id = company and d.issue_date between '2026-09-01' and '2026-09-30'
       and d.status = 'EMITIDO' and d.doc_type in ('REMITO', 'REMITO_DEVOLUCION')
       and coalesce(d.customer_kind, 'GENERAL') <> 'INTERNO';
-  if (products->'totals'->>'revenue')::numeric <> expected then raise exception 'Product totals mismatch'; end if;
+  if round((products->'totals'->>'revenue')::numeric, 2) <> round(expected, 2) then raise exception 'Product totals mismatch'; end if;
+  select coalesce(sum((b->>'grossProfit')::numeric), 0) into actual from jsonb_array_elements(payload->'buckets') b;
+  if round((products->'totals'->>'grossProfit')::numeric, 2) <> round(actual, 2) then raise exception 'Known profit mismatch'; end if;
+  select coalesce(sum(amount_total), 0) into expected from public.cash_sales
+    where company_id = company and business_date between '2026-09-01' and '2026-09-30'
+      and status <> 'ANULADA' and payment_method::text in ('EFECTIVO', 'EFECTIVO_REMITO', 'EFECTIVO_FACTURABLE');
+  expected := expected - (select coalesce(sum(amount_total), 0) from public.cash_expenses
+    where company_id = company and business_date between '2026-09-01' and '2026-09-30' and cancelled_at is null and expense_kind = 'CAJA');
+  select coalesce(sum((b->>'physicalCashExpected')::numeric), 0) into actual from jsonb_array_elements(payload->'buckets') b;
+  if actual <> expected then raise exception 'Expected physical cash mismatch'; end if;
   for item in select value from jsonb_array_elements(products->'topItems') loop
     if not (item ?& array['brand', 'model', 'attributes']) then raise exception 'Missing variant metadata'; end if;
     if exists (select 1 from public.items i where i.id = (item->>'itemId')::uuid and i.company_id = company
