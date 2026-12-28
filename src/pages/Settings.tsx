@@ -1,4 +1,4 @@
-﻿import { AppLayout } from "@/components/AppLayout";
+import { AppLayout } from "@/components/AppLayout";
 import { useState } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
@@ -9,6 +9,8 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { PageContainer, PageHeader } from "@/components/ui/page";
+import { ConfirmDeleteDialog } from "@/components/common/ConfirmDeleteDialog";
+import { DataState } from "@/components/common/DataState";
 import { InfoBadge, StatusBadge } from "@/components/common/VisualSystem";
 import { canManageBillingSettings, canViewSettings } from "@/lib/permissions";
 import { useToast } from "@/hooks/use-toast";
@@ -18,14 +20,38 @@ import { useBillingActions } from "@/features/billing/hooks/useBillingActions";
 import { useBillingDiagnostics, useBillingPointsOfSale, useBillingSettings } from "@/features/billing/hooks/useBillingData";
 import { billingFeatureEnabled } from "@/lib/features";
 
+const SECTION_LABELS = {
+  "company-settings": "Empresa",
+  "operation-settings": "Operación",
+  "contact-settings": "Contacto y documentos",
+  "service-settings": "Servicios",
+  "brand-settings": "Apariencia",
+  "fiscal-settings": "Fiscal",
+} as const;
+type SettingsSection = keyof typeof SECTION_LABELS;
+
 export default function SettingsPage() {
-  const [activeSection, setActiveSection] = useState("company-settings");
+  const { currentCompany, user, actorUser, impersonationMeta } = useAuth();
+  const key = [currentCompany?.id, user?.id, actorUser?.id, impersonationMeta?.impersonationId].join(":");
+  return <SettingsWorkspace key={key} />;
+}
+
+function SettingsWorkspace() {
+  const [activeSection, setActiveSection] = useState<SettingsSection>("company-settings");
+  const [discardOpen, setDiscardOpen] = useState(false);
   const { roles, currentCompany, companyRoleCodes, companyPermissionCodes } = useAuth();
   const { toast } = useToast();
   const {
     canManage,
     form,
     isLoading,
+    ready,
+    error,
+    retry,
+    dirty,
+    conflict,
+    validationError,
+    restore,
     logoPreview,
     onLogoChange,
     previewTheme,
@@ -99,52 +125,49 @@ export default function SettingsPage() {
               <StatusBadge tone={canManage ? "success" : "muted"}>{canManage ? "Edición habilitada" : "Solo lectura"}</StatusBadge>
             </>
           )}
-          actions={canManage ? (
-            <Button onClick={() => saveMutation.mutate()} disabled={saveMutation.isPending || isLoading}>
-              {saveMutation.isPending ? "Guardando..." : "Guardar configuración"}
-            </Button>
-          ) : null}
-          tabs={[
-            { label: "Empresa y operación", value: "company-settings" },
-            { label: "Marca visual", value: "brand-settings" },
-          ]}
+          tabs={(Object.keys(SECTION_LABELS) as SettingsSection[])
+            .filter((section) => section !== "fiscal-settings" || (billingFeatureEnabled && canEditBillingSettings))
+            .map((value) => ({ label: SECTION_LABELS[value], value }))}
           activeTab={activeSection}
-          onTabChange={setActiveSection}
+          onTabChange={(value) => { if (!saveMutation.isPending) setActiveSection(value as SettingsSection); }}
           variant="workspace"
         />
 
-        {activeSection === "company-settings" ? (
+        {activeSection !== "fiscal-settings" && error ? (
+          <DataState variant="error" title="No se pudo cargar la configuración" description="No se muestran valores por defecto como si fueran los datos de tu empresa." actionLabel="Reintentar" onAction={retry} />
+        ) : activeSection !== "fiscal-settings" && (!ready || isLoading) ? (
+          <DataState variant="loading" title="Consultando configuración" />
+        ) : activeSection !== "fiscal-settings" ? (
+          <fieldset disabled={!canManage || saveMutation.isPending} className="min-w-0 space-y-4">
+        {activeSection !== "brand-settings" ? (
           <Card
             aria-labelledby="company-settings-title"
             className="min-w-0 border-border/70 shadow-none"
           >
             <CardHeader>
-              <CardTitle id="company-settings-title">Empresa y operación</CardTitle>
+              <CardTitle id="company-settings-title">{SECTION_LABELS[activeSection]}</CardTitle>
             </CardHeader>
             <CardContent>
               <div className="grid gap-4 md:grid-cols-2">
-                <div className="space-y-1 border-b border-border/60 pb-3 md:col-span-2">
-                  <h2 className="font-semibold text-foreground">Identidad fiscal</h2>
+                {activeSection === "company-settings" && <>
+                <div className="space-y-2">
+                  <Label htmlFor="settings-app_name">Nombre visible de la app</Label>
+                  <Input id="settings-app_name" value={form.app_name} onChange={(e) => setForm((prev) => ({ ...prev, app_name: e.target.value }))} placeholder="Alpataco Refrigeracion" />
                 </div>
                 <div className="space-y-2">
-                  <Label>Nombre visible de la app</Label>
-                  <Input value={form.app_name} onChange={(e) => setForm((prev) => ({ ...prev, app_name: e.target.value }))} placeholder="Alpataco Refrigeracion" />
+                  <Label htmlFor="settings-legal_name">Razón social</Label>
+                  <Input id="settings-legal_name" value={form.legal_name} onChange={(e) => setForm((prev) => ({ ...prev, legal_name: e.target.value }))} />
                 </div>
                 <div className="space-y-2">
-                  <Label>Razon social</Label>
-                  <Input value={form.legal_name} onChange={(e) => setForm((prev) => ({ ...prev, legal_name: e.target.value }))} />
+                  <Label htmlFor="settings-tax_id">CUIT</Label>
+                  <Input id="settings-tax_id" value={form.tax_id} onChange={(e) => setForm((prev) => ({ ...prev, tax_id: e.target.value }))} />
                 </div>
                 <div className="space-y-2">
-                  <Label>CUIT</Label>
-                  <Input value={form.tax_id} onChange={(e) => setForm((prev) => ({ ...prev, tax_id: e.target.value }))} />
+                  <Label htmlFor="settings-default_point_of_sale">Punto de venta por defecto</Label>
+                  <Input id="settings-default_point_of_sale" type="number" min={1} value={form.default_point_of_sale} onChange={(e) => setForm((prev) => ({ ...prev, default_point_of_sale: e.target.value }))} />
                 </div>
-                <div className="space-y-2">
-                  <Label>Punto de venta por defecto</Label>
-                  <Input type="number" min={1} value={form.default_point_of_sale} onChange={(e) => setForm((prev) => ({ ...prev, default_point_of_sale: e.target.value }))} />
-                </div>
-                <div className="mt-4 space-y-1 border-b border-border/60 pb-3 md:col-span-2">
-                  <h2 className="font-semibold text-foreground">Reglas operativas</h2>
-                </div>
+                </>}
+                {activeSection === "operation-settings" && <>
                 <div className="space-y-3 rounded-2xl border border-border/60 bg-background/60 p-4 md:col-span-2">
                   <div className="flex items-start gap-3">
                     <Checkbox
@@ -184,13 +207,13 @@ export default function SettingsPage() {
                         Cerrar caja automáticamente
                       </Label>
                       <p className="text-sm text-muted-foreground">
-                        Si sigue abierta al llegar la hora configurada, el sistema la cerrará sola.
+                        Mientras Caja esté abierta con un usuario autorizado, al llegar la hora configurada se intentará cerrar automáticamente.
                       </p>
                     </div>
                   </div>
                   <div className="grid gap-2 md:max-w-xs">
-                    <Label>Hora máxima de cierre</Label>
-                    <Input
+                    <Label htmlFor="settings-auto_close_cash_time">Hora máxima de cierre</Label>
+                    <Input id="settings-auto_close_cash_time"
                       type="time"
                       value={form.auto_close_cash_time}
                       onChange={(e) =>
@@ -234,13 +257,14 @@ export default function SettingsPage() {
                         Redondeo de precios
                       </Label>
                       <p className="text-sm text-muted-foreground">
-                        El redondeo se aplica al precio sugerido al cargar productos en documentos. No modifica costos ni listas originales.
+                        Redondea los precios sugeridos. No modifica costos ni listas originales.
                       </p>
                     </div>
                   </div>
                   <div className="grid gap-2 md:max-w-xs">
-                    <Label>Incremento</Label>
+                    <Label htmlFor="settings-rounding">Incremento</Label>
                     <Select
+                      disabled={!canManage || saveMutation.isPending}
                       value={form.price_rounding_enabled ? form.price_rounding_increment || "500" : "none"}
                       onValueChange={(value) =>
                         setForm((prev) => ({
@@ -250,7 +274,7 @@ export default function SettingsPage() {
                         }))
                       }
                     >
-                      <SelectTrigger>
+                      <SelectTrigger id="settings-rounding">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -262,60 +286,60 @@ export default function SettingsPage() {
                     </Select>
                   </div>
                 </div>
-                <div className="mt-4 space-y-1 border-b border-border/60 pb-3 md:col-span-2">
-                  <h2 className="font-semibold text-foreground">Contacto y documentos</h2>
-                </div>
+                </>}
+                {activeSection === "contact-settings" && <>
                 <div className="space-y-2 md:col-span-2">
-                  <Label>Direccion</Label>
-                  <Input value={form.address} onChange={(e) => setForm((prev) => ({ ...prev, address: e.target.value }))} />
+                  <Label htmlFor="settings-address">Dirección</Label>
+                  <Input id="settings-address" value={form.address} onChange={(e) => setForm((prev) => ({ ...prev, address: e.target.value }))} />
                 </div>
                 <div className="space-y-2">
-                  <Label>Telefono</Label>
-                  <Input value={form.phone} onChange={(e) => setForm((prev) => ({ ...prev, phone: e.target.value }))} />
+                  <Label htmlFor="settings-phone">Teléfono</Label>
+                  <Input id="settings-phone" value={form.phone} onChange={(e) => setForm((prev) => ({ ...prev, phone: e.target.value }))} />
                 </div>
                 <div className="space-y-2">
-                  <Label>WhatsApp</Label>
-                  <Input value={form.whatsapp} onChange={(e) => setForm((prev) => ({ ...prev, whatsapp: e.target.value }))} />
+                  <Label htmlFor="settings-whatsapp">WhatsApp</Label>
+                  <Input id="settings-whatsapp" value={form.whatsapp} onChange={(e) => setForm((prev) => ({ ...prev, whatsapp: e.target.value }))} />
                 </div>
                 <div className="space-y-2 md:col-span-2">
-                  <Label>Email</Label>
-                  <Input value={form.email} onChange={(e) => setForm((prev) => ({ ...prev, email: e.target.value }))} />
+                  <Label htmlFor="settings-email">Email</Label>
+                  <Input id="settings-email" value={form.email} onChange={(e) => setForm((prev) => ({ ...prev, email: e.target.value }))} />
                 </div>
                 <div className="space-y-2 md:col-span-2">
-                  <Label>Tagline del documento</Label>
-                  <Input value={form.document_tagline} onChange={(e) => setForm((prev) => ({ ...prev, document_tagline: e.target.value }))} placeholder="Documentacion comercial" />
+                  <Label htmlFor="settings-document_tagline">Texto de encabezado</Label>
+                  <Input id="settings-document_tagline" value={form.document_tagline} onChange={(e) => setForm((prev) => ({ ...prev, document_tagline: e.target.value }))} placeholder="Documentacion comercial" />
                 </div>
                 <div className="space-y-2 md:col-span-2">
-                  <Label>Pie de documento</Label>
-                  <Textarea value={form.document_footer} onChange={(e) => setForm((prev) => ({ ...prev, document_footer: e.target.value }))} rows={3} />
+                  <Label htmlFor="settings-document_footer">Pie de documento</Label>
+                  <Textarea id="settings-document_footer" value={form.document_footer} onChange={(e) => setForm((prev) => ({ ...prev, document_footer: e.target.value }))} rows={3} />
                 </div>
-                <div className="mt-4 space-y-1 border-b border-border/60 pb-3 md:col-span-2">
-                  <h2 className="font-semibold text-foreground">Valores predeterminados de servicios</h2>
+                </>}
+                {activeSection === "service-settings" && <>
+                <p className="text-sm text-muted-foreground md:col-span-2">Se proponen como valores iniciales en nuevos presupuestos de servicio. No cambian los documentos existentes.</p>
+                <div className="space-y-2 md:col-span-2">
+                  <Label htmlFor="settings-service_default_intro_text">Introducción</Label>
+                  <Textarea id="settings-service_default_intro_text" value={form.service_default_intro_text} onChange={(e) => setForm((prev) => ({ ...prev, service_default_intro_text: e.target.value }))} rows={3} />
                 </div>
                 <div className="space-y-2 md:col-span-2">
-                  <Label>Default de servicios: introduccion</Label>
-                  <Textarea value={form.service_default_intro_text} onChange={(e) => setForm((prev) => ({ ...prev, service_default_intro_text: e.target.value }))} rows={3} />
-                </div>
-                <div className="space-y-2 md:col-span-2">
-                  <Label>Default de servicios: cierre</Label>
-                  <Textarea value={form.service_default_closing_text} onChange={(e) => setForm((prev) => ({ ...prev, service_default_closing_text: e.target.value }))} rows={3} />
+                  <Label htmlFor="settings-service_default_closing_text">Cierre</Label>
+                  <Textarea id="settings-service_default_closing_text" value={form.service_default_closing_text} onChange={(e) => setForm((prev) => ({ ...prev, service_default_closing_text: e.target.value }))} rows={3} />
                 </div>
                 <div className="space-y-2">
-                  <Label>Plazo de entrega por defecto</Label>
-                  <Input value={form.service_default_delivery_time} onChange={(e) => setForm((prev) => ({ ...prev, service_default_delivery_time: e.target.value }))} />
+                  <Label htmlFor="settings-service_default_delivery_time">Plazo de entrega por defecto</Label>
+                  <Input id="settings-service_default_delivery_time" value={form.service_default_delivery_time} onChange={(e) => setForm((prev) => ({ ...prev, service_default_delivery_time: e.target.value }))} />
                 </div>
                 <div className="space-y-2">
-                  <Label>Condiciones de pago por defecto</Label>
-                  <Input value={form.service_default_payment_terms} onChange={(e) => setForm((prev) => ({ ...prev, service_default_payment_terms: e.target.value }))} />
+                  <Label htmlFor="settings-service_default_payment_terms">Condiciones de pago por defecto</Label>
+                  <Input id="settings-service_default_payment_terms" value={form.service_default_payment_terms} onChange={(e) => setForm((prev) => ({ ...prev, service_default_payment_terms: e.target.value }))} />
                 </div>
                 <div className="space-y-2">
-                  <Label>Lugar de entrega por defecto</Label>
-                  <Input value={form.service_default_delivery_location} onChange={(e) => setForm((prev) => ({ ...prev, service_default_delivery_location: e.target.value }))} />
+                  <Label htmlFor="settings-service_default_delivery_location">Lugar de entrega por defecto</Label>
+                  <Input id="settings-service_default_delivery_location" value={form.service_default_delivery_location} onChange={(e) => setForm((prev) => ({ ...prev, service_default_delivery_location: e.target.value }))} />
                 </div>
                 <div className="space-y-2">
-                  <Label>Vigencia por defecto (dias)</Label>
-                  <Input type="number" min={1} value={form.service_default_valid_days} onChange={(e) => setForm((prev) => ({ ...prev, service_default_valid_days: e.target.value }))} />
+                  <Label htmlFor="settings-service_default_valid_days">Vigencia por defecto (días)</Label>
+                  <Input id="settings-service_default_valid_days" type="number" min={1} value={form.service_default_valid_days} onChange={(e) => setForm((prev) => ({ ...prev, service_default_valid_days: e.target.value }))} />
                 </div>
+                </>}
               </div>
             </CardContent>
           </Card>
@@ -329,8 +353,8 @@ export default function SettingsPage() {
               </CardHeader>
               <CardContent className="space-y-4">
                 <div className="space-y-2">
-                  <Label>Logo</Label>
-                  <Input type="file" accept=".svg,image/*" onChange={onLogoChange} />
+                  <Label htmlFor="settings-logo">Logo</Label>
+                  <Input id="settings-logo" type="file" accept=".svg,image/*" onChange={onLogoChange} />
                 </div>
                 <div className="rounded-xl border bg-muted/30 p-4">
                   {logoPreview ? (
@@ -351,6 +375,7 @@ export default function SettingsPage() {
                       <button
                         key={mode.id}
                         type="button"
+                        disabled={!canManage || saveMutation.isPending}
                         aria-pressed={themePreset === mode.id}
                         onClick={() => setThemePreset(mode.id)}
                         className={`rounded-2xl border px-4 py-4 text-left transition-colors ${
@@ -366,9 +391,9 @@ export default function SettingsPage() {
                 </div>
                 <div className="grid gap-4 md:grid-cols-2">
                   <div className="space-y-2">
-                    <Label>Color principal</Label>
+                    <Label htmlFor="settings-primary-color">Color principal</Label>
                     <div className="grid grid-cols-[1fr_56px] gap-2">
-                      <Input value={form.primary_color} onChange={(e) => setForm((prev) => ({ ...prev, primary_color: e.target.value }))} placeholder="#1f4f99" />
+                      <Input id="settings-primary-color" value={form.primary_color} onChange={(e) => setForm((prev) => ({ ...prev, primary_color: e.target.value }))} placeholder="#1f4f99" />
                       <Input aria-label="Elegir color principal" type="color" value={form.primary_color} onChange={(e) => setForm((prev) => ({ ...prev, primary_color: e.target.value }))} className="h-10 p-1" />
                     </div>
                     <p className="text-xs text-muted-foreground">
@@ -376,9 +401,9 @@ export default function SettingsPage() {
                     </p>
                   </div>
                   <div className="space-y-2">
-                    <Label>Color secundario</Label>
+                    <Label htmlFor="settings-secondary-color">Color secundario</Label>
                     <div className="grid grid-cols-[1fr_56px] gap-2">
-                      <Input value={form.secondary_color} onChange={(e) => setForm((prev) => ({ ...prev, secondary_color: e.target.value }))} placeholder="#315a8a" />
+                      <Input id="settings-secondary-color" value={form.secondary_color} onChange={(e) => setForm((prev) => ({ ...prev, secondary_color: e.target.value }))} placeholder="#315a8a" />
                       <Input aria-label="Elegir color secundario" type="color" value={form.secondary_color} onChange={(e) => setForm((prev) => ({ ...prev, secondary_color: e.target.value }))} className="h-10 p-1" />
                     </div>
                   </div>
@@ -388,7 +413,7 @@ export default function SettingsPage() {
                   <div className="grid gap-4">
                     <div className="rounded-2xl border p-4" style={{ backgroundColor: `hsl(${previewTheme.tokens.panel})` }}>
                       <div className="mb-3 flex flex-wrap items-center gap-3">
-                        <div className="rounded-lg px-4 py-2 text-sm font-semibold text-white" style={{ backgroundColor: previewTheme.primaryColor }}>
+                        <div className="rounded-lg px-4 py-2 text-sm font-semibold" style={{ backgroundColor: previewTheme.primaryColor, color: `hsl(${previewTheme.tokens["primary-foreground"]})` }}>
                           Primario
                         </div>
                         <div className="rounded-lg px-4 py-2 text-sm font-semibold" style={{ backgroundColor: `hsl(${previewTheme.tokens["primary-soft"]})`, color: `hsl(${previewTheme.tokens.primary})` }}>
@@ -404,8 +429,8 @@ export default function SettingsPage() {
                     </div>
                     <div className="rounded-3xl border">
                       <div className="flex min-h-[160px]">
-                        <div className="w-28 p-4 text-white" style={{ backgroundColor: `hsl(${previewTheme.tokens["sidebar-background"]})` }}>
-                          <div className="rounded-xl bg-white/10 px-3 py-2 text-xs font-semibold">Top bar</div>
+                        <div className="w-28 p-4" style={{ backgroundColor: `hsl(${previewTheme.tokens["sidebar-background"]})`, color: `hsl(${previewTheme.tokens["sidebar-foreground"]})` }}>
+                          <div className="rounded-xl border px-3 py-2 text-xs font-semibold">Navegación</div>
                           <div className="mt-3 rounded-xl px-3 py-2 text-xs font-semibold" style={{ backgroundColor: `hsl(${previewTheme.tokens["sidebar-primary"]})`, color: `hsl(${previewTheme.tokens["sidebar-primary-foreground"]})` }}>
                             Item activo
                           </div>
@@ -423,8 +448,10 @@ export default function SettingsPage() {
               </CardContent>
             </Card>
         )}
+          </fieldset>
+        ) : null}
 
-        {billingFeatureEnabled ? <section id="billing-fiscal-settings">
+        {activeSection === "fiscal-settings" && billingFeatureEnabled && canEditBillingSettings ? <section id="billing-fiscal-settings">
           <BillingFiscalSettingsSection
             settings={billingSettingsQuery.settings}
             pointsOfSale={billingPointsQuery.data ?? []}
@@ -441,6 +468,29 @@ export default function SettingsPage() {
             diagnosticsLoading={billingDiagnosticsQuery.isLoading}
           />
         </section> : null}
+        {canManage && (activeSection !== "fiscal-settings" || dirty) && (
+          <div className="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-3 border-t bg-background px-4 py-3">
+            <div role="status" className="text-sm">
+              {conflict ? <p className="text-destructive">La configuración cambió en el servidor. Descartá y revisá los valores actuales antes de guardar.</p> : dirty ? "Hay cambios sin guardar" : "Sin cambios pendientes"}
+              {dirty && validationError && <p role="alert" className="text-destructive">{validationError}</p>}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="outline" disabled={!dirty || saveMutation.isPending || !ready} onClick={() => setDiscardOpen(true)}>Descartar cambios</Button>
+              <Button disabled={!dirty || saveMutation.isPending || !ready || Boolean(conflict || validationError)} onClick={() => saveMutation.mutate()}>
+                {saveMutation.isPending ? "Guardando..." : "Guardar configuración"}
+              </Button>
+            </div>
+          </div>
+        )}
+        <ConfirmDeleteDialog
+          open={discardOpen}
+          onOpenChange={setDiscardOpen}
+          title="¿Descartar cambios de configuración?"
+          description="Se restaurarán los valores guardados de esta empresa."
+          confirmLabel="Descartar cambios"
+          cancelLabel="Seguir editando"
+          onConfirm={restore}
+        />
       </PageContainer>
     </AppLayout>
   );

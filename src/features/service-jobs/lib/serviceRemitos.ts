@@ -92,7 +92,7 @@ export function isLinkableRemitoForService(
 }
 
 export function summarizeServiceRemitos(remitos: ServiceRemitoSummarySource[]) {
-  return remitos.reduce(
+  return remitos.reduce<{ documents: number; lineCount: number; total: number; estimatedCost: number }>(
     (summary, remito) => ({
       documents: summary.documents + 1,
       lineCount: summary.lineCount + remito.lineCount,

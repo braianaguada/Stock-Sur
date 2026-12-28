@@ -1,6 +1,8 @@
 import { CashDailyExport } from "@/features/cash/components/CashDailyExport";
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import { AppLayout } from "@/components/AppLayout";
+import { DataState } from "@/components/common/DataState";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { CompanyAccessNotice } from "@/components/common/CompanyAccessNotice";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -15,9 +17,9 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useCompanyBrand } from "@/contexts/company-brand-context";
 import { usePaginationSlice } from "@/hooks/use-pagination-slice";
 import { getErrorMessage } from "@/lib/errors";
-import { canAttachCashReceipt, canCancelCashExpense, canCancelCashSale, canCloseCash, canCreateBilling, canCreateCashExpense, canCreateCashSale } from "@/lib/permissions";
+import { canCreateBilling } from "@/lib/permissions";
 import { openPrintWindow } from "@/lib/print";
-import { currentTimeInBuenosAires, todayBusinessDateInputValue } from "@/lib/formatters";
+import { currentTimeInBuenosAires, formatBusinessDate, formatMoney, todayBusinessDateInputValue } from "@/lib/formatters";
 import { ArrowLeft, History, Plus } from "lucide-react";
 import { CashClosureTab } from "@/features/cash/components/CashClosureTab";
 import { CashExpensesTab } from "@/features/cash/components/CashExpensesTab";
@@ -33,6 +35,7 @@ import { resolveDocumentRecipient } from "@/features/documents/utils";
 import { AmountDisplay } from "@/components/common/VisualSystem";
 import type { BillingInvoiceType } from "@/features/billing/types";
 import type {
+  CashClosureCounts,
   CashExpenseFormState,
   CashExpenseRow,
   CashPendingReceiptState,
@@ -74,9 +77,32 @@ function CashDialogLoader() {
   );
 }
 
+type CashConfirmation = {
+  companyId: string;
+  date: string;
+  title: string;
+  description: string;
+  label: string;
+  kind: "sale" | "expense" | "closure" | "billing";
+  id: string;
+  invoiceType?: BillingInvoiceType;
+  counts?: CashClosureCounts;
+  expectedCash?: number;
+  expectedSales?: number;
+};
+
 export default function CashPage() {
+  const { currentCompany, user, actorUser, impersonationMeta } = useAuth();
+  const key = [currentCompany?.id, user?.id, actorUser?.id, impersonationMeta?.impersonationId].join(":");
+  return <CashWorkspace key={key} />;
+}
+
+function CashWorkspace() {
   const PAGE_SIZE_OPTIONS = [10, 50, 100, 200] as const;
   const { roles, currentCompany, companyRoleCodes, companyPermissionCodes } = useAuth();
+  const canCash = (permission: string) => roles.includes("superadmin") || roles.includes("admin") ||
+    companyPermissionCodes?.includes(permission) || false;
+  const canCloseCashAction = canCash("cash.close");
   const { toast } = useToast();
   const { settings: companySettings } = useCompanyBrand();
   const [businessDate, setBusinessDate] = useState(todayBusinessDateInputValue());
@@ -109,6 +135,8 @@ export default function CashPage() {
     notes: "",
   });
   const [tab, setTab] = useState("day");
+  const [expenseOpen, setExpenseOpen] = useState(false);
+  const [confirmation, setConfirmation] = useState<CashConfirmation | null>(null);
   const [secondaryView, setSecondaryView] = useState<"history" | null>(null);
   const [salesPage, setSalesPage] = useState(1);
   const [salesPageSize, setSalesPageSize] = useState<(typeof PAGE_SIZE_OPTIONS)[number]>(50);
@@ -129,6 +157,14 @@ export default function CashPage() {
     salesError,
     expensesError,
     remitosError,
+    customersError,
+    cashDataLoading,
+    cashDataFetching,
+    historyError,
+    historyLoading,
+    previewError,
+    previewLoading,
+    retryCashData,
     linkedDocument,
     linkedDocumentLines,
     linkedDocumentEvents,
@@ -256,13 +292,13 @@ export default function CashPage() {
     refreshCash,
     toast,
     onCreateSaleSuccess: resetSaleForm,
-    onCreateExpenseSuccess: resetExpenseForm,
+    onCreateExpenseSuccess: () => { resetExpenseForm(); setExpenseOpen(false); },
     onAttachReceiptSuccess: resetPendingReceiptForm,
   });
 
   useEffect(() => {
-    if (!currentCompany) return;
-    if (!closure || closure.status !== "ABIERTO") return;
+    if (!currentCompany || !canCloseCashAction) return;
+    if (!closure || closure.status !== "ABIERTO" || closureError || cashDataLoading || cashDataFetching || closeClosureMutation.isPending) return;
     const { hour: currentHour, minute: currentMinute } = currentTimeInBuenosAires();
     const result = shouldAutoCloseCashClosure({
       enabled: companySettings.auto_close_cash_enabled,
@@ -283,7 +319,7 @@ export default function CashPage() {
       countedTransferTotal: Number(closure.expected_transfer_sales_total ?? 0),
       notes: "Cierre automatico por hora maxima configurada",
     });
-  }, [businessDate, closure, closeClosureMutation, companySettings.auto_close_cash_enabled, companySettings.auto_close_cash_time, currentCompany]);
+  }, [businessDate, closure, closeClosureMutation, companySettings.auto_close_cash_enabled, companySettings.auto_close_cash_time, currentCompany, closureError, cashDataLoading, cashDataFetching, canCloseCashAction]);
 
   const formatCashOptionCustomer = (remito: (typeof availableRemitos)[number]) => {
     const recipient = resolveDocumentRecipient(remito);
@@ -346,18 +382,17 @@ export default function CashPage() {
     pageSize: salesPageSize,
   });
 
-  const canCreateSale = canCreateCashSale(roles, { companyRoleCodes, companyPermissionCodes });
-  const canCreateExpense = canCreateCashExpense(roles);
-  const canCloseCashAction = canCloseCash(roles);
+  const canCreateSale = canCash("cash.create");
+  const canCreateExpense = (canCash("cash.create") || canCash("cash.edit"));
   const canCreateBillingDraft = canCreateBilling(roles, { companyRoleCodes, companyPermissionCodes });
   const canCancelSale = (sale: CashMovementRow) =>
-    sale.movement_kind === "SALE" && canCancelCashSale(roles) && !sale.closure_id;
-  const canCancelExpense = (expense: CashExpenseRow) => canCancelCashExpense(roles) && !expense.closure_id;
+    sale.movement_kind === "SALE" && canCash("cash.cancel") && !sale.closure_id;
+  const canCancelExpense = (expense: CashExpenseRow) => canCash("cash.cancel") && !expense.closure_id;
   const canAttachReceipt = (sale: CashMovementRow) =>
-    sale.movement_kind === "SALE" && canAttachCashReceipt(roles) && sale.status === "PENDIENTE_COMPROBANTE";
+    sale.movement_kind === "SALE" && canCash("cash.edit") && sale.status === "PENDIENTE_COMPROBANTE";
 
   const openReceiptDialog = (sale: CashMovementRow) => {
-    if (!canAttachCashReceipt(roles)) return;
+    if (!canCash("cash.edit")) return;
     if (sale.movement_kind !== "SALE") return;
     setSelectedSale(sale);
     setPendingReceiptKind("REMITO");
@@ -378,17 +413,7 @@ export default function CashPage() {
 
   const getInvoiceAReadiness = (sale: CashMovementRow) => {
     const remito = sale.document_id ? remitosById.get(sale.document_id) : null;
-    const customer = remito?.customers
-      ? {
-          id: remito.customers.id,
-          company_id: remito.customers.company_id,
-          name: remito.customers.name,
-          cuit: remito.customers.cuit,
-          email: remito.customers.email,
-          phone: remito.customers.phone,
-          is_occasional: remito.customers.is_occasional,
-        }
-      : null;
+    const customer = remito?.customers ?? null;
     const fiscalProfile = remito?.customers?.customer_fiscal_profiles?.[0] ?? null;
     return canUseCustomerForInvoiceA(customer, fiscalProfile);
   };
@@ -406,15 +431,19 @@ export default function CashPage() {
       }
     }
 
-    const confirmed = window.confirm(
-      invoiceType === "FACTURA_A"
-        ? "Se creara un borrador interno Factura A desde esta venta/remito. No se autoriza, no se emite CAE y no se modifica caja, stock ni cuenta corriente."
-        : "Se creara un borrador fiscal Factura B a Consumidor Final desde esta venta/remito. No se emitira CAE todavia.",
-    );
-    if (!confirmed) return;
+    if (!currentCompany) return;
+    setConfirmation({
+      companyId: currentCompany.id, date: businessDate, id: sale.id, kind: "billing",
+      invoiceType,
+      title: `Preparar borrador de ${invoiceType === "FACTURA_A" ? "Factura A" : "Factura B"}`,
+      label: "Crear borrador fiscal",
+      description: "Se creará un borrador interno. No se autoriza, no se emite CAE y no se modifica caja, stock ni cuenta corriente.",
+    });
+  };
 
+  const submitBillingDraft = (saleId: string, invoiceType: BillingInvoiceType) => {
     createBillingDraftMutation.mutate(
-      { cashSaleId: sale.id, invoiceType },
+      { cashSaleId: saleId, invoiceType },
       {
         onSuccess: () => {
           toast({
@@ -436,8 +465,61 @@ export default function CashPage() {
     );
   };
 
+  const cashError = closureError || salesError || expensesError || remitosError || customersError;
+  const operationUnavailable = Boolean(cashError || cashDataLoading || cashDataFetching);
+  const requestCancelSale = (saleId: string) => {
+    const sale = filteredSales.find((row) => row.id === saleId) ?? (detailSale?.id === saleId ? detailSale : null);
+    if (!currentCompany || !sale || !canCancelSale(sale) || operationUnavailable) return;
+    setConfirmation({
+      kind: "sale", id: saleId, companyId: currentCompany.id, date: businessDate,
+      title: "¿Anular venta?",
+      label: "Anular venta",
+      description: `Se anulará el movimiento de ${formatMoney(sale.display_amount)} de la caja de ${formatBusinessDate(businessDate)}. El historial conservará la anulación.`,
+    });
+  };
+
+  const requestCancelExpense = (expenseId: string) => {
+    const expense = expenses.find((row) => row.id === expenseId);
+    if (!currentCompany || !expense || !canCancelExpense(expense) || operationUnavailable) return;
+    setConfirmation({
+      kind: "expense", id: expenseId, companyId: currentCompany.id, date: businessDate,
+      title: "¿Anular gasto?",
+      label: "Anular gasto",
+      description: `Se anulará «${expense.description}» por ${formatMoney(expense.amount_total)} de la caja de ${formatBusinessDate(businessDate)}. El historial conservará la anulación.`,
+    });
+  };
+
+  const requestCloseClosure = (counts: CashClosureCounts) => {
+    if (!currentCompany || !effectiveClosure || effectiveClosure.status !== "ABIERTO" || operationUnavailable || !canCloseCashAction) return;
+    setConfirmation({
+      kind: "closure", id: effectiveClosure.id, companyId: currentCompany.id, date: businessDate,
+      title: `¿Cerrar caja del ${formatBusinessDate(businessDate)}?`,
+      label: "Cerrar caja",
+      counts,
+      expectedCash: Number(effectiveClosure.expected_cash_to_render),
+      expectedSales: Number(effectiveClosure.expected_sales_total),
+      description: `${currentCompany.name ?? companySettings.app_name} · Efectivo esperado: ${formatMoney(effectiveClosure.expected_cash_to_render)}. Ventas: ${formatMoney(effectiveClosure.expected_sales_total)}. ${counts.countedCashTotal == null ? "Sin conteo físico registrado." : `Efectivo contado: ${formatMoney(counts.countedCashTotal)}.`} Los movimientos posteriores no se incorporarán a este cierre.`,
+    });
+  };
+
+  const submitConfirmation = () => {
+    const confirmed = confirmation;
+    setConfirmation(null);
+    if (!confirmed || confirmed.companyId !== currentCompany?.id || confirmed.date !== businessDate || operationUnavailable) return;
+    if (confirmed.kind === "sale" && canCash("cash.cancel") && !cancelSaleMutation.isPending) cancelSaleMutation.mutate(confirmed.id);
+    else if (confirmed.kind === "expense" && canCash("cash.cancel") && !cancelExpenseMutation.isPending) cancelExpenseMutation.mutate(confirmed.id);
+    else if (confirmed.kind === "closure" && canCloseCashAction && !closeClosureMutation.isPending && effectiveClosure?.id === confirmed.id && effectiveClosure.status === "ABIERTO") {
+      if (confirmed.expectedCash !== Number(effectiveClosure.expected_cash_to_render) || confirmed.expectedSales !== Number(effectiveClosure.expected_sales_total)) {
+        toast({ title: "Los totales cambiaron", description: "Revisá los importes actualizados y confirmá nuevamente.", variant: "destructive" });
+        return;
+      }
+      closeClosureMutation.mutate(confirmed.counts ?? {});
+    }
+    else if (confirmed.kind === "billing" && canCreateBillingDraft && !createBillingDraftMutation.isPending && confirmed.invoiceType) submitBillingDraft(confirmed.id, confirmed.invoiceType);
+  };
+
   const printClosurePreview = () => {
-    if (!selectedClosurePreview) return;
+    if (!selectedClosurePreview || previewError || previewLoading) return;
 
     const win = openPrintWindow(
         buildCashClosurePrintHtml({
@@ -465,8 +547,8 @@ export default function CashPage() {
           variant="analytical"
           meta={(
             <>
-              <StatusBadge tone={effectiveClosure?.status === "CERRADO" ? "success" : "warning"}>
-                {effectiveClosure?.status === "CERRADO" ? "Caja cerrada" : "Caja abierta"}
+              <StatusBadge tone={cashError || cashDataLoading || !effectiveClosure ? "muted" : effectiveClosure.status === "CERRADO" ? "success" : "warning"}>
+                {cashError ? "Sin verificar" : cashDataLoading || !effectiveClosure ? "Consultando" : effectiveClosure.status === "CERRADO" ? "Caja cerrada" : "Caja abierta"}
               </StatusBadge>
               <div className="flex min-w-0 items-center gap-2 rounded-lg border border-border/70 bg-background px-2 py-1">
                 <Label htmlFor="business-date" className="whitespace-nowrap text-xs text-muted-foreground">
@@ -476,7 +558,8 @@ export default function CashPage() {
                   id="business-date"
                   type="date"
                   value={businessDate}
-                  onChange={(event) => setBusinessDate(event.target.value)}
+                  onChange={(event) => { if (event.target.value) setBusinessDate(event.target.value); }}
+                  disabled={createExpenseMutation.isPending || createSaleMutation.isPending || closeClosureMutation.isPending}
                   className="h-8 min-w-0 w-[145px] border-0 bg-transparent px-1 shadow-none focus-visible:ring-0"
                 />
               </div>
@@ -513,19 +596,9 @@ export default function CashPage() {
           )}
         />
 
-        {salesError || expensesError || remitosError ? (
-          <div className="rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">
-            {salesError
-              ? getErrorMessage(salesError, "No se pudo cargar Caja.")
-              : expensesError
-                ? getErrorMessage(expensesError, "No se pudo cargar gastos de Caja.")
-              : remitosError
-                ? getErrorMessage(remitosError, "No se pudo cargar Caja.")
-                : "No se pudo cargar Caja."}
-          </div>
-        ) : null}
+        {cashDataFetching && !cashDataLoading && !cashError ? <p role="status" className="text-sm text-muted-foreground">Actualizando Caja…</p> : null}
 
-        {hasClosedClosureForDay && unclosedSalesAfterClosure.length > 0 ? (
+        {!cashError && !cashDataLoading && hasClosedClosureForDay && unclosedSalesAfterClosure.length > 0 ? (
           <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
             Hay {unclosedSalesAfterClosure.length} movimiento
             {unclosedSalesAfterClosure.length === 1 ? "" : "s"} posterior
@@ -539,7 +612,7 @@ export default function CashPage() {
             <Button type="button" variant="ghost" onClick={() => setSecondaryView(null)} className="w-fit">
               <ArrowLeft className="mr-2 h-4 w-4" /> Volver a caja del dia
             </Button>
-            <CashHistoryTab
+            {historyError ? <DataState variant="error" title="No se pudo cargar el historial" actionLabel="Reintentar" onAction={() => void retryCashData()} /> : historyLoading ? <DataState variant="loading" title="Cargando historial" /> : <CashHistoryTab
               closuresHistory={historyPagination.pagedItems}
               totalItems={closuresHistory.length}
               onOpenSummary={openClosurePreview}
@@ -549,8 +622,12 @@ export default function CashPage() {
               pageSize={historyPageSize}
               pageSizeOptions={PAGE_SIZE_OPTIONS}
               onPageSizeChange={(value) => setHistoryPageSize(value as (typeof PAGE_SIZE_OPTIONS)[number])}
-            />
+            />}
           </section>
+        ) : !currentCompany ? null : cashError ? (
+          <DataState variant="error" title="No se pudo verificar Caja" description={getErrorMessage(cashError, "Volvé a cargar los datos antes de operar.")} actionLabel="Reintentar" onAction={() => void retryCashData()} />
+        ) : cashDataLoading ? (
+          <DataState variant="loading" title="Cargando Caja" />
         ) : (
           <div className="space-y-6">
             <CashOverviewPanel
@@ -568,10 +645,7 @@ export default function CashPage() {
                     onSituationFilterChange={setSituationFilter}
                     effectiveClosure={effectiveClosure}
                     onOpenDetail={openSaleDetail}
-                    onCancelSale={(saleId) => {
-                      if (!canCancelCashSale(roles)) return;
-                      cancelSaleMutation.mutate(saleId);
-                    }}
+                    onCancelSale={requestCancelSale}
                     canCancelSale={canCancelSale}
                     cancelPending={cancelSaleMutation.isPending}
                     billingEnabled={billingSettingsQuery.billingEnabled}
@@ -603,7 +677,7 @@ export default function CashPage() {
                       className="space-y-4"
                       onSubmit={(event) => {
                         event.preventDefault();
-                        if (!canCreateSale) return;
+                        if (!canCreateSale || operationUnavailable || createSaleMutation.isPending) return;
                         createSaleMutation.mutate({
                           amount: derivedAmount,
                           paymentMethod,
@@ -772,7 +846,7 @@ export default function CashPage() {
                       <Button
                         type="submit"
                         className="w-full"
-                        disabled={createSaleMutation.isPending || !canCreateSale}
+                        disabled={createSaleMutation.isPending || !canCreateSale || operationUnavailable}
                       >
                         {createSaleMutation.isPending
                           ? "Guardando..."
@@ -798,12 +872,12 @@ export default function CashPage() {
                 expensesLoading={expensesLoading}
                 form={expenseForm}
                 onFormChange={setExpenseForm}
-                onSubmit={() => createExpenseMutation.mutate(expenseForm)}
-                onCancelExpense={(expenseId) => {
-                  if (!canCancelCashExpense(roles)) return;
-                  cancelExpenseMutation.mutate(expenseId);
-                }}
-                canCreateExpense={canCreateExpense}
+                open={expenseOpen}
+                onOpenChange={setExpenseOpen}
+                onDiscard={resetExpenseForm}
+                onSubmit={() => { if (!createExpenseMutation.isPending && !operationUnavailable) createExpenseMutation.mutate({ ...expenseForm, businessDate }); }}
+                onCancelExpense={requestCancelExpense}
+                canCreateExpense={canCreateExpense && !operationUnavailable}
                 canCancelExpense={canCancelExpense}
                 createPending={createExpenseMutation.isPending}
                 cancelPending={cancelExpenseMutation.isPending}
@@ -813,6 +887,7 @@ export default function CashPage() {
 
             {tab === "closure" ? (
               <CashClosureTab
+                key={businessDate}
                 effectiveClosure={effectiveClosure}
                 closureLoading={closureLoading}
                 closureError={closureError}
@@ -821,20 +896,30 @@ export default function CashPage() {
                   setIsCloseNotesDirty(true);
                   setCloseNotes(value);
                 }}
-                onRecalculate={() => void refreshCash()}
-                onCloseClosure={() => {
-                  if (!canCloseCashAction) return;
-                  closeClosureMutation.mutate();
-                }}
+                onRecalculate={() => void refreshCash().catch(() => toast({ title: "No se pudo recalcular Caja", description: "Reintentá antes de cerrar la jornada.", variant: "destructive" }))}
+                onCloseClosure={requestCloseClosure}
                 onOpenSummary={openClosurePreview}
                 closePending={closeClosureMutation.isPending}
-                canCloseCash={canCloseCashAction}
+                canCloseCash={canCloseCashAction && !operationUnavailable}
               />
             ) : null}
 
           </div>
         )}
       </PageContainer>
+
+      <AlertDialog open={confirmation !== null} onOpenChange={(open) => { if (!open) setConfirmation(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{confirmation?.title}</AlertDialogTitle>
+            <AlertDialogDescription>{confirmation?.description}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction className={confirmation?.kind === "sale" || confirmation?.kind === "expense" ? "bg-destructive text-destructive-foreground hover:bg-destructive/90" : undefined} onClick={submitConfirmation} disabled={operationUnavailable}>{confirmation?.label}</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {receiptDialogOpen ? (
         <Suspense fallback={<CashDialogLoader />}>
@@ -850,7 +935,7 @@ export default function CashPage() {
             onPendingReceiptKindChange={setPendingReceiptKind}
             onPendingRemitoIdChange={setPendingRemitoId}
             onSave={(state) => attachReceiptMutation.mutate(state satisfies CashPendingReceiptState)}
-            canSave={canAttachCashReceipt(roles)}
+            canSave={canCash("cash.edit") && !operationUnavailable}
           />
         </Suspense>
       ) : null}
@@ -872,10 +957,7 @@ export default function CashPage() {
             canAttachReceipt={canAttachReceipt}
             canCancelSale={canCancelSale}
             onAssignReceipt={openReceiptDialog}
-            onCancelSale={(saleId) => {
-              if (!canCancelCashSale(roles)) return;
-              cancelSaleMutation.mutate(saleId);
-            }}
+            onCancelSale={requestCancelSale}
             cancelPending={cancelSaleMutation.isPending}
           />
         </Suspense>
@@ -888,6 +970,8 @@ export default function CashPage() {
             onOpenChange={setClosurePreviewOpen}
             selectedClosurePreview={selectedClosurePreview}
             selectedClosureMovements={selectedClosureMovementsForPreview}
+            error={previewError}
+            loading={previewLoading}
             onPrint={printClosurePreview}
           />
         </Suspense>

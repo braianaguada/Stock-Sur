@@ -339,17 +339,11 @@ export default function PriceListsPage() {
   );
 
   const handleSaveBaseCost = useCallback(
-    (itemId: string, nextBaseCost: number) => {
-      updateBaseCostMutation.mutate(
-        { itemId, baseCost: nextBaseCost },
-        {
-          onSuccess: () => {
-            if (isProductSetup) {
-              navigate(`/stock?tab=current&itemId=${encodeURIComponent(itemId)}&newMovement=1&setup=1`);
-            }
-          },
-        },
-      );
+    async (itemId: string, nextBaseCost: number) => {
+      await updateBaseCostMutation.mutateAsync({ itemId, baseCost: nextBaseCost });
+      if (isProductSetup) {
+        navigate(`/stock?tab=current&itemId=${encodeURIComponent(itemId)}&newMovement=1&setup=1`);
+      }
     },
     [isProductSetup, navigate, updateBaseCostMutation],
   );
@@ -705,9 +699,9 @@ export default function PriceListsPage() {
           if (!selectedListId) return;
           recalculateMutation.mutate(selectedListId);
         }}
-        onUpdateProductOverride={(itemId, values) => {
-          if (!selectedListId) return;
-          updateProductOverrideMutation.mutate({
+        onUpdateProductOverride={async (itemId, values) => {
+          if (!selectedListId) throw new Error("Seleccioná una lista");
+          await updateProductOverrideMutation.mutateAsync({
             itemId,
             priceListId: selectedListId,
             enabled: values.enabled,

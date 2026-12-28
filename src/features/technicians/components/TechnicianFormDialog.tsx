@@ -1,3 +1,5 @@
+import { useRef, useState } from "react";
+import { ConfirmDeleteDialog } from "@/components/common/ConfirmDeleteDialog";
 import { EntityDialog } from "@/components/common/EntityDialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -24,25 +26,35 @@ type Props = {
 };
 
 export function TechnicianFormDialog({ open, editingTechnician, form, isSaving, onOpenChange, onFormChange, onSubmit }: Props) {
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const baseline = useRef({ open: false, snapshot: "" });
+  if (open && !baseline.current.open) baseline.current.snapshot = JSON.stringify(form);
+  baseline.current.open = open;
+  const requestClose = (next: boolean) => {
+    if (next) { onOpenChange(true); return; }
+    if (isSaving) return;
+    if (baseline.current.snapshot !== JSON.stringify(form)) setConfirmDiscard(true);
+    else onOpenChange(false);
+  };
   return (
-    <EntityDialog open={open} onOpenChange={onOpenChange} title={editingTechnician ? "Editar tecnico" : "Nuevo tecnico"}>
-      <form onSubmit={(e) => { e.preventDefault(); onSubmit(); }} className="space-y-4">
+    <><EntityDialog open={open} onOpenChange={requestClose} title={editingTechnician ? "Editar tecnico" : "Nuevo tecnico"}>
+      <form onSubmit={(e) => { e.preventDefault(); if (!isSaving && form.name.trim()) onSubmit(); }} className="space-y-4">
         <div className="space-y-2">
-          <Label>Nombre *</Label>
-          <Input value={form.name} onChange={(e) => onFormChange({ ...form, name: e.target.value })} required />
+          <Label htmlFor="tech-1">Nombre *</Label>
+          <Input id="tech-1" value={form.name} onChange={(e) => onFormChange({ ...form, name: e.target.value })} required />
         </div>
         <div className="space-y-2">
-          <Label>Telefono</Label>
-          <Input value={form.phone} onChange={(e) => onFormChange({ ...form, phone: e.target.value })} />
+          <Label htmlFor="tech-2">Telefono</Label>
+          <Input id="tech-2" value={form.phone} onChange={(e) => onFormChange({ ...form, phone: e.target.value })} />
         </div>
         <div className="space-y-2">
-          <Label>Notas</Label>
-          <Input value={form.notes} onChange={(e) => onFormChange({ ...form, notes: e.target.value })} />
+          <Label htmlFor="tech-3">Notas</Label>
+          <Input id="tech-3" value={form.notes} onChange={(e) => onFormChange({ ...form, notes: e.target.value })} />
         </div>
         <div className="space-y-2">
-          <Label>Estado</Label>
+          <Label htmlFor="tech-status">Estado</Label>
           <Select value={form.is_active ? "active" : "inactive"} onValueChange={(value) => onFormChange({ ...form, is_active: value === "active" })}>
-            <SelectTrigger>
+            <SelectTrigger id="tech-status">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -51,14 +63,14 @@ export function TechnicianFormDialog({ open, editingTechnician, form, isSaving, 
             </SelectContent>
           </Select>
         </div>
-        <div className="flex justify-end">
-          <Button type="submit" disabled={isSaving}>
+        <div className="flex justify-end gap-2"><Button type="button" variant="outline" onClick={() => requestClose(false)} disabled={isSaving}>Cancelar</Button>
+          <Button type="submit" disabled={isSaving || !form.name.trim()}>
             {isSaving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
             {isSaving ? "Guardando..." : "Guardar"}
           </Button>
         </div>
       </form>
-    </EntityDialog>
+    </EntityDialog><ConfirmDeleteDialog open={open && confirmDiscard} onOpenChange={setConfirmDiscard} title="¿Descartar cambios?" description="Los datos modificados no se guardaron." confirmLabel="Descartar" cancelLabel="Seguir editando" onConfirm={() => { setConfirmDiscard(false); onOpenChange(false); }} /></>
   );
 }
 

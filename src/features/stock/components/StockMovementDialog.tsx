@@ -1,3 +1,7 @@
+import { useState, useEffect } from "react";
+import { ConfirmDeleteDialog } from "@/components/common/ConfirmDeleteDialog";
+import { parsePriceDraft } from "@/features/price-lists/utils";
+import { normalizeSaleUnit } from "@/lib/stock-quantity";
 import { StatusBadge } from "@/components/common/VisualSystem";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -56,22 +60,35 @@ export function StockMovementDialog({
   const selectedStock = selectedItem ? stockByItemId.get(selectedItem.id) : undefined;
   const selectedTone = selectedStock === undefined ? null : stockTone(selectedStock);
   const hasSearch = itemSearch.trim().length > 0;
+  const [confirmRemove, setConfirmRemove] = useState(false);
+  const quantity = parsePriceDraft(form.quantity);
+  const validQuantity = quantity !== null && quantity > 0
+    && (normalizeSaleUnit(selectedItem?.unit) !== "un" || Number.isInteger(quantity));
+  const isRemoval = form.type === "OUT" || (form.type === "ADJUSTMENT" && form.adjustment_direction === "REMOVE");
+  const estimatedStock = selectedStock !== undefined && validQuantity && quantity !== null
+    ? selectedStock + (isRemoval ? -quantity : quantity) : null;
+  useEffect(() => setConfirmRemove(false), [open, form.item_id, form.type, form.adjustment_direction, form.quantity]);
 
   return (
-    <EntityDialog open={open} onOpenChange={onOpenChange} title="Nuevo movimiento">
+    <>
+    <EntityDialog open={open} onOpenChange={(next) => { if (!isSaving) onOpenChange(next); }} title="Nuevo movimiento">
       <form
         onSubmit={(event) => {
           event.preventDefault();
-          onSubmit();
+          if (isSaving || !validQuantity || !form.item_id) return;
+          if (isRemoval) setConfirmRemove(true);
+          else onSubmit();
         }}
         className="space-y-4"
       >
         <div className="space-y-2">
-          <Label>Buscar ítem</Label>
+          <Label htmlFor="movement-item-search">Buscar ítem</Label>
           <div className="overflow-hidden rounded-2xl border border-border/80 bg-background/95 shadow-sm focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2">
             <div className="relative">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <Input
+                id="movement-item-search"
+                disabled={isSaving}
                 autoFocus
                 value={itemSearch}
                 onChange={(event) => onItemSearchChange(event.target.value)}
@@ -164,8 +181,10 @@ export function StockMovementDialog({
             </Select>
           </div>
           <div className="space-y-2">
-            <Label>Cantidad</Label>
+            <Label htmlFor="movement-quantity">Cantidad</Label>
             <Input
+              id="movement-quantity"
+              disabled={isSaving}
               type="number"
               min={0}
               step="any"
@@ -194,21 +213,35 @@ export function StockMovementDialog({
         ) : null}
 
         <div className="space-y-2">
-          <Label>Referencia</Label>
+          <Label htmlFor="movement-reference">Referencia</Label>
           <Input
+            id="movement-reference"
+            disabled={isSaving}
             value={form.reference}
             onChange={(event) => onFormChange({ ...form, reference: event.target.value })}
             placeholder="Ej.: Ajuste, compra, remito..."
           />
         </div>
 
+        {estimatedStock !== null && selectedItem && <div className="rounded-lg border p-3 text-sm">
+          <p className="text-muted-foreground">Existencia estimada después del movimiento</p>
+          <p className="font-semibold tabular-nums">{formatStockQuantity(selectedStock ?? 0, selectedItem.unit)} → {formatStockQuantity(estimatedStock, selectedItem.unit)} {selectedItem.unit}</p>
+          {estimatedStock < 0 && <p role="alert" className="text-destructive">El resultado estimado queda negativo. Verificá la cantidad.</p>}
+          <p className="text-xs text-muted-foreground">La existencia puede variar si otro operador registra movimientos.</p>
+        </div>}
         <div className="flex justify-end">
-          <Button type="submit" disabled={isSaving || !form.item_id}>
+          <Button type="submit" disabled={isSaving || !form.item_id || !validQuantity}>
             {isSaving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
             {isSaving ? "Guardando..." : "Registrar"}
           </Button>
         </div>
       </form>
     </EntityDialog>
+    <ConfirmDeleteDialog open={confirmRemove} onOpenChange={setConfirmRemove}
+      title={form.type === "OUT" ? "Confirmar salida de stock" : "Confirmar ajuste negativo"}
+      description={`${selectedItem?.name ?? "Ítem"}: se restarán ${quantity ?? ""} ${selectedItem?.unit ?? ""} de la existencia.${estimatedStock === null ? "" : ` Saldo estimado: ${estimatedStock}.`}`}
+      confirmLabel="Registrar movimiento" isPending={isSaving}
+      onConfirm={() => { if (!isSaving && validQuantity && form.item_id) onSubmit(); }} />
+    </>
   );
 }

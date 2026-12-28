@@ -7,6 +7,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { DataState } from "@/components/common/DataState";
+import { ConfirmDeleteDialog } from "@/components/common/ConfirmDeleteDialog";
 import { CountBadge } from "@/components/common/VisualSystem";
 import {
   DAILY_STATUS_CONFIG,
@@ -33,6 +35,7 @@ export function TechnicianDailyBoard({
   const [draggedTechnicianId, setDraggedTechnicianId] = useState<string | null>(null);
   const [editingCard, setEditingCard] = useState<TechnicianDailyCard | null>(null);
   const [form, setForm] = useState<EditForm | null>(null);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
   const board = useTechnicianDailyBoard({ companyId, userId, businessDate: today, toast });
 
   const openEdit = (card: TechnicianDailyCard) => {
@@ -48,15 +51,21 @@ export function TechnicianDailyBoard({
     });
   };
 
-  const handleDrop = (event: DragEvent<HTMLDivElement>, status: DailyTechnicianStatus) => {
+  const handleDrop = (event: DragEvent<HTMLElement>, status: DailyTechnicianStatus) => {
     event.preventDefault();
     const technicianId = event.dataTransfer.getData("text/technician-id") || draggedTechnicianId;
     const card = board.cards.find((item) => item.technician_id === technicianId);
     setDraggedTechnicianId(null);
-    if (!card || card.status === status) return;
+    if (board.isUpdating || !card || card.status === status) return;
     board.moveTechnician(card, status, board.cards.filter((item) => item.status === status).length);
   };
 
+  const closeEdit = () => { setEditingCard(null); setForm(null); };
+  const requestClose = () => {
+    if (board.isUpdating) return;
+    if (form && editingCard && Object.entries(form).some(([key, value]) => editingCard[key as keyof EditForm] !== value)) setConfirmDiscard(true);
+    else closeEdit();
+  };
   return (
     <div className="grid gap-4">
       <Card className="border-border/70 shadow-none">
@@ -71,7 +80,7 @@ export function TechnicianDailyBoard({
         </CardHeader>
       </Card>
 
-      {board.isLoading ? (
+      {board.isError ? <DataState variant="error" title="No se pudo cargar la jornada" description="No se puede confirmar la disponibilidad de técnicos." actionLabel="Reintentar" onAction={board.refetch} /> : board.isLoading ? (
         <Card className="border-border/70 p-8 text-center text-sm text-muted-foreground shadow-none">Cargando jornada...</Card>
       ) : board.cards.length === 0 ? (
         <Card className="border-dashed p-8 text-center shadow-none">
@@ -140,22 +149,22 @@ export function TechnicianDailyBoard({
         </div>
       )}
 
-      <Dialog open={Boolean(editingCard)} onOpenChange={(open) => { if (!open) { setEditingCard(null); setForm(null); } }}>
+      <Dialog open={Boolean(editingCard)} onOpenChange={(open) => { if (!open) requestClose(); }}>
         <DialogContent aria-describedby={undefined}>
           <DialogHeader>
             <DialogTitle>{editingCard ? `Jornada de ${editingCard.technician.name}` : "Detalle de jornada"}</DialogTitle>
           </DialogHeader>
           {form ? (
             <div className="grid gap-4">
-              <div className="grid gap-2"><Label>Estado</Label><Select value={form.status} onValueChange={(status) => setForm((current) => current ? { ...current, status: status as DailyTechnicianStatus } : current)}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{DAILY_TECHNICIAN_STATUSES.map((status) => <SelectItem key={status} value={status}>{DAILY_STATUS_CONFIG[status].label}</SelectItem>)}</SelectContent></Select></div>
-              <div className="grid gap-2"><Label>Trabajo / servicio</Label><Select value={form.service_id ?? "NONE"} onValueChange={(serviceId) => setForm((current) => current ? { ...current, service_id: serviceId === "NONE" ? null : serviceId } : current)}><SelectTrigger><SelectValue placeholder="Sin trabajo vinculado" /></SelectTrigger><SelectContent><SelectItem value="NONE">Sin trabajo vinculado</SelectItem>{board.services.map((service) => <SelectItem key={service.id} value={service.id}>{service.jobTitle} / {service.title}</SelectItem>)}</SelectContent></Select></div>
+              <div className="grid gap-2"><Label htmlFor="daily-status">Estado</Label><Select value={form.status} onValueChange={(status) => setForm((current) => current ? { ...current, status: status as DailyTechnicianStatus } : current)}><SelectTrigger id="daily-status"><SelectValue /></SelectTrigger><SelectContent>{DAILY_TECHNICIAN_STATUSES.map((status) => <SelectItem key={status} value={status}>{DAILY_STATUS_CONFIG[status].label}</SelectItem>)}</SelectContent></Select></div>
+              <div className="grid gap-2"><Label htmlFor="daily-service">Trabajo / servicio</Label><Select value={form.service_id ?? "NONE"} onValueChange={(serviceId) => setForm((current) => current ? { ...current, service_id: serviceId === "NONE" ? null : serviceId } : current)}><SelectTrigger id="daily-service"><SelectValue placeholder="Sin trabajo vinculado" /></SelectTrigger><SelectContent><SelectItem value="NONE">Sin trabajo vinculado</SelectItem>{board.services.map((service) => <SelectItem key={service.id} value={service.id}>{service.jobTitle} / {service.title}</SelectItem>)}</SelectContent></Select></div>
               <div className="grid gap-2"><Label htmlFor="daily-activity">Que esta haciendo</Label><Input id="daily-activity" value={form.activity ?? ""} onChange={(event) => setForm((current) => current ? { ...current, activity: event.target.value } : current)} placeholder="Ej. Instalacion, diagnostico, esperando repuesto" /></div>
               <div className="grid gap-2"><Label htmlFor="daily-location">Ubicacion</Label><Input id="daily-location" value={form.location ?? ""} onChange={(event) => setForm((current) => current ? { ...current, location: event.target.value } : current)} placeholder="Ej. Taller, cliente o localidad" /></div>
               <div className="grid gap-2"><Label htmlFor="daily-notes">Notas</Label><Textarea id="daily-notes" rows={3} value={form.notes ?? ""} onChange={(event) => setForm((current) => current ? { ...current, notes: event.target.value } : current)} placeholder="Dato breve para el seguimiento interno" /></div>
             </div>
           ) : null}
           <DialogFooter>
-            <Button variant="outline" onClick={() => { setEditingCard(null); setForm(null); }}>Cancelar</Button>
+            <Button variant="outline" onClick={requestClose} disabled={board.isUpdating}>Cancelar</Button>
             <Button disabled={!form || board.isUpdating} onClick={() => {
               if (!form) return;
               board.updateTechnician(form, () => { setEditingCard(null); setForm(null); });
@@ -163,6 +172,7 @@ export function TechnicianDailyBoard({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      <ConfirmDeleteDialog open={confirmDiscard} onOpenChange={setConfirmDiscard} title="¿Descartar cambios de la jornada?" description="Tu edición no se guardó." confirmLabel="Descartar" cancelLabel="Seguir editando" onConfirm={closeEdit} />
     </div>
   );
 }

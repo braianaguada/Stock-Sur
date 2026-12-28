@@ -252,6 +252,7 @@ export function useTechnicianMaterialControl({
     customers: customersQuery.data ?? [],
     services: servicesQuery.data ?? [],
     isLoading: documentsQuery.isLoading || linesQuery.isLoading || techniciansQuery.isLoading || customersQuery.isLoading || servicesQuery.isLoading,
+    refetch: () => Promise.all([documentsQuery.refetch(), techniciansQuery.refetch(), customersQuery.refetch(), ...(documentIds.length > 0 ? [linesQuery.refetch()] : []), ...(serviceIds.length > 0 ? [servicesQuery.refetch()] : [])]),
     isError: documentsQuery.isError || linesQuery.isError || techniciansQuery.isError || customersQuery.isError || servicesQuery.isError,
   };
 }

@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 import type { QueryClient } from "@tanstack/react-query";
 import {
   invalidateStockQueries,
+  invalidateItemQueries,
+  invalidateDocumentQueries,
   invalidatePricingQueries,
   invalidateSupplierCatalogQueries,
   invalidateSupplierQueries,
@@ -9,6 +11,15 @@ import {
 } from "@/lib/invalidate";
 
 describe("catalog page freshness", () => {
+  it.each([
+    [invalidateItemQueries, ["documents-items"], ["documents-item-aliases"]],
+    [invalidateStockQueries, ["documents-item-stock"], ["dashboard-overview"]],
+    [invalidateDocumentQueries, ["document-lines"], ["customer-account-statement"]],
+  ] as const)("refreshes dependent document and account caches", async (invalidate, ...keys) => {
+    const invalidateQueries = vi.fn().mockResolvedValue(undefined);
+    await invalidate({ invalidateQueries } as unknown as QueryClient);
+    for (const queryKey of keys) expect(invalidateQueries).toHaveBeenCalledWith({ queryKey });
+  });
   it.each([invalidateStockQueries, invalidatePricingQueries])("refreshes visible catalog balances and prices after mutations", async (invalidate) => {
     const invalidateQueries = vi.fn().mockResolvedValue(undefined);
     await invalidate({ invalidateQueries } as unknown as QueryClient);

@@ -12,7 +12,8 @@ import { FilterToolbar, PageContainer, PageHeader } from "@/components/ui/page";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useAuth } from "@/contexts/AuthContext";
 import { useCashTotalsReport } from "@/features/cash/hooks/useCashTotalsReport";
-import { buildCashTotalsReport, getCashTotalsRange, type CashDailyTotal, type CashTotalsPeriod } from "@/features/cash/lib/cashTotals";
+import { getCashTotalsRange, type CashDailyTotal, type CashTotalsPeriod } from "@/features/cash/lib/cashTotals";
+import { DataState } from "@/components/common/DataState";
 import { getErrorMessage } from "@/lib/errors";
 import { formatBusinessDate, todayBusinessDateInputValue } from "@/lib/formatters";
 
@@ -43,8 +44,8 @@ export default function CashTotalsPage() {
 
   const reportQuery = useCashTotalsReport(currentCompany?.id, range.from, range.to);
 
-  const report = reportQuery.data ?? buildCashTotalsReport([], [], []);
-  const selectedDay = report.days[0] ?? null;
+  const report = reportQuery.data;
+  const selectedDay = report?.days[0] ?? null;
 
   const columns = useMemo<ColumnDef<CashDailyTotal, unknown>[]>(() => [
     {
@@ -92,9 +93,9 @@ export default function CashTotalsPage() {
 
         <FilterToolbar className="grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr))] [&&]:items-end">
             <div className="space-y-2">
-              <Label>Período</Label>
+              <Label htmlFor="cash-totals-period">Período</Label>
               <Select value={period} onValueChange={(value) => setPeriod(value as CashTotalsPeriod)}>
-                <SelectTrigger>
+                <SelectTrigger id="cash-totals-period">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -140,12 +141,12 @@ export default function CashTotalsPage() {
             </Button>
         </FilterToolbar>
 
-        {reportQuery.error ? (
-          <div className="rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">
-            {getErrorMessage(reportQuery.error, "No se pudo cargar el reporte de totales.")}
-          </div>
-        ) : null}
-
+        {!currentCompany ? null : reportQuery.error ? (
+          <DataState variant="error" title="No se pudieron verificar los totales" description={getErrorMessage(reportQuery.error, "No se pudo cargar el reporte de totales.")} actionLabel="Reintentar" onAction={() => void reportQuery.refetch()} />
+        ) : !report ? (
+          <DataState variant="loading" title="Cargando totales de Caja" />
+        ) : (
+          <>
         <MetricGrid>
           <MetricCard label="Total vendido" value={report.summary.grossSalesTotal} helper={`${report.summary.salesCount} movimientos · ${report.days.length} día${report.days.length === 1 ? "" : "s"}`} tone="info" />
           <MetricCard label="Efectivo neto" value={report.summary.netCashTotal} tone="success" />
@@ -199,6 +200,8 @@ export default function CashTotalsPage() {
             </CardContent>
           </Card>
         ) : null}
+          </>
+        )}
       </PageContainer>
     </AppLayout>
   );

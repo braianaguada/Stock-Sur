@@ -1,9 +1,18 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { CustomersDataTable } from "./components/CustomersDataTable";
 import type { Customer } from "./types";
 
 describe("customers table", () => {
+  it("shows a retryable request failure rather than falsely empty customer data", () => {
+    const retry = vi.fn();
+    render(<CustomersDataTable customers={[]} isLoading={false} error={new Error("503")} onRetry={retry}
+      onViewAccount={vi.fn()} onEdit={vi.fn()} onDelete={vi.fn()} />);
+    expect(screen.getByText("No se pudieron cargar los clientes")).toBeVisible();
+    expect(screen.queryByText("No hay clientes para mostrar")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
+    expect(retry).toHaveBeenCalledOnce();
+  });
   it("does not allow editing legacy occasional customers from Clientes", () => {
     const customers: Customer[] = [{
       id: "legacy-occasional",

@@ -28,6 +28,8 @@ export default function CustomersPage() {
   const {
     customerToDelete,
     customers,
+    customersError,
+    refetchCustomers,
     dialogOpen,
     editing,
     form,
@@ -72,7 +74,8 @@ export default function CustomersPage() {
           <div className="relative max-w-sm flex-1 min-w-[200px]">
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
-              placeholder="Buscar por nombre, CUIT, email o telefono..."
+              aria-label="Buscar clientes"
+              placeholder="Buscar por nombre, CUIT, email o teléfono..."
               className="pl-9"
               value={search}
               onChange={(event) => setSearch(event.target.value)}
@@ -96,12 +99,14 @@ export default function CustomersPage() {
           <CustomersDataTable
             customers={pagination.pagedItems}
             isLoading={isLoading}
+            error={customersError}
+            onRetry={() => void refetchCustomers()}
             onViewAccount={setAccountCustomer}
             onEdit={openEdit}
             onDelete={setCustomerToDelete}
           />
         </Card>
-        <DataTablePagination
+        {!customersError && !isLoading ? <DataTablePagination
           page={pagination.page}
           totalPages={pagination.totalPages}
           totalItems={pagination.totalItems}
@@ -115,7 +120,7 @@ export default function CustomersPage() {
             setPageSize(value as (typeof PAGE_SIZE_OPTIONS)[number]);
           }}
           itemLabel="clientes"
-        />
+        /> : null}
       </PageContainer>
 
       <CustomerFormDialog

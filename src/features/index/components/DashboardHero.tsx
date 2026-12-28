@@ -38,7 +38,8 @@ function DashboardChartFallback() {
 export function DashboardHero({ dashboard, periodViews }: { dashboard: DashboardInsights; periodViews?: DashboardView[] }) {
   const views = useMemo(() => periodViews ?? buildDashboardViews(dashboard), [dashboard, periodViews]);
   const [selected, setSelected] = useState(0);
-  const view = views[Math.min(selected, views.length - 1)];
+  const activeIndex = Math.min(selected, views.length - 1);
+  const view = views[activeIndex];
   const Icon = icons[view.key];
 
   const selectAndFocus = (index: number) => {
@@ -46,7 +47,7 @@ export function DashboardHero({ dashboard, periodViews }: { dashboard: Dashboard
     setSelected(next);
     requestAnimationFrame(() => document.getElementById(`dashboard-tab-${views[next].key}`)?.focus());
   };
-  const move = (direction: -1 | 1) => selectAndFocus(selected + direction);
+  const move = (direction: -1 | 1) => selectAndFocus(activeIndex + direction);
   const handleTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
     if (event.key === "ArrowRight") selectAndFocus(index + 1);
     else if (event.key === "ArrowLeft") selectAndFocus(index - 1);
@@ -82,12 +83,12 @@ export function DashboardHero({ dashboard, periodViews }: { dashboard: Dashboard
               key={candidate.key}
               type="button"
               role="tab"
-              tabIndex={selected === index ? 0 : -1}
-              aria-selected={selected === index}
+              tabIndex={activeIndex === index ? 0 : -1}
+              aria-selected={activeIndex === index}
               aria-controls="dashboard-view-panel"
               onClick={() => setSelected(index)}
               onKeyDown={(event) => handleTabKeyDown(event, index)}
-              className={cn("min-h-10 flex-1 whitespace-nowrap rounded-xl px-3 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", selected === index ? "bg-foreground text-background shadow-sm" : "text-muted-foreground hover:bg-background/70 hover:text-foreground")}
+              className={cn("min-h-10 flex-1 whitespace-nowrap rounded-xl px-3 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", activeIndex === index ? "bg-foreground text-background shadow-sm" : "text-muted-foreground hover:bg-background/70 hover:text-foreground")}
             >
               {candidate.title}
             </button>

@@ -1,3 +1,5 @@
+import { UnsavedChangesDialog } from "@/components/common/UnsavedChangesDialog";
+import { useDialogDiscardGuard } from "@/hooks/use-dialog-discard-guard";
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { Percent, Search, Trash2, ChevronDown, ChevronUp } from "lucide-react";
 import { Loader2 } from "lucide-react";
@@ -23,7 +25,7 @@ import type {
   PriceListRow,
 } from "@/features/documents/types";
 import { calculatePriceFromCostBase, changeDocumentRecipientType, changeRemitoUsage } from "@/features/documents/utils";
-import { rankNaturalItemSearch } from "@/features/items/search";
+import { type ItemSearchAliasRecord, rankNaturalItemSearch } from "@/features/items/search";
 
 import { customerPaymentTerms } from "../lib/payment-terms";
 
@@ -73,6 +75,11 @@ interface DocumentsEditorDialogProps {
   serviceOptions: DocumentServiceOption[];
   priceLists: PriceListRow[];
   availableItems: AvailableItemOption[];
+  itemAliases?: ItemSearchAliasRecord[];
+  itemAliasesError?: unknown;
+  onRetryAliases?: () => void;
+  stockError?: unknown;
+  onRetryStock?: () => void;
   combos: ComboOption[];
   onPriceListChange: (priceListId: string) => void;
   onAddItem: (itemId: string) => void;
@@ -149,6 +156,11 @@ export function DocumentsEditorDialog({
   serviceOptions = [],
   priceLists,
   availableItems,
+  itemAliases = [],
+  itemAliasesError,
+  onRetryAliases,
+  stockError,
+  onRetryStock,
   combos,
   onPriceListChange,
   onAddItem,
@@ -193,8 +205,8 @@ export function DocumentsEditorDialog({
     const query = deferredItemSearch.trim().toLowerCase();
     if (!documentForm.price_list_id || query.length === 0) return [];
 
-    return rankNaturalItemSearch({ items: availableItems, aliases: [], query });
-  }, [availableItems, documentForm.price_list_id, deferredItemSearch]);
+    return rankNaturalItemSearch({ items: availableItems, aliases: itemAliases, query });
+  }, [availableItems, documentForm.price_list_id, deferredItemSearch, itemAliases]);
   const filteredItems = useMemo(() => itemSearchResults.slice(0, 50), [itemSearchResults]);
   const filteredCombos = useMemo(() => {
     const query = deferredItemSearch.trim().toLowerCase();
@@ -259,22 +271,30 @@ export function DocumentsEditorDialog({
     submitWithIntent("SAVE_DRAFT");
   };
 
+  const guard = useDialogDiscardGuard({
+    open,
+    snapshot: JSON.stringify([documentForm, lines]),
+    busy: isSubmitting,
+    onClose: () => {
+      onOpenChange(false);
+      setItemSearch("");
+      setComboQuantities({});
+      setDetailsOpen(false);
+      onResetDraftForm();
+    },
+  });
+
   return (
+    <>
     <EntityDialog
       open={open}
-      onOpenChange={(nextOpen) => {
-        onOpenChange(nextOpen);
-        if (!nextOpen) {
-          setItemSearch("");
-          setComboQuantities({});
-          setDetailsOpen(false);
-          onResetDraftForm();
-        }
-      }}
+      onOpenChange={(nextOpen) => { if (nextOpen) onOpenChange(true); else guard.requestClose(); }}
       title={editingDocId ? (isReturn ? "Editar devolucion" : "Editar borrador") : documentForm.doc_type === "PRESUPUESTO" ? "Nuevo presupuesto" : "Nuevo remito"}
       contentClassName="!w-[min(98vw,1680px)] sm:!w-[min(98vw,1680px)] !max-w-[1680px] sm:!max-w-[1680px] max-h-[92vh] overflow-x-hidden"
     >
       <form onSubmit={handleSubmit} className="space-y-4">
+        {stockError ? <div role="alert" className="flex items-center justify-between gap-3 rounded-md border p-3 text-sm">No se pudo consultar el stock actual. <Button type="button" variant="outline" size="sm" onClick={onRetryStock}>Reintentar stock</Button></div> : null}
+        {itemAliasesError ? <div role="alert" className="flex items-center justify-between gap-3 rounded-md border p-3 text-sm">No se pudieron cargar los alias de productos. <Button type="button" variant="outline" size="sm" onClick={onRetryAliases}>Reintentar</Button></div> : null}
         {isReturn ? (
           <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
             Devolucion de remito origen: <span className="font-semibold">{sourceDocumentLabel ?? "sin referencia visible"}</span>
@@ -530,7 +550,7 @@ export function DocumentsEditorDialog({
               <ClearableSearchInput
                 value={itemSearch}
                 onValueChange={setItemSearch}
-                placeholder="Buscar por SKU, nombre, marca, modelo o atributos"
+                placeholder="Buscar por SKU, nombre, alias, marca, modelo o atributos"
                 onKeyDown={(event) => {
                   if (event.key === "Enter" && filteredItems.length > 0) {
                     event.preventDefault();
@@ -592,7 +612,7 @@ export function DocumentsEditorDialog({
                             {displayMeta ? `${displayMeta} - ` : ""}
                             Unidad: {item.unit || "un"}
                             {" | "}
-                            Stock disponible: {item.available_stock ?? 0}
+                            Stock disponible: {item.available_stock ?? "Sin consultar"}
                             {alreadyAdded ? " | Ya agregado" : ""}
                           </div>
                         </div>
@@ -867,6 +887,7 @@ export function DocumentsEditorDialog({
             </div>
           </div>
           <div className="flex flex-wrap items-center justify-end gap-2">
+            <Button type="button" variant="ghost" size="sm" disabled={isSubmitting} onClick={guard.requestClose}>Cancelar</Button>
             <Button type="submit" disabled={isSubmitting || priceLists.length === 0} variant="outline" size="sm">
               {isSubmitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
               {isSubmitting ? "Procesando..." : "Guardar borrador"}
@@ -891,5 +912,7 @@ export function DocumentsEditorDialog({
         </div>
       </form>
     </EntityDialog>
+    <UnsavedChangesDialog open={guard.confirmOpen} onOpenChange={guard.setConfirmOpen} onDiscard={guard.discard} />
+    </>
   );
 }

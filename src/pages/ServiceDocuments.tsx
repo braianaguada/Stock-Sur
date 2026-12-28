@@ -1,3 +1,5 @@
+import { UnsavedChangesDialog } from "@/components/common/UnsavedChangesDialog";
+import { useDialogDiscardGuard } from "@/hooks/use-dialog-discard-guard";
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { ArrowDown, ArrowUp, Bot, Camera, Check, Copy, Download, Eye, ImagePlus, Link2, Mail, MessageCircle, MoreHorizontal, Pencil, Plus, Printer, RefreshCw, Trash2, X } from "lucide-react";
@@ -93,6 +95,7 @@ export default function ServiceDocumentsPage() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [previewDocumentId, setPreviewDocumentId] = useState<string | null>(null);
   const [editingDocumentId, setEditingDocumentId] = useState<string | null>(null);
+  const [hydratedDocumentId, setHydratedDocumentId] = useState<string | null>(null);
   const [form, setForm] = useState<ServiceDocumentForm>(() => buildInitialServiceDocumentForm(settings));
   const [lines, setLines] = useState<ServiceDocumentLine[]>([{ ...EMPTY_SERVICE_LINE }]);
   const [attachments, setAttachments] = useState<ServiceDocumentAttachmentDraft[]>([]);
@@ -114,7 +117,7 @@ export default function ServiceDocumentsPage() {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState<(typeof SERVICE_PAGE_SIZE_OPTIONS)[number]>(10);
 
-  const { customers, documents, selectedDocument, selectedLines, selectedAttachments, selectedEvents, eventUserNamesById, isLoading } = useServiceDocuments({
+  const { customers, documents, selectedDocument, selectedLines, selectedAttachments, selectedEvents, eventUserNamesById, isLoading, documentsError, refetchDocuments, isDetailLoading, detailError } = useServiceDocuments({
     companyId: currentCompany?.id ?? null,
     search: deferredSearch,
     status,
@@ -144,7 +147,7 @@ export default function ServiceDocumentsPage() {
   }, [deferredSearch, status, customerFilter, pageSize]);
 
   useEffect(() => {
-    if (!selectedDocument || !editingDocumentId) return;
+    if (!editingDocumentId || selectedDocument?.id !== editingDocumentId || hydratedDocumentId === editingDocumentId || isDetailLoading || detailError) return;
     setForm({
       customer_id: selectedDocument.customer_id ?? "",
       status: selectedDocument.status,
@@ -170,11 +173,7 @@ export default function ServiceDocumentsPage() {
       tax_rate: selectedDocument.tax_rate != null ? String(selectedDocument.tax_rate) : "21",
     });
     setLines(selectedLines.length > 0 ? selectedLines : [{ ...EMPTY_SERVICE_LINE }]);
-  }, [editingDocumentId, selectedDocument, selectedLines]);
-
-  useEffect(() => {
-    if (!editingDocumentId) return;
-    setAttachments(selectedAttachments.map((attachment) => ({
+    setAttachments((selectedAttachments ?? []).map((attachment) => ({
       id: attachment.id,
       previewUrl: attachment.signed_url ?? "",
       storage_path: attachment.storage_path,
@@ -186,10 +185,12 @@ export default function ServiceDocumentsPage() {
       sort_order: attachment.sort_order,
       include_in_print: attachment.include_in_print,
     })));
-  }, [editingDocumentId, selectedAttachments]);
+    setHydratedDocumentId(editingDocumentId);
+  }, [editingDocumentId, selectedDocument, selectedLines, selectedAttachments, hydratedDocumentId, isDetailLoading, detailError]);
 
   const resetForm = () => {
     setEditingDocumentId(null);
+    setHydratedDocumentId(null);
     setForm({ ...buildInitialServiceDocumentForm(settings), customer_id: occasionalCustomerId });
     setLines([{ ...EMPTY_SERVICE_LINE }]);
     setAttachments([]);
@@ -206,16 +207,29 @@ export default function ServiceDocumentsPage() {
     toast,
     onDone: async (savedDocument) => {
       if (pendingAiSuggestionId && savedDocument?.id) {
-        await acceptServiceDocumentAiSuggestion({
-          companyId: currentCompany?.id ?? null,
-          suggestionId: pendingAiSuggestionId,
-          documentId: savedDocument.id,
-        });
+        try {
+          await acceptServiceDocumentAiSuggestion({
+            companyId: currentCompany?.id ?? null,
+            suggestionId: pendingAiSuggestionId,
+            documentId: savedDocument.id,
+          });
+        } catch {
+          toast({ title: "El presupuesto se guardó", description: "No se pudo registrar la aceptación de la sugerencia IA. No hace falta guardar el presupuesto otra vez.", variant: "destructive" });
+        }
         setPendingAiSuggestionId(null);
       }
       setDialogOpen(false);
       resetForm();
     },
+  });
+
+  const detailReady = !editingDocumentId || hydratedDocumentId === editingDocumentId;
+  const guard = useDialogDiscardGuard({
+    open: dialogOpen,
+    ready: detailReady,
+    snapshot: JSON.stringify([form, lines, attachments.map(({ previewUrl: _previewUrl, file, ...metadata }) => ({ ...metadata, file: file ? [file.name, file.size, file.lastModified] : null }))]),
+    busy: upsertMutation.isPending,
+    onClose: () => { setDialogOpen(false); resetForm(); },
   });
 
   const openCreate = () => {
@@ -234,6 +248,7 @@ export default function ServiceDocumentsPage() {
 
   const openEdit = (document: ServiceDocument) => {
     if (document.status !== "DRAFT") return;
+    setHydratedDocumentId(null);
     setEditingDocumentId(document.id);
     setDialogOpen(true);
   };
@@ -720,14 +735,14 @@ export default function ServiceDocumentsPage() {
         <Card className="min-w-0 border-border/70 shadow-none">
           <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
             <div><CardTitle>Presupuestos de servicio</CardTitle></div>
-            <CountBadge>{documents.length} {documents.length === 1 ? "registro" : "registros"}</CountBadge>
+            {!documentsError && !isLoading ? <CountBadge>{documents.length} {documents.length === 1 ? "registro" : "registros"}</CountBadge> : null}
           </CardHeader>
           <CardContent className="p-0">
-          {!isLoading && documents.length === 0 ? (
+          {documentsError ? <div role="alert" className="flex flex-col items-center gap-3 p-8 text-sm"><p>No se pudieron cargar los presupuestos.</p><Button variant="outline" onClick={() => void refetchDocuments()}>Reintentar</Button></div> : isLoading ? <p role="status" className="p-8 text-center text-sm text-muted-foreground">Cargando presupuestos…</p> : documents.length === 0 ? (
             <Card className="m-4 border-dashed bg-muted/15">
               <CardContent className="flex flex-col items-start gap-3 p-6 md:flex-row md:items-center md:justify-between">
                 <div className="space-y-1">
-                  <h3 className="text-base font-semibold">Todavía no hay presupuestos de servicio</h3>
+                  <h3 className="text-base font-semibold">{deferredSearch || status !== "ALL" || customerFilter !== "ALL" ? "No encontramos presupuestos con esos filtros" : "Todavía no hay presupuestos de servicio"}</h3>
                 </div>
                 <div className="flex flex-wrap gap-2">
                   <Button variant="outline" onClick={() => setRemitoImportOpen(true)} disabled={!canManageServiceDocuments}>
@@ -772,7 +787,7 @@ export default function ServiceDocumentsPage() {
           )}
           </CardContent>
         </Card>
-        {documents.length > 0 ? (
+        {!documentsError && !isLoading && documents.length > 0 ? (
           <DataTablePagination
             page={safePage}
             totalPages={totalPages}
@@ -849,19 +864,20 @@ export default function ServiceDocumentsPage() {
         </AlertDialogContent>
       </AlertDialog>
 
-      <Dialog open={dialogOpen} onOpenChange={(open) => { setDialogOpen(open); if (!open) resetForm(); }}>
+      <Dialog open={dialogOpen} onOpenChange={(open) => { if (open) setDialogOpen(true); else guard.requestClose(); }}>
         <DialogContent className="max-h-[92vh] max-w-6xl overflow-y-auto p-0">
           <DialogHeader>
             <div className="flex flex-wrap items-start justify-between gap-2 px-4 pt-3">
               <div>
                 <DialogTitle>{editingDocumentId ? "Editar presupuesto de servicio" : "Nuevo presupuesto de servicio"}</DialogTitle>
+                <DialogDescription className="sr-only">Completá el cliente, los trabajos, los precios y las condiciones del presupuesto.</DialogDescription>
               </div>
-              <Button type="button" variant="outline" size="sm" onClick={() => setAiAssistantOpen(true)} disabled={!canManageServiceDocuments}>
+              <Button type="button" variant="outline" size="sm" onClick={() => setAiAssistantOpen(true)} disabled={!canManageServiceDocuments || !detailReady}>
                 <Bot className="mr-2 h-4 w-4" /> Asistente IA
               </Button>
             </div>
           </DialogHeader>
-          <div className="grid gap-2 px-4 pb-2">
+          {!detailReady ? <div role={detailError ? "alert" : "status"} className="p-6 text-center text-sm">{detailError ? "No se pudo cargar el borrador completo. Cerrá y volvé a abrirlo para reintentar." : "Cargando borrador…"}</div> : <div className="grid gap-2 px-4 pb-2">
             <section className="rounded-xl border border-border/70 bg-card/60 p-3 shadow-sm">
               <div className="grid gap-2.5 md:grid-cols-5">
                 <div className="space-y-1 md:col-span-2">
@@ -1030,7 +1046,7 @@ export default function ServiceDocumentsPage() {
                 </div>
               </section>
             ) : null}
-          </div>
+          </div>}
           <DialogFooter className="sticky bottom-0 z-10 flex-row flex-wrap items-center gap-2 border-t bg-background/95 px-4 py-2 backdrop-blur">
             <div className="mr-auto flex flex-wrap items-center gap-5">
               <div><p className="text-[10px] uppercase text-muted-foreground">Subtotal</p><p className="text-sm font-semibold">{formatMoney(amounts.subtotal, form.currency)}</p></div>
@@ -1038,15 +1054,17 @@ export default function ServiceDocumentsPage() {
               <div><p className="text-[10px] uppercase text-muted-foreground">Total</p><p className="text-lg font-bold">{formatMoney(total, form.currency)}</p></div>
               {form.currency === "USD" && Number(form.exchange_rate) > 0 ? <span className="text-xs text-muted-foreground">Estimado {formatMoney(total * Number(form.exchange_rate), "ARS")}</span> : null}
             </div>
-            <Button type="button" variant="outline" size="sm" className="relative h-8 overflow-hidden" disabled={upsertMutation.isPending}>
+            <Button type="button" variant="outline" size="sm" className="relative h-8 overflow-hidden" disabled={upsertMutation.isPending || !detailReady}>
               <ImagePlus className="mr-2 h-4 w-4" /> Subir imágenes
-              <input aria-label="Subir imágenes" type="file" accept="image/jpeg,image/png,image/webp" multiple disabled={upsertMutation.isPending} className="absolute inset-0 cursor-pointer opacity-0" onChange={(event) => { addAttachments(event.target.files); event.currentTarget.value = ""; }} />
+              <input aria-label="Subir imágenes" type="file" accept="image/jpeg,image/png,image/webp" multiple disabled={upsertMutation.isPending || !detailReady} className="absolute inset-0 cursor-pointer opacity-0" onChange={(event) => { addAttachments(event.target.files); event.currentTarget.value = ""; }} />
             </Button>
-            <Button type="button" variant="outline" className="h-8" onClick={() => upsertMutation.mutate("DRAFT")} disabled={upsertMutation.isPending}>Guardar borrador</Button>
-            {canApproveServiceDocuments ? <Button type="button" className="h-8" onClick={() => upsertMutation.mutate("SENT")} disabled={upsertMutation.isPending}>{upsertMutation.isPending ? "Procesando..." : "Emitir presupuesto"}</Button> : null}
+            <Button type="button" variant="outline" className="h-8" onClick={guard.requestClose} disabled={upsertMutation.isPending}>Cancelar</Button>
+            <Button type="button" variant="outline" className="h-8" onClick={() => upsertMutation.mutate("DRAFT")} disabled={upsertMutation.isPending || !detailReady || Boolean(editingDocumentId && detailError)}>Guardar borrador</Button>
+            {canApproveServiceDocuments ? <Button type="button" className="h-8" onClick={() => upsertMutation.mutate("SENT")} disabled={upsertMutation.isPending || !detailReady || Boolean(editingDocumentId && detailError)}>{upsertMutation.isPending ? "Procesando..." : "Emitir presupuesto"}</Button> : null}
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      <UnsavedChangesDialog open={guard.confirmOpen} onOpenChange={guard.setConfirmOpen} onDiscard={guard.discard} />
       <Dialog open={Boolean(shareDocument)} onOpenChange={(open) => { if (!open) { setShareDocument(null); setShareLink(null); } }}>
         <DialogContent className="max-w-3xl">
           <DialogHeader>

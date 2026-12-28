@@ -80,7 +80,7 @@ export function buildDashboardViews(insights: DashboardInsights): DashboardView[
       hasActivity: metrics.activeItems > 0 || insights.categoryValues.length > 0,
       metrics: [
         metric("inventory-value", "Valor de inventario", metrics.inventoryValue, "currency"),
-        metric("inventory-units", "Unidades en stock", metrics.inventoryUnits, "number"),
+        metric("inventory-items", "Ítems con existencias", metrics.itemsWithStock, "number"),
         metric("slow-stock-value", "Valor sin rotación", metrics.slowStockValue, "currency"),
       ],
       series: [
@@ -154,14 +154,17 @@ export function buildDashboardOperationalKpis(insights: DashboardInsights): Dash
     },
   ];
 
-  if (!insights.capabilities.stock) return kpis;
+  const visible = kpis.filter(kpi => kpi.key === "receivables"
+    ? insights.capabilities.customers !== false
+    : insights.capabilities.cash !== false && metrics.salesGrowthComparable !== false);
+  if (!insights.capabilities.stock) return visible;
 
   const slowStockShare = metrics.inventoryValue > 0
     ? Math.min(100, Math.max(0, metrics.slowStockValue / metrics.inventoryValue * 100))
     : 0;
 
   return [
-    ...kpis,
+    ...visible,
     {
       key: "valued-stock",
       label: "Stock valorizado",

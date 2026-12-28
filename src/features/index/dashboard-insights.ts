@@ -67,6 +67,8 @@ export type DashboardTopItem = {
 export type DashboardInsights = {
   capabilities: {
     stock: boolean;
+    cash?: boolean;
+    customers?: boolean;
   };
   metrics: {
     inventoryValue: number;
@@ -83,6 +85,7 @@ export type DashboardInsights = {
     cashNetMonth: number;
     averageTicket: number;
     salesGrowthPct: number;
+    salesGrowthComparable?: boolean;
     salesNetMonth: number;
     taxMonth: number;
     productCostMonth: number;
@@ -170,6 +173,8 @@ export function normalizeDashboardInsights(value: unknown): DashboardInsights {
       // Legacy RPCs did not expose capabilities; only infer access when they actually
       // returned stock fields, so an empty or malformed response remains fail-closed.
       stock: source.capabilities === undefined ? hasLegacyStockPayload : capabilities.stock === true,
+      cash: typeof capabilities.cash === "boolean" ? capabilities.cash : undefined,
+      customers: typeof capabilities.customers === "boolean" ? capabilities.customers : undefined,
     },
     metrics: {
       inventoryValue: numberValue(metrics.inventoryValue),
@@ -186,6 +191,7 @@ export function normalizeDashboardInsights(value: unknown): DashboardInsights {
       cashNetMonth: numberValue(metrics.cashNetMonth),
       averageTicket: numberValue(metrics.averageTicket),
       salesGrowthPct: numberValue(metrics.salesGrowthPct),
+      salesGrowthComparable: metrics.salesGrowthComparable === true,
       salesNetMonth: numberValue(metrics.salesNetMonth),
       taxMonth: numberValue(metrics.taxMonth),
       productCostMonth: numberValue(metrics.productCostMonth),
@@ -292,6 +298,7 @@ export function mergeDashboardInsights(base: DashboardInsights, businessValue: u
       cashNetMonth: business.metrics.cashNetMonth,
       averageTicket: business.metrics.averageTicket,
       salesGrowthPct: business.metrics.salesGrowthPct,
+      salesGrowthComparable: business.metrics.salesGrowthComparable,
       salesNetMonth: business.metrics.salesNetMonth,
       taxMonth: business.metrics.taxMonth,
       productCostMonth: business.metrics.productCostMonth,
@@ -306,4 +313,11 @@ export function mergeDashboardInsights(base: DashboardInsights, businessValue: u
     slowStock: business.slowStock,
     stockVelocity: business.stockVelocity,
   };
+}
+
+/** The legacy counter includes archived jobs and uses an older receipt predicate. */
+export function usableDashboardActions(dashboard: DashboardInsights): DashboardAction[] {
+  return dashboard.capabilities.cash !== undefined
+    ? dashboard.actions
+    : dashboard.actions.filter(action => action.key !== "open-jobs" && action.key !== "pending-receipts");
 }

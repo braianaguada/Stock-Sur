@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import type { ColumnDef } from "@tanstack/react-table";
 import { AppLayout } from "@/components/AppLayout";
+import { DataState } from "@/components/common/DataState";
 import { ConfirmDeleteDialog } from "@/components/common/ConfirmDeleteDialog";
 import { AmountDisplay, CountBadge, InfoBadge, MetricCard, MetricGrid, PrimaryCell, StatusBadge } from "@/components/common/VisualSystem";
 import { RowActionButton, RowActions } from "@/components/common/RowActions";
@@ -66,7 +67,7 @@ function MaterialRowsTable({ rows }: { rows: MaterialSummaryRow[] }) {
             <TableHead>SKU</TableHead>
             <TableHead className="text-right">Cant. entregada</TableHead>
             <TableHead className="text-right">Cant. devuelta</TableHead>
-            <TableHead className="text-right">Cant. neta</TableHead>
+            <TableHead className="text-right">Entregada − devuelta</TableHead>
             <TableHead className="text-right">Valor entregado</TableHead>
             <TableHead className="text-right">Valor devuelto</TableHead>
             <TableHead className="text-right">Valor neto</TableHead>
@@ -242,7 +243,7 @@ export default function TechniciansPage() {
             ) : activeTab === "materials" ? (
               <div className="flex flex-wrap items-center gap-2">
                 <InfoBadge>{RANGE_LABELS[controlState.range]}</InfoBadge>
-                <Button variant="outline" onClick={printMovements}>
+                <Button variant="outline" onClick={printMovements} disabled={materialControl.isLoading || materialControl.isError}>
                   <Printer className="mr-2 h-4 w-4" /> Imprimir movimientos
                 </Button>
               </div>
@@ -293,6 +294,10 @@ export default function TechniciansPage() {
             </Card>
             <DataTablePagination {...pagination} pageSize={pageSize} pageSizeOptions={[20, 50, 100]} onPageChange={setPage} onPageSizeChange={(nextPageSize) => { setPageSize(nextPageSize); setPage(1); }} itemLabel="técnicos" />
           </div>
+        ) : materialControl.isError ? (
+          <DataState variant="error" title="No se pudo cargar el control de materiales" description="No se pueden confirmar los saldos ni movimientos. Reintentá antes de imprimir o consultar." actionLabel="Reintentar" onAction={() => { void materialControl.refetch(); }} />
+        ) : materialControl.isLoading ? (
+          <DataState variant="loading" title="Cargando control de materiales..." />
         ) : (
           <div className="grid gap-4">
             <FilterToolbar>
@@ -366,6 +371,7 @@ export default function TechniciansPage() {
               </div>
             </FilterToolbar>
 
+            <p className="text-sm text-muted-foreground">El balance es la diferencia entre entregas y devoluciones registradas; no acredita consumo real.</p>
             <MetricCard
               label="Margen bruto estimado"
               value={materialControl.report.totals.grossMargin}

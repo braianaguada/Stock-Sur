@@ -1,9 +1,9 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
-import { Ban, ReceiptText } from "lucide-react";
+import { Ban, Plus, ReceiptText } from "lucide-react";
 import { DataTable } from "@/components/data-table/DataTable";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { AmountDisplay, CountBadge, MoneyCell, PrimaryCell, StatusBadge } from "@/components/common/VisualSystem";
 import { RowActionButton, RowActions } from "@/components/common/RowActions";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -11,18 +11,23 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { formatTime } from "@/lib/formatters";
+import { EntityDialog } from "@/components/common/EntityDialog";
+import { ConfirmDeleteDialog } from "@/components/common/ConfirmDeleteDialog";
+import { formatBusinessDate, formatTime } from "@/lib/formatters";
 import {
   CASH_EXPENSE_CATEGORIES,
   CASH_EXPENSE_CATEGORY_LABEL,
   CASH_EXPENSE_KIND_LABEL,
 } from "../constants";
 import type { CashExpenseCategory, CashExpenseFormState, CashExpenseKind, CashExpenseRow } from "../types";
-import { buildCashExpenseSummary } from "../utils";
+import { buildCashExpenseSummary, parseCashExpenseAmount, validateCashExpenseForm } from "../utils";
 
 type CashExpensesTabProps = {
   expenses: CashExpenseRow[];
   expensesLoading: boolean;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onDiscard: () => void;
   form: CashExpenseFormState;
   onFormChange: (form: CashExpenseFormState) => void;
   onSubmit: () => void;
@@ -37,6 +42,9 @@ type CashExpensesTabProps = {
 export function CashExpensesTab({
   expenses,
   expensesLoading,
+  open,
+  onOpenChange,
+  onDiscard,
   form,
   onFormChange,
   onSubmit,
@@ -48,6 +56,21 @@ export function CashExpensesTab({
   hasClosedClosureForDay,
 }: CashExpensesTabProps) {
   const summary = buildCashExpenseSummary(expenses);
+  const [discardOpen, setDiscardOpen] = useState(false);
+  const [attempted, setAttempted] = useState(false);
+  const dirty = !!(form.description || form.amount || form.notes || form.receiptReference ||
+    form.hasReceipt || form.category !== "OTROS" || form.expenseKind !== "CAJA");
+  const validationError = validateCashExpenseForm(form);
+  const amount = parseCashExpenseAmount(form.amount);
+  const requestClose = () => {
+    if (createPending) return;
+    if (dirty) {
+      setDiscardOpen(true);
+      return;
+    }
+    setAttempted(false);
+    onOpenChange(false);
+  };
 
   const columns = useMemo<ColumnDef<CashExpenseRow, unknown>[]>(() => [
     {
@@ -114,41 +137,38 @@ export function CashExpensesTab({
   };
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[360px_minmax(0,1fr)]">
-      <Card className="border-border/70 shadow-none">
-        <CardHeader>
-          <CardTitle>Registrar gasto</CardTitle>
-          <CardDescription>Los gastos en caja reducen el efectivo a rendir. Los gastos fuera de caja quedan registrados sin afectar el conteo fisico.</CardDescription>
-        </CardHeader>
-        <CardContent>
+    <div className="space-y-4">
+      <EntityDialog
+        open={open}
+        onOpenChange={(next) => next ? onOpenChange(true) : requestClose()}
+        title="Registrar gasto"
+        description={`Fecha operativa: ${formatBusinessDate(form.businessDate)}. Los gastos de efectivo reducen el importe a rendir.`}
+        footer={<>
+          <Button type="button" variant="outline" disabled={createPending} onClick={requestClose}>Cancelar</Button>
+          <Button type="submit" form="cash-expense-form" disabled={createPending || !canCreateExpense || hasClosedClosureForDay}>
+            {createPending ? "Guardando..." : "Guardar gasto"}
+          </Button>
+        </>}
+      >
           <form
+            id="cash-expense-form"
             className="space-y-4"
             onSubmit={(event) => {
               event.preventDefault();
-              if (!canCreateExpense || hasClosedClosureForDay) return;
+              setAttempted(true);
+              if (!canCreateExpense || hasClosedClosureForDay || createPending || validationError) return;
               onSubmit();
             }}
           >
             <div className="space-y-2">
-              <Label htmlFor="expense-business-date">Fecha operativa</Label>
-              <Input
-                id="expense-business-date"
-                type="date"
-                value={form.businessDate}
-                onChange={(event) => setField("businessDate", event.target.value)}
-                disabled={hasClosedClosureForDay}
-              />
-            </div>
-
-            <div className="space-y-2">
-              <Label>Categoria</Label>
+              <Label htmlFor="expense-category">Categoría</Label>
               <Select
                 value={form.category}
                 onValueChange={(value) => setField("category", value as CashExpenseCategory)}
-                disabled={hasClosedClosureForDay}
+                disabled={hasClosedClosureForDay || createPending || !canCreateExpense}
               >
-                <SelectTrigger>
-                  <SelectValue placeholder="Seleccionar categoria" />
+                <SelectTrigger id="expense-category">
+                  <SelectValue placeholder="Seleccionar categoría" />
                 </SelectTrigger>
                 <SelectContent>
                   {CASH_EXPENSE_CATEGORIES.map((category) => (
@@ -161,13 +181,13 @@ export function CashExpensesTab({
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="expense-description">Descripcion</Label>
+              <Label htmlFor="expense-description">Descripción</Label>
               <Input
                 id="expense-description"
                 value={form.description}
                 onChange={(event) => setField("description", event.target.value)}
                 placeholder="Ej: bolsas, comida, envio"
-                disabled={hasClosedClosureForDay}
+                disabled={hasClosedClosureForDay || createPending || !canCreateExpense}
               />
             </div>
 
@@ -180,17 +200,17 @@ export function CashExpensesTab({
                   value={form.amount}
                   onChange={(event) => setField("amount", event.target.value)}
                   placeholder="0,00"
-                  disabled={hasClosedClosureForDay}
+                  disabled={hasClosedClosureForDay || createPending || !canCreateExpense}
                 />
               </div>
               <div className="space-y-2">
-                <Label>Impacto</Label>
+                <Label htmlFor="expense-kind">Impacto</Label>
                 <Select
                   value={form.expenseKind}
                   onValueChange={(value) => setField("expenseKind", value as CashExpenseKind)}
-                  disabled={hasClosedClosureForDay}
+                  disabled={hasClosedClosureForDay || createPending || !canCreateExpense}
                 >
-                  <SelectTrigger>
+                  <SelectTrigger id="expense-kind">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -206,7 +226,7 @@ export function CashExpensesTab({
                 id="expense-has-receipt"
                 checked={form.hasReceipt}
                 onCheckedChange={(checked) => setField("hasReceipt", checked === true)}
-                disabled={hasClosedClosureForDay}
+                disabled={hasClosedClosureForDay || createPending || !canCreateExpense}
               />
               <Label htmlFor="expense-has-receipt" className="cursor-pointer">Tiene comprobante</Label>
             </div>
@@ -218,7 +238,7 @@ export function CashExpensesTab({
                 value={form.receiptReference}
                 onChange={(event) => setField("receiptReference", event.target.value)}
                 placeholder="Ticket, factura o nota interna"
-                disabled={!form.hasReceipt || hasClosedClosureForDay}
+                disabled={!form.hasReceipt || hasClosedClosureForDay || createPending || !canCreateExpense}
               />
             </div>
 
@@ -229,7 +249,7 @@ export function CashExpensesTab({
                 rows={3}
                 value={form.notes}
                 onChange={(event) => setField("notes", event.target.value)}
-                disabled={hasClosedClosureForDay}
+                disabled={hasClosedClosureForDay || createPending || !canCreateExpense}
               />
             </div>
 
@@ -239,12 +259,23 @@ export function CashExpensesTab({
               </p>
             ) : null}
 
-            <Button type="submit" className="w-full" disabled={createPending || !canCreateExpense || hasClosedClosureForDay}>
-              {createPending ? "Guardando..." : "Registrar gasto"}
-            </Button>
+            <div className="rounded-xl border bg-muted/20 p-3 text-sm">
+              <p className="font-medium">Impacto en el efectivo a rendir</p>
+              <AmountDisplay value={Number.isFinite(amount) && amount > 0 && form.expenseKind === "CAJA" ? -amount : 0} size="sm" />
+              <p className="text-muted-foreground">{form.expenseKind === "CAJA" ? "Se descuenta del efectivo de la jornada." : "No altera el conteo físico de efectivo."}</p>
+            </div>
+            {attempted && validationError && <p role="alert" className="text-sm text-destructive">{validationError}</p>}
           </form>
-        </CardContent>
-      </Card>
+      </EntityDialog>
+      <ConfirmDeleteDialog
+        open={discardOpen}
+        onOpenChange={setDiscardOpen}
+        title="¿Descartar gasto sin guardar?"
+        description="Los datos ingresados en este formulario se perderán."
+        confirmLabel="Descartar"
+        cancelLabel="Seguir editando"
+        onConfirm={() => { onDiscard(); setAttempted(false); onOpenChange(false); }}
+      />
 
       <Card className="min-w-0 border-border/70 shadow-none">
         <CardHeader className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
@@ -256,10 +287,13 @@ export function CashExpensesTab({
             <StatusBadge tone={hasClosedClosureForDay ? "success" : "warning"}>
             {hasClosedClosureForDay ? "Caja cerrada" : "Caja abierta"}
             </StatusBadge>
+            <Button onClick={() => { setAttempted(false); onOpenChange(true); }} disabled={expensesLoading || !canCreateExpense || hasClosedClosureForDay || createPending}>
+              <Plus className="mr-2 h-4 w-4" /> Registrar gasto
+            </Button>
           </div>
         </CardHeader>
         <CardContent>
-          <div className="mb-4 grid gap-3 rounded-2xl border border-border/55 bg-[hsl(var(--panel))]/34 p-4 sm:grid-cols-3">
+          <div className="mb-4 grid gap-3 border-b pb-4 sm:grid-cols-3">
             <div>
               <p className="text-xs font-medium text-muted-foreground">Total egresos</p>
               <AmountDisplay value={summary.total} size="sm" className="mt-1" />

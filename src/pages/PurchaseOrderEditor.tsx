@@ -7,6 +7,7 @@ import { PageContainer, PageHeader } from "@/components/ui/page";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { ConfirmDeleteDialog } from "@/components/common/ConfirmDeleteDialog";
 import { Card, CardContent } from "@/components/ui/card";
 import { useAuth } from "@/contexts/AuthContext";
 import { ItemSupplierSelect } from "@/features/items/components/ItemSupplierSelect";
@@ -39,6 +40,15 @@ function Editor({ companyId, orderId }: { companyId: string; orderId?: string })
   const [form, setForm] = useState<Record<string, string>>({ date: new Date().toLocaleDateString("en-CA") });
   const [lines, setLines] = useState<Line[]>([newLine()]);
   const initialized = useRef(false);
+  const initialForm = useRef(JSON.stringify({ supplierId, form, lines }));
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const dirty = initialForm.current !== JSON.stringify({ supplierId, form, lines });
+  useEffect(() => {
+    if (!dirty) return;
+    const beforeUnload = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ""; };
+    window.addEventListener("beforeunload", beforeUnload);
+    return () => window.removeEventListener("beforeunload", beforeUnload);
+  }, [dirty]);
   const requestId = useRef(crypto.randomUUID());
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
@@ -46,8 +56,11 @@ function Editor({ companyId, orderId }: { companyId: string; orderId?: string })
     if (!source || !sourceLines.data || initialized.current) return;
     initialized.current = true;
     setSupplierId(source.supplier_id);
-    setForm({ ...source.form_data, notes: source.notes ?? "" });
-    setLines(sourceLines.data.map(line => ({ key: line.id, description: line.product_name_snapshot, code: line.supplier_code_snapshot ?? "", quantity: Number(line.quantity), unit_cost: Number(line.unit_cost), currency: line.currency })));
+    const nextForm = { ...source.form_data, notes: source.notes ?? "" };
+    const nextLines = sourceLines.data.map(line => ({ key: line.id, description: line.product_name_snapshot, code: line.supplier_code_snapshot ?? "", quantity: Number(line.quantity), unit_cost: Number(line.unit_cost), currency: line.currency }));
+    initialForm.current = JSON.stringify({ supplierId: source.supplier_id, form: nextForm, lines: nextLines });
+    setForm(nextForm);
+    setLines(nextLines);
   }, [source, sourceLines.data]);
   const save = useMutation({
     mutationFn: () => saveManualPurchaseOrder({ companyId, orderId: orderId ?? null, requestId: requestId.current, supplierId, form, lines }),
@@ -63,13 +76,17 @@ function Editor({ companyId, orderId }: { companyId: string; orderId?: string })
   if (orderId && (orders.isLoading || sourceLines.isLoading)) return <p role="status">Cargando orden...</p>;
   if (orderId && (orders.error || sourceLines.error)) return <div role="alert"><p>No se pudo cargar la orden. Volvé a intentar.</p><Button onClick={() => { void orders.refetch(); void sourceLines.refetch(); }}>Reintentar</Button></div>;
   if (orderId && (!source || source.status !== "DRAFT" || source.source_catalog_version_id)) return <p role="alert">Esta orden no se puede editar desde la carga manual.</p>;
-  const valid = supplierId && lines.length > 0 && lines.every(line => line.description.trim() && Number.isInteger(line.quantity) && line.quantity > 0 && line.unit_cost >= 0.01 && line.unit_cost <= 1_000_000_000);
+  const valid = supplierId && form.date && lines.length > 0 && lines.every(line => line.description.trim() && Number.isInteger(line.quantity) && line.quantity > 0 && line.unit_cost >= 0.01 && line.unit_cost <= 1_000_000_000);
   const updateLine = (key: string, patch: Partial<Line>) => setLines(current => current.map(line => line.key === key ? { ...line, ...patch } : line));
-  return <form className="space-y-6" onSubmit={event => { event.preventDefault(); if (valid && canEdit && !save.isPending) save.mutate(); }}>
+  const totals = lines.reduce<Record<string, number>>((summary, line) => {
+    summary[line.currency] = (summary[line.currency] ?? 0) + (Number.isFinite(line.quantity * line.unit_cost) ? line.quantity * line.unit_cost : 0);
+    return summary;
+  }, {});
+  return <><form className="space-y-6" onSubmit={event => { event.preventDefault(); if (valid && canEdit && !save.isPending) save.mutate(); }}>
     <PageHeader eyebrow="Compras" title={source ? `Editar orden #${source.order_number}` : "Nueva orden de compra"} description="Guardá el borrador antes de imprimir o compartir. Esta orden no modifica stock, caja ni cuenta corriente." actions={<Button type="submit" disabled={!valid || !canEdit || save.isPending}>{save.isPending ? "Guardando..." : "Guardar borrador"}</Button>} />
     {!canEdit && <p role="alert">Necesitás permiso para editar proveedores para cargar órdenes.</p>}
     <fieldset disabled={save.isPending || !canEdit} className="space-y-6">
-      <Card><CardContent className="grid gap-4 pt-6 md:grid-cols-2"><div className="space-y-2"><Label>Proveedor registrado</Label><ItemSupplierSelect companyId={companyId} value={supplierId} onChange={(id, _name, address) => { setSupplierId(id); setForm(current => ({ ...current, address })); }} /></div>{fields.map(([key, label, type]) => <div key={key} className="space-y-2"><Label htmlFor={`po-${key}`}>{label}</Label>{key === "collected_by" ? <PurchaseOrderCollectorSelect companyId={companyId} value={form.collected_by ?? ""} onChange={name => setForm(current => ({ ...current, collected_by: name }))} /> : <Input id={`po-${key}`} type={type} maxLength={key === "notes" ? 240 : 120} value={form[key] ?? ""} onChange={event => setForm(current => ({ ...current, [key]: event.target.value }))} />}</div>)}</CardContent></Card>
+      <Card><CardContent className="grid gap-4 pt-6 md:grid-cols-2"><div className="space-y-2"><Label>Proveedor registrado *</Label><ItemSupplierSelect companyId={companyId} value={supplierId} onChange={(id, _name, address) => { setSupplierId(id); setForm(current => ({ ...current, address })); }} /></div>{fields.map(([key, label, type]) => <div key={key} className="space-y-2"><Label htmlFor={`po-${key}`}>{label}</Label>{key === "collected_by" ? <PurchaseOrderCollectorSelect companyId={companyId} value={form.collected_by ?? ""} onChange={name => setForm(current => ({ ...current, collected_by: name }))} /> : <Input id={`po-${key}`} type={type} required={key === "date"} maxLength={key === "notes" ? 240 : 120} value={form[key] ?? ""} onChange={event => setForm(current => ({ ...current, [key]: event.target.value }))} />}</div>)}</CardContent></Card>
       <div className="space-y-3"><h2 className="text-lg font-semibold">Productos solicitados</h2>{lines.map((line, index) => <div key={line.key} role="group" aria-label={`Producto ${index + 1}`} className="grid grid-cols-2 items-end gap-2 border-b pb-3 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)_minmax(0,1fr)_minmax(0,1.5fr)_minmax(0,1fr)_auto]">
         <div className="col-span-2 min-w-0 space-y-1 lg:col-span-1"><Label htmlFor={`description-${line.key}`}>Descripción {index + 1}</Label><Input id={`description-${line.key}`} required maxLength={240} value={line.description} onChange={event => updateLine(line.key, { description: event.target.value })} /></div>
         <div className="min-w-0 space-y-1"><Label htmlFor={`code-${line.key}`}>Código del proveedor</Label><Input id={`code-${line.key}`} maxLength={100} value={line.code} onChange={event => updateLine(line.key, { code: event.target.value })} /></div>
@@ -79,6 +96,10 @@ function Editor({ companyId, orderId }: { companyId: string; orderId?: string })
         <Button type="button" variant="ghost" size="icon" aria-label={`Quitar producto ${index + 1}`} title={`Quitar producto ${index + 1}`} onClick={() => setLines(current => current.filter(item => item.key !== line.key))}><Trash2 aria-hidden="true" /></Button>
       </div>)}<Button type="button" variant="outline" disabled={lines.length >= 200} onClick={() => setLines(current => [...current, newLine()])}>Agregar producto</Button></div>
     </fieldset>
-    <div className="flex flex-wrap gap-2"><Button type="submit" disabled={!valid || !canEdit || save.isPending}>Guardar borrador</Button><Button type="button" variant="outline" disabled={save.isPending} onClick={() => { if (window.confirm("¿Volver al listado y descartar los cambios sin guardar?")) navigate("/purchase-orders"); }}>Volver al listado</Button></div>
-  </form>;
+    <div className="sticky bottom-0 flex flex-wrap items-center justify-between gap-3 border-t bg-background py-4">
+      <div className="space-y-1" aria-label="Totales de la orden">{Object.entries(totals).map(([currency, total]) => <p key={currency} className="font-medium tabular-nums">{currency} {total.toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>)}</div>
+      <div className="flex flex-wrap gap-2"><Button type="submit" disabled={!valid || !canEdit || save.isPending}>Guardar borrador</Button><Button type="button" variant="outline" disabled={save.isPending} onClick={() => { if (dirty) setConfirmDiscard(true); else navigate("/purchase-orders"); }}>Volver al listado</Button></div>
+    </div>
+    {save.isError && <p role="alert" className="text-sm text-destructive">No se pudo confirmar el guardado. Tu borrador sigue disponible; volvé a intentar.</p>}
+  </form><ConfirmDeleteDialog open={confirmDiscard} onOpenChange={setConfirmDiscard} title="¿Descartar cambios?" description="Los datos y productos modificados de esta orden no se guardaron." confirmLabel="Descartar y volver" cancelLabel="Seguir editando" onConfirm={() => navigate("/purchase-orders")} /></>;
 }

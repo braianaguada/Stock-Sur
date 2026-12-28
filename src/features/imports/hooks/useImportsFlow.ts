@@ -1,11 +1,12 @@
-import { useCallback, useState } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useCallback, useMemo, useRef, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { getErrorMessage } from "@/lib/errors";
-import { isRowEmpty, parsePrice } from "@/lib/importParserCore";
+import { isRowEmpty } from "@/lib/importParserCore";
 import { matchImportLine } from "@/lib/matching";
+import { fetchAllPages } from "@/lib/supabase-pagination";
 import { queryKeys } from "@/lib/query-keys";
-import { buildImportPreviewRows } from "@/features/imports/utils";
+import { validateImportMapping, validateImportRows } from "@/features/imports/utils";
 import type { ImportMappingState, ImportStep, ParsedRow } from "@/features/imports/types";
 
 type ToastFn = (params: {
@@ -15,6 +16,7 @@ type ToastFn = (params: {
 }) => void;
 
 type ImportLineInsert = {
+  id: string;
   company_id: string;
   version_id: string;
   supplier_code: string | null;
@@ -34,7 +36,7 @@ function isMissingMatchReasonColumn(error: unknown) {
 }
 
 async function insertPriceListLines(batch: ImportLineInsert[]) {
-  const { error } = await supabase.from("price_list_lines").insert(batch);
+  const { error } = await supabase.from("price_list_lines").upsert(batch, { onConflict: "id", ignoreDuplicates: true });
   if (!error) return;
 
   if (!isMissingMatchReasonColumn(error)) {
@@ -42,7 +44,7 @@ async function insertPriceListLines(batch: ImportLineInsert[]) {
   }
 
   const fallbackBatch = batch.map(({ match_reason: _matchReason, ...line }) => line);
-  const { error: fallbackError } = await supabase.from("price_list_lines").insert(fallbackBatch);
+  const { error: fallbackError } = await supabase.from("price_list_lines").upsert(fallbackBatch, { onConflict: "id", ignoreDuplicates: true });
   if (fallbackError) throw fallbackError;
 }
 
@@ -51,6 +53,15 @@ export function useImportsFlow(params: {
   toast: ToastFn;
 }) {
   const { currentCompanyId, toast } = params;
+  const queryClient = useQueryClient();
+  const attemptRef = useRef<{ id: string; companyId: string; listId: string; notes: string; lines: ImportLineInsert[] } | null>(null);
+  const fileRequest = useRef(0);
+  const [isReading, setIsReading] = useState(false);
+  const [fileError, setFileError] = useState<string | null>(null);
+  const [fileName, setFileName] = useState("");
+  const [progress, setProgress] = useState<{ completed: number; total: number } | null>(null);
+  const [result, setResult] = useState<{ total: number; matched: number } | null>(null);
+  const [hasStartedWrite, setHasStartedWrite] = useState(false);
 
   const [step, setStep] = useState<ImportStep>("upload");
   const [rawRows, setRawRows] = useState<ParsedRow[]>([]);
@@ -78,23 +89,29 @@ export function useImportsFlow(params: {
   });
 
   const priceLists = priceListsQuery.data ?? EMPTY_PRICE_LISTS;
-  const validRows = rawRows.filter((row) => !isRowEmpty(row));
+  const validation = useMemo(() => validateImportRows(rawRows, mapping), [rawRows, mapping]);
+  const validRows = validation.valid;
+  const nonEmptyCount = rawRows.length - validation.empty;
   const selectedPriceListStillExists = priceLists.some(
     (priceList) => priceList.id === selectedPriceListId,
   );
-  const previewData = buildImportPreviewRows(validRows, mapping);
+  const previewData = validRows.slice(0, 50);
 
   const handleFileUpload = useCallback(
-    async (event: React.ChangeEvent<HTMLInputElement>) => {
-      const file = event.target.files?.[0];
-      if (!file) return;
+    async (file: File) => {
+      const request = ++fileRequest.current;
+      setIsReading(true);
+      setFileError(null);
+      setFileName(file.name);
 
       try {
         const { parseImportFile } = await import("@/lib/importParser");
         const { headers: parsedHeaders, rows } = await parseImportFile(file);
+        if (request !== fileRequest.current) return;
         const nonEmptyRows = rows.filter((row) => !isRowEmpty(row));
 
         if (nonEmptyRows.length === 0) {
+          setFileError("El archivo no contiene filas para importar.");
           toast({
             title: "Archivo sin filas validas",
             description: "El archivo no contiene datos para importar.",
@@ -108,28 +125,21 @@ export function useImportsFlow(params: {
         setMapping({ supplier_code: "", description: "", price: "" });
         setStep("map");
       } catch (error) {
+        if (request !== fileRequest.current) return;
+        setFileError(error instanceof Error ? error.message : "Formato inválido o archivo corrupto");
         toast({
           title: "No se pudo leer el archivo",
           description: error instanceof Error ? error.message : "Formato invalido o archivo corrupto",
           variant: "destructive",
         });
-      }
+      } finally { if (request === fileRequest.current) setIsReading(false); }
     },
     [toast],
   );
 
   const goPreview = () => {
-    if (!mapping.description || !mapping.price) {
-      toast({ title: "Mapea al menos descripcion y precio", variant: "destructive" });
-      return;
-    }
-
-    if (validRows.length === 0) {
-      toast({
-        title: "No hay filas validas",
-        description: "Subi un archivo con datos para continuar.",
-        variant: "destructive",
-      });
+    if (!validateImportMapping(headers, mapping)) {
+      toast({ title: "Asigná columnas diferentes para descripción y precio", variant: "destructive" });
       return;
     }
 
@@ -149,58 +159,56 @@ export function useImportsFlow(params: {
       }
       if (!selectedPriceListId) throw new Error("Selecciona una lista de precios");
 
-      const { data: version, error: versionError } = await supabase
-        .from("price_list_versions")
-        .insert({
-          company_id: currentCompanyId,
-          price_list_id: selectedPriceListId,
-          notes: notes || null,
-        })
-        .select("id")
-        .single();
-      if (versionError) throw versionError;
-
-      const { data: aliases, error: aliasesError } = await supabase
-        .from("item_aliases")
-        .select("item_id, alias, is_supplier_code")
-        .eq("company_id", currentCompanyId);
-      if (aliasesError) throw aliasesError;
-
-      const allLines: ImportLineInsert[] = validRows
-        .map((row) => {
-          const supplierCode =
-            mapping.supplier_code && mapping.supplier_code !== "__none__"
-              ? (row[mapping.supplier_code] ?? "").trim()
-              : "";
-          const rawDescription = (row[mapping.description] ?? "").trim();
-          const price = parsePrice(row[mapping.price] ?? "0");
-
+      if (!validateImportMapping(headers, mapping)) throw new Error("Revisá el mapeo");
+      if (!attemptRef.current) {
+        // Resolve and validate the complete payload BEFORE creating the version.
+        const aliases = await fetchAllPages(() => supabase.from("item_aliases")
+          .select("item_id, alias, is_supplier_code")
+          .eq("company_id", currentCompanyId).order("id"));
+        const id = crypto.randomUUID();
+        const lines: ImportLineInsert[] = validRows.map(row => {
           const match = matchImportLine({
-            supplierCode,
-            rawDescription,
-            aliases: aliases ?? [],
+            supplierCode: row.supplier_code,
+            rawDescription: row.raw_description,
+            aliases,
           });
-
-          const itemId = match.itemId;
-          const matchStatus: "MATCHED" | "PENDING" | "NEW" = itemId ? "MATCHED" : "PENDING";
-
           return {
+            id: crypto.randomUUID(),
             company_id: currentCompanyId,
-            version_id: version.id,
-            supplier_code: supplierCode || null,
-            raw_description: rawDescription,
-            price,
-            item_id: itemId,
-            match_status: matchStatus,
+            version_id: id,
+            supplier_code: row.supplier_code || null,
+            raw_description: row.raw_description,
+            price: row.price,
+            item_id: match.itemId,
+            match_status: match.itemId ? "MATCHED" : "PENDING",
             match_reason: match.reason,
           };
-        })
-        .filter((line) => line.raw_description);
+        });
+        attemptRef.current = { id, companyId: currentCompanyId, listId: selectedPriceListId, notes, lines };
+      }
+      const attempt = attemptRef.current;
+      if (attempt.companyId !== currentCompanyId) throw new Error("La empresa cambió; esta importación no puede continuar.");
+      // Retry the identical UUIDs after an uncertain response. Ignore conflicts on
+      // those UUIDs rather than creating duplicate versions or rows.
+      setHasStartedWrite(true);
+      setProgress({ completed: 0, total: attempt.lines.length });
+      const { error: versionError } = await supabase.from("price_list_versions").upsert({
+        id: attempt.id, company_id: attempt.companyId, price_list_id: attempt.listId, notes: attempt.notes || null,
+      }, { onConflict: "id", ignoreDuplicates: true });
+      if (versionError) throw versionError;
 
+      const allLines = attempt.lines;
       for (let index = 0; index < allLines.length; index += 500) {
         const batch = allLines.slice(index, index + 500);
         await insertPriceListLines(batch);
+        setProgress({ completed: index + batch.length, total: allLines.length });
       }
+      // Confirm that all rows are visible to the caller, even after a retry.
+      const { count, error: countError } = await supabase.from("price_list_lines")
+        .select("id", { count: "exact", head: true })
+        .eq("company_id", attempt.companyId).eq("version_id", attempt.id);
+      if (countError) throw countError;
+      if (count !== allLines.length) throw new Error("No se confirmó el total de filas guardadas. Reintentá sin cambiar el archivo.");
 
       return {
         total: allLines.length,
@@ -208,20 +216,32 @@ export function useImportsFlow(params: {
       };
     },
     onSuccess: (result) => {
+      setResult(result);
       setStep("done");
+      setHasStartedWrite(false);
+      attemptRef.current = null;
+      void queryClient.invalidateQueries({ queryKey: queryKeys.imports.priceLists(currentCompanyId) });
       toast({
         title: `Importacion completada: ${result.total} lineas, ${result.matched} matcheadas`,
       });
     },
     onError: (error: unknown) =>
       toast({
-        title: "Error",
+        title: "No se pudo confirmar la importación",
         description: getErrorMessage(error),
         variant: "destructive",
       }),
   });
 
   const reset = () => {
+    if (hasStartedWrite || importMutation.isPending) return;
+    fileRequest.current++;
+    attemptRef.current = null;
+    setProgress(null);
+    setResult(null);
+    setFileError(null);
+    setFileName("");
+    setIsReading(false);
     setStep("upload");
     setRawRows([]);
     setHeaders([]);
@@ -233,6 +253,9 @@ export function useImportsFlow(params: {
   return {
     goPreview,
     handleFileUpload,
+    isReading, fileError, fileName, progress, result, hasStartedWrite,
+    nonEmptyCount, issues: validation.issues, emptyCount: validation.empty,
+    priceListsQuery, selectedPriceListStillExists,
     headers,
     importMutation,
     mapping,

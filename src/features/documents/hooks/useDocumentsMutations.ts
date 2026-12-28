@@ -1,10 +1,11 @@
 import { validateSaleQuantity, normalizeSaleUnit } from '@/lib/stock-quantity';
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { getErrorMessage } from "@/lib/errors";
 import { invalidateDocumentQueries, invalidateStockQueries } from "@/lib/invalidate";
 import { STATUS_LABEL } from "../constants";
+import { isDefiniteTransactionError, saveDraftWithCapability, type AtomicDraftArgs, type AtomicDraftRpc, type DraftSaveState } from "../lib/atomic-draft-save";
 import { buildDocumentDraftPersistencePayload } from "../lib/draft-persistence";
 import { buildReturnDraftPayload } from "../lib/returns";
 import type {
@@ -36,6 +37,7 @@ type UseDocumentsMutationsParams = {
   draftForm: DocumentFormState;
   totalDraft: number;
   editingDocId: string | null;
+  editorOpen?: boolean;
   priceByItem: Map<string, number>;
   priceListItemByItemId: Map<string, PriceListItemRow>;
   priceRoundingConfig?: PriceRoundingConfig;
@@ -155,6 +157,7 @@ export function useDocumentsMutations({
   draftForm,
   totalDraft,
   editingDocId,
+  editorOpen,
   priceByItem,
   priceListItemByItemId,
   priceRoundingConfig,
@@ -165,6 +168,11 @@ export function useDocumentsMutations({
   onRemitoIssued,
 }: UseDocumentsMutationsParams) {
   const qc = useQueryClient();
+  const draftSaveState = useRef<DraftSaveState>({ uncertain: false });
+  useEffect(() => {
+    if (editorOpen === false) draftSaveState.current = { uncertain: false };
+  }, [editorOpen]);
+
   const customersById = useMemo(
     () => new Map(customers.map((customer) => [customer.id, customer])),
     [customers],
@@ -260,43 +268,7 @@ export function useDocumentsMutations({
         total: totalDraft,
       });
 
-      let documentId = editingDocId;
-      if (!documentId) {
-        const { data: doc, error: docErr } = await supabase
-          .from("documents")
-          .insert({
-            company_id: currentCompanyId,
-            ...draftPayload,
-            status: "BORRADOR",
-            created_by: userId,
-          })
-          .select("id")
-          .single();
-        if (docErr) throw docErr;
-        documentId = doc.id;
-      } else {
-        const { error: updErr } = await supabase
-          .from("documents")
-          .update({
-            ...draftPayload,
-            updated_at: nowIso,
-          })
-          .eq("id", documentId)
-          .eq("status", "BORRADOR")
-          .eq("company_id", currentCompanyId)
-          .select("id")
-          .single();
-        if (updErr) throw updErr;
-
-        const { error: delErr } = await supabase
-          .from("document_lines")
-          .delete()
-          .eq("document_id", documentId);
-        if (delErr) throw delErr;
-      }
-
       const payload = normalizedLines.map((line, index) => ({
-        document_id: documentId!,
         line_order: index + 1,
         item_id: line.item_id,
         sku_snapshot: line.sku_snapshot || null,
@@ -315,31 +287,85 @@ export function useDocumentsMutations({
         price_overridden_by: line.price_overridden_by,
         price_overridden_at: line.price_overridden_at,
         line_total: line.quantity * line.unit_price,
-        created_by: userId,
       }));
-      const { error: lineErr } = await supabase.from("document_lines").insert(payload);
-      if (lineErr) throw lineErr;
 
-      await supabase.from("document_events").insert({
-        document_id: documentId!,
-        event_type: editingDocId ? "UPDATED" : "CREATED",
-        payload: { source: "ui" },
-        created_by: userId,
-      });
+      const args: AtomicDraftArgs = {
+        p_company_id: currentCompanyId,
+        p_document_id: editingDocId,
+        p_header: draftPayload,
+        p_lines: payload,
+      };
+      const atomic: AtomicDraftRpc = (parameters) =>
+        (supabase.rpc as unknown as (name: "save_document_draft_atomic", args: AtomicDraftArgs) => ReturnType<AtomicDraftRpc>)("save_document_draft_atomic", parameters);
+      const documentId = await saveDraftWithCapability(args, atomic, async () => {
+        let documentId = editingDocId;
+        if (!documentId) {
+          const { data: doc, error: docErr } = await supabase
+            .from("documents")
+            .insert({
+              company_id: currentCompanyId,
+              ...draftPayload,
+              status: "BORRADOR",
+              created_by: userId,
+            })
+            .select("id")
+            .single();
+          if (docErr) throw docErr;
+          documentId = doc.id;
+        } else {
+          const { error: updErr } = await supabase
+            .from("documents")
+            .update({
+              ...draftPayload,
+              updated_at: nowIso,
+            })
+            .eq("id", documentId)
+            .eq("status", "BORRADOR")
+            .eq("company_id", currentCompanyId)
+            .select("id")
+            .single();
+          if (updErr) throw updErr;
+
+          const { error: delErr } = await supabase
+            .from("document_lines")
+            .delete()
+            .eq("document_id", documentId);
+          if (delErr) throw delErr;
+        }
+
+        if (!documentId) throw new Error("No se pudo identificar el borrador");
+        const { error: lineErr } = await supabase.from("document_lines").insert(payload.map((line) => ({
+          ...line, document_id: documentId!, created_by: userId,
+        })));
+        if (lineErr) throw lineErr;
+        const { error: eventErr } = await supabase.from("document_events").insert({
+          document_id: documentId,
+          event_type: editingDocId ? "UPDATED" : "CREATED",
+          payload: { source: "ui" },
+          created_by: userId,
+        });
+        if (eventErr) throw eventErr;
+        return documentId;
+      }, draftSaveState.current);
 
       if (intent === "ISSUE_REMITO" || intent === "SEND_BUDGET") {
-        const { error: issueError } = intent === "ISSUE_REMITO"
-          ? await supabase.rpc("issue_document", { p_document_id: documentId! })
-          : await supabase.rpc("transition_document_status", { p_document_id: documentId!, p_target_status: "ENVIADO" });
-        if (issueError) {
-          return {
-            intent,
-            documentId: documentId!,
-            issued: false,
-            issueError: getErrorMessage(issueError),
-          };
+        try {
+          const { error: issueError } = intent === "ISSUE_REMITO"
+            ? await supabase.rpc("issue_document", { p_document_id: documentId })
+            : await supabase.rpc("transition_document_status", { p_document_id: documentId, p_target_status: "ENVIADO" });
+          if (!issueError) return { intent, documentId, issued: intent === "ISSUE_REMITO", issueError: null };
+          if (isDefiniteTransactionError(issueError)) {
+            return { intent, documentId, issued: false, issueError: getErrorMessage(issueError) };
+          }
+        } catch {
+          // The draft save is confirmed already. Do not repeat it because the
+          // separate issuance request's response is missing.
         }
-        return { intent, documentId: documentId!, issued: intent === "ISSUE_REMITO", issueError: null };
+        return {
+          intent, documentId, issued: false,
+          issueStatusUnknown: true,
+          issueError: "Revisá el estado del documento antes de volver a emitir.",
+        };
       }
 
       return { intent, documentId, issued: false, issueError: null };
@@ -347,11 +373,19 @@ export function useDocumentsMutations({
     onSuccess: (result) => {
       void Promise.all([
         invalidateDocumentQueries(qc),
-        ...(result.issued ? [invalidateStockQueries(qc)] : []),
+        ...(result.issued || result.issueStatusUnknown ? [invalidateStockQueries(qc)] : []),
       ]);
       setDialogOpen(false);
       resetDraftForm();
       if (result.issued) onRemitoIssued?.(result.documentId);
+      if (result.issueStatusUnknown) {
+        toast({
+          title: "Documento guardado; emisión sin confirmar",
+          description: result.issueError,
+          variant: "destructive",
+        });
+        return;
+      }
       if (result.issueError) {
         toast({
           title: result.intent === "SEND_BUDGET" ? "Presupuesto guardado como borrador" : "Remito guardado como borrador",
@@ -369,6 +403,7 @@ export function useDocumentsMutations({
       });
     },
     onError: (error: unknown) => {
+      if (draftSaveState.current.uncertain) void invalidateDocumentQueries(qc);
       toast({
         title: "Error",
         description: getErrorMessage(error),

@@ -32,7 +32,7 @@ import {
   selectSupplierCatalogVersionId,
 } from "@/features/suppliers/state";
 import type {
-  CatalogImportLine,
+  CatalogLine,
   ExtractionReviewLine,
   NormalizeDiagnostics,
   OrderLine,
@@ -46,7 +46,7 @@ import type {
 const EMPTY_SUPPLIERS: Supplier[] = [];
 const EMPTY_CATALOGS: SupplierCatalog[] = [];
 const EMPTY_CATALOG_VERSIONS: SupplierCatalogVersion[] = [];
-const EMPTY_CATALOG_LINES: CatalogImportLine[] = [];
+const EMPTY_CATALOG_LINES: CatalogLine[] = [];
 
 type ToastFn = (options: { title: string; description?: string; variant?: "default" | "destructive" }) => void;
 
@@ -457,6 +457,10 @@ export function useSuppliersPage({
     isReorderSuggestionsLoading: reorderContextQuery.isLoading,
     isHistoryLoading: catalogVersionsQuery.isLoading,
     isLoading: suppliersQuery.isLoading,
+    suppliersError: suppliersQuery.isError,
+    retrySuppliers: () => suppliersQuery.refetch(),
+    catalogError: activeCatalogLinesQuery.isError,
+    retryCatalog: () => activeCatalogLinesQuery.refetch(),
     lastDiagnostics,
     lineQuantities,
     mappingModalColumns,

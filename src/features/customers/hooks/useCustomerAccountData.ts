@@ -10,7 +10,7 @@ export type CustomerAccountSummary = {
   last_movement_at: string | null;
   last_entry_type: "DEBIT" | "CREDIT" | null;
   last_origin_type: "DOCUMENT" | "CASH_SALE" | "MANUAL" | null;
-  last_description: string | null;
+  last_origin_id: string | null;
   last_amount: number | null;
 };
 
@@ -62,6 +62,7 @@ export function useCustomerAccountData(companyId: string | null | undefined, cus
     summary: summaryQuery.data ?? null,
     entries: entriesQuery.data ?? [],
     isLoading: summaryQuery.isLoading || entriesQuery.isLoading,
+    error: summaryQuery.error || entriesQuery.error,
     refetch: async () => {
       await Promise.all([summaryQuery.refetch(), entriesQuery.refetch()]);
     },

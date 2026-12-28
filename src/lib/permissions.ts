@@ -21,7 +21,7 @@ export function canManageSettings(roles: AppRole[]) {
   return isSuperAdmin(roles) || hasRole(roles, "admin");
 }
 
-export function canManageCompanySettings(roles: AppRole[], context?: CompanyAccessContext) {
+function canManageCompanySettings(roles: AppRole[], context?: CompanyAccessContext) {
   if (canManageSettings(roles)) return true;
 
   const companyRoleCodes = context?.companyRoleCodes ?? [];
@@ -62,26 +62,6 @@ export function canManageUsers(roles: AppRole[]) {
 
 export function canCreateCashSale(roles: AppRole[], context?: CompanyAccessContext) {
   return hasCompanyPermission(roles, context, "cash.create");
-}
-
-export function canAttachCashReceipt(roles: AppRole[]) {
-  return hasAnyRole(roles);
-}
-
-export function canCloseCash(roles: AppRole[]) {
-  return hasAnyRole(roles);
-}
-
-export function canCancelCashSale(roles: AppRole[]) {
-  return hasAnyRole(roles);
-}
-
-export function canCreateCashExpense(roles: AppRole[]) {
-  return hasAnyRole(roles);
-}
-
-export function canCancelCashExpense(roles: AppRole[]) {
-  return hasAnyRole(roles);
 }
 
 export function canCreateDocumentDraft(roles: AppRole[]) {

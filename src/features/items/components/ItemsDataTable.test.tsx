@@ -57,13 +57,15 @@ function renderTable(operationalMeta = meta, onDuplicate = vi.fn()) {
 }
 
 describe("ItemsDataTable", () => {
-  it("does not render the removed main price column", () => {
+  it("renders the effective selling price and list without the obsolete status columns", () => {
     renderTable();
 
     expect(screen.queryByText("Precio principal")).not.toBeInTheDocument();
     expect(screen.queryByRole("columnheader", { name: "Estado operativo" })).not.toBeInTheDocument();
     expect(screen.queryByRole("columnheader", { name: "Activo" })).not.toBeInTheDocument();
-    expect(screen.queryByText("$ 1.500")).not.toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Precio de venta" })).toBeInTheDocument();
+    expect(screen.getByText("$ 1.500")).toBeInTheDocument();
+    expect(screen.getByText("Lista A")).toBeInTheDocument();
   });
 
   it("does not mutate the operational metadata source while rendering", () => {

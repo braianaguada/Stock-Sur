@@ -1,3 +1,5 @@
+import { UnsavedChangesDialog } from "@/components/common/UnsavedChangesDialog";
+import { useDialogDiscardGuard } from "@/hooks/use-dialog-discard-guard";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { EntityDialog } from "@/components/common/EntityDialog";
 import { HealthBadge, InfoBadge } from "@/components/common/VisualSystem";
@@ -65,6 +67,12 @@ export function CustomerFormDialog({
   onSubmit,
   onValidateFiscal,
 }: CustomerFormDialogProps) {
+  const guard = useDialogDiscardGuard({
+    open,
+    snapshot: JSON.stringify([form.name, form.phone, form.email, form.account_due_days, form.fiscal_tax_id]),
+    busy: isSaving || isValidatingFiscal,
+    onClose: () => onOpenChange(false),
+  });
   const previewProfile = editingCustomer?.fiscal_profile
     ? {
       ...editingCustomer.fiscal_profile,
@@ -126,9 +134,10 @@ export function CustomerFormDialog({
     : "-";
 
   return (
+    <>
     <EntityDialog
       open={open}
-      onOpenChange={onOpenChange}
+      onOpenChange={(nextOpen) => { if (nextOpen) onOpenChange(true); else guard.requestClose(); }}
       title={editingCustomer ? "Editar cliente" : "Nuevo cliente"}
       contentClassName="sm:max-w-xl"
     >
@@ -146,7 +155,7 @@ export function CustomerFormDialog({
           <div className="space-y-2">
             <Label>Nombre comercial / contacto *</Label>
             <Input
-              value={form.name}
+              aria-label="Nombre comercial / contacto" value={form.name}
               onChange={(event) => onFormChange({ ...form, name: event.target.value })}
               required
             />
@@ -155,7 +164,7 @@ export function CustomerFormDialog({
             <div className="space-y-2">
               <Label>Telefono</Label>
               <Input
-                value={form.phone}
+                aria-label="Teléfono" value={form.phone}
                 onChange={(event) => onFormChange({ ...form, phone: event.target.value })}
               />
             </div>
@@ -163,7 +172,7 @@ export function CustomerFormDialog({
               <Label>Email</Label>
               <Input
                 type="email"
-                value={form.email}
+                aria-label="Email" value={form.email}
                 onChange={(event) => onFormChange({ ...form, email: event.target.value })}
               />
             </div>
@@ -171,7 +180,7 @@ export function CustomerFormDialog({
           <div className="space-y-2">
             <Label>Condición de pago</Label>
             <Select value={form.account_due_days} onValueChange={value => onFormChange({ ...form, account_due_days: value })}>
-              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectTrigger aria-label="Condición de pago"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="0">Contado</SelectItem>
                 <SelectItem value="30">30 días</SelectItem>
@@ -195,7 +204,7 @@ export function CustomerFormDialog({
           <div className="space-y-2">
             <Label>CUIT fiscal para Factura A</Label>
             <Input
-              value={form.fiscal_tax_id}
+              aria-label="CUIT fiscal para Factura A" value={form.fiscal_tax_id}
               onChange={(event) => onFormChange({
                 ...form,
                 fiscal_tax_id: event.target.value,
@@ -214,27 +223,27 @@ export function CustomerFormDialog({
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-2">
               <Label>Razon social detectada</Label>
-              <Input value={form.fiscal_legal_name} readOnly />
+              <Input aria-label="Razón social detectada" value={form.fiscal_legal_name} readOnly />
             </div>
             <div className="space-y-2">
               <Label>Condicion IVA detectada</Label>
-              <Input value={form.fiscal_tax_condition} readOnly />
+              <Input aria-label="Condición IVA detectada" value={form.fiscal_tax_condition} readOnly />
             </div>
           </div>
 
           <div className="space-y-2">
             <Label>Domicilio fiscal detectado</Label>
-            <Input value={form.fiscal_address} readOnly />
+            <Input aria-label="Domicilio fiscal detectado" value={form.fiscal_address} readOnly />
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-2">
               <Label>Estado CUIT / estado clave</Label>
-              <Input value={diagnostics?.taxpayerStatus ?? detectedTaxpayerStatus} readOnly />
+              <Input aria-label="Estado CUIT" value={diagnostics?.taxpayerStatus ?? detectedTaxpayerStatus} readOnly />
             </div>
             <div className="space-y-2">
               <Label>Fecha de validacion</Label>
-              <Input value={detectedAt} readOnly />
+              <Input aria-label="Fecha de validación" value={detectedAt} readOnly />
             </div>
           </div>
 
@@ -286,7 +295,8 @@ export function CustomerFormDialog({
             </Button>
           </div>
         </div>
-        <div className="flex justify-end">
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="outline" onClick={guard.requestClose} disabled={isSaving || isValidatingFiscal}>Cancelar</Button>
           <Button type="submit" disabled={isSaving}>
             {isSaving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
             {isSaving ? "Guardando..." : "Guardar"}
@@ -294,5 +304,7 @@ export function CustomerFormDialog({
         </div>
       </form>
     </EntityDialog>
+    <UnsavedChangesDialog open={guard.confirmOpen} onOpenChange={guard.setConfirmOpen} onDiscard={guard.discard} />
+    </>
   );
 }

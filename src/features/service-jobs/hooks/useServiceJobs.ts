@@ -142,7 +142,7 @@ export function useServiceJobs(params: {
             .in("document_id", ids)
             .order("document_id")
             .order("id"),
-        );
+        ) as { document_id: string; quantity: number | string | null; base_cost_snapshot: number | string | null }[];
         for (const line of linesData) {
           const documentId = String(line.document_id);
           const current = lineStatsByDocument.get(documentId) ?? { lineCount: 0, estimatedCost: 0 };
@@ -251,9 +251,9 @@ export function useServiceJobs(params: {
       if (!companyId) throw new Error("Selecciona una empresa antes de guardar trabajos");
       const body = buildServiceJobPayload(payload.form, companyId, userId);
       const query = payload.jobId
-        ? serviceDb.from("service_jobs").update(body).eq("id", payload.jobId)
+        ? serviceDb.from("service_jobs").update(body).eq("id", payload.jobId).eq("company_id", companyId)
         : serviceDb.from("service_jobs").insert(body);
-      const { error } = await query;
+      const { error } = await query.select("id").single();
       if (error) throw error;
     },
     onSuccess: async () => {
@@ -265,7 +265,8 @@ export function useServiceJobs(params: {
 
   const deleteJobMutation = useMutation({
     mutationFn: async (jobId: string) => {
-      const { error } = await serviceDb.from("service_jobs").delete().eq("id", jobId);
+      if (!companyId) throw new Error("Seleccioná una empresa activa para eliminar el trabajo.");
+      const { error } = await serviceDb.from("service_jobs").delete().eq("id", jobId).eq("company_id", companyId).select("id").single();
       if (error) throw error;
     },
     onSuccess: async () => {
@@ -277,10 +278,11 @@ export function useServiceJobs(params: {
 
   const archiveJobMutation = useMutation({
     mutationFn: async (jobId: string) => {
+      if (!companyId) throw new Error("Seleccioná una empresa activa para archivar el trabajo.");
       const { error } = await serviceDb
         .from("service_jobs")
         .update({ archived_at: new Date().toISOString(), archived_by: userId ?? null })
-        .eq("id", jobId);
+        .eq("id", jobId).eq("company_id", companyId).select("id").single();
       if (error) throw error;
     },
     onSuccess: async () => {
@@ -292,10 +294,11 @@ export function useServiceJobs(params: {
 
   const restoreJobMutation = useMutation({
     mutationFn: async (jobId: string) => {
+      if (!companyId) throw new Error("Seleccioná una empresa activa para restaurar el trabajo.");
       const { error } = await serviceDb
         .from("service_jobs")
         .update({ archived_at: null, archived_by: null })
-        .eq("id", jobId);
+        .eq("id", jobId).eq("company_id", companyId).select("id").single();
       if (error) throw error;
     },
     onSuccess: async () => {
@@ -312,7 +315,7 @@ export function useServiceJobs(params: {
       let serviceId = payload.serviceId ?? null;
 
       if (serviceId) {
-        const { error } = await serviceDb.from("service_job_services").update(body).eq("id", serviceId);
+        const { error } = await serviceDb.from("service_job_services").update(body).eq("id", serviceId).eq("company_id", companyId).eq("job_id", payload.jobId).select("id").single();
         if (error) throw error;
       } else {
         const { data, error } = await serviceDb.from("service_job_services").insert(body).select("id").single();
@@ -320,7 +323,7 @@ export function useServiceJobs(params: {
         serviceId = (data as { id: string }).id;
       }
 
-      const { error: deleteError } = await serviceDb.from("service_job_service_technicians").delete().eq("service_id", serviceId);
+      const { error: deleteError } = await serviceDb.from("service_job_service_technicians").delete().eq("service_id", serviceId).eq("company_id", companyId);
       if (deleteError) throw deleteError;
 
       const assignments = buildTechnicianAssignments(payload.form.technician_ids, companyId, serviceId, userId);
@@ -391,16 +394,25 @@ export function useServiceJobs(params: {
 
   const linkMaterialRemitoMutation = useMutation({
     mutationFn: async (payload: { documentId: string; serviceId: string; customerId: string }) => {
+      if (!companyId) throw new Error("Seleccioná una empresa activa.");
       const candidate = linkableRemitosQuery.data?.find((remito) => remito.id === payload.documentId) ?? null;
       if (!candidate || !isLinkableRemitoForService(candidate, { serviceId: payload.serviceId, customerId: payload.customerId })) {
         throw new Error("El remito no corresponde al cliente del trabajo o no es compatible con servicios");
       }
+      if (candidate.service_id === payload.serviceId) return;
+      // Verify the expected relationship again at write time. A different session
+      // may have linked the document since the selection was displayed.
       const { error } = await serviceDb
         .from("documents")
         .update({ service_id: payload.serviceId })
         .eq("id", payload.documentId)
-        .eq("doc_type", "REMITO");
-      if (error) throw error;
+        .eq("company_id", companyId)
+        .eq("doc_type", "REMITO")
+        .eq("customer_id", payload.customerId)
+        .neq("customer_kind", "INTERNO")
+        .is("service_id", null)
+        .select("id").single();
+      if (error) throw new Error("No se confirmó la vinculación. Actualizá los trabajos antes de volver a intentar.");
     },
     onSuccess: async () => {
       await Promise.all([
@@ -413,13 +425,17 @@ export function useServiceJobs(params: {
   });
 
   const unlinkMaterialRemitoMutation = useMutation({
-    mutationFn: async (documentId: string) => {
+    mutationFn: async ({ documentId, serviceId }: { documentId: string; serviceId: string }) => {
+      if (!companyId) throw new Error("Seleccioná una empresa activa.");
       const { error } = await serviceDb
         .from("documents")
         .update({ service_id: null })
         .eq("id", documentId)
-        .eq("doc_type", "REMITO");
-      if (error) throw error;
+        .eq("company_id", companyId)
+        .eq("doc_type", "REMITO")
+        .eq("service_id", serviceId)
+        .select("id").single();
+      if (error) throw new Error("No se confirmó la desvinculación. Actualizá los trabajos antes de intentar nuevamente.");
     },
     onSuccess: async () => {
       await Promise.all([
@@ -437,7 +453,11 @@ export function useServiceJobs(params: {
     jobs,
     servicesByJobId,
     linkableRemitos: linkableRemitosQuery.data ?? [],
-    isLoading: jobsQuery.isLoading,
+    isLoading: jobsQuery.isLoading || customersQuery.isLoading || techniciansQuery.isLoading,
+    isError: jobsQuery.isError || customersQuery.isError || techniciansQuery.isError,
+    refetch: () => Promise.all([jobsQuery.refetch(), customersQuery.refetch(), techniciansQuery.refetch()]),
+    linkableRemitosError: linkableRemitosQuery.isError,
+    refetchLinkableRemitos: () => linkableRemitosQuery.refetch(),
     saveJobMutation,
     archiveJobMutation,
     restoreJobMutation,

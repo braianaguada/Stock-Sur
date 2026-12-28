@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { deleteByStrategy } from "@/lib/deleteStrategy";
 import { getErrorMessage } from "@/lib/errors";
@@ -6,6 +6,7 @@ import { invalidateCustomerQueries } from "@/lib/invalidate";
 import { queryKeys } from "@/lib/query-keys";
 import { supabase } from "@/integrations/supabase/client";
 import { useSearch } from "@/hooks/useSearch";
+import { fetchAllPages } from "@/lib/supabase-pagination";
 import { searchIncludes } from "@/lib/search";
 import type { CustomerFormState } from "@/features/customers/components/CustomerFormDialog";
 import type { Customer, CustomerFiscalDiagnostics } from "@/features/customers/types";
@@ -115,28 +116,29 @@ export function useCustomersPage({
   const qc = useQueryClient();
 
   const customersQuery = useQuery({
-    queryKey: queryKeys.customers.list(companyId ?? null, trimmedSearch),
+    queryKey: queryKeys.customers.list(companyId ?? null, ""),
     enabled: Boolean(companyId),
     queryFn: async () => {
-      const query = supabase
+      const data = await fetchAllPages(() => supabase
         .from("customers")
         .select("*, customer_fiscal_profiles(*)")
         .eq("company_id", companyId!)
-        .order("name");
-      const { data, error } = await query.limit(200);
-      if (error) throw error;
+        .order("name").order("id"));
       const rows = ((data ?? []) as Array<Customer & { customer_fiscal_profiles?: unknown[] }>).map((customer) => ({
         ...customer,
         fiscal_profile: Array.isArray(customer.customer_fiscal_profiles)
           ? customer.customer_fiscal_profiles[0] ?? null
           : null,
       })) as Customer[];
-      if (!trimmedSearch) return rows;
-      return rows.filter((customer) =>
-        searchIncludes([customer.name, customer.cuit, customer.email, customer.phone].filter(Boolean).join(" "), trimmedSearch),
-      );
+      return rows;
     },
   });
+
+  const customers = useMemo(() => {
+    const rows = customersQuery.data ?? [];
+    if (!trimmedSearch) return rows;
+    return rows.filter((customer) => searchIncludes([customer.name, customer.cuit, customer.email, customer.phone].filter(Boolean).join(" "), trimmedSearch));
+  }, [customersQuery.data, trimmedSearch]);
 
   const saveMutation = useMutation({
     mutationFn: async () => {
@@ -162,7 +164,7 @@ export function useCustomersPage({
 
       let customerId = editing?.id ?? "";
       if (editing) {
-        const { error } = await supabase.from("customers").update(payload).eq("id", editing.id);
+        const { error } = await supabase.from("customers").update(payload).eq("id", editing.id).eq("company_id", companyId!).select("id").single();
         if (error) throw error;
       } else {
         const { data, error } = await supabase.from("customers").insert(payload).select("id").single();
@@ -287,7 +289,9 @@ export function useCustomersPage({
 
   return {
     customerToDelete,
-    customers: customersQuery.data ?? [],
+    customers,
+    customersError: customersQuery.error,
+    refetchCustomers: customersQuery.refetch,
     dialogOpen,
     editing,
     form,

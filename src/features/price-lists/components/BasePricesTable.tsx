@@ -12,7 +12,7 @@ import { Label } from "@/components/ui/label";
 import { StockBadge } from "@/features/price-lists/components/StockBadge";
 import type { BasePriceRow } from "@/features/price-lists/types";
 import { formatTimestampDate } from "@/lib/formatters";
-import { formatPercentDelta, parseNonNegative, sanitizeNonNegativeDraft } from "@/features/price-lists/utils";
+import { formatPercentDelta, parsePriceDraft } from "@/features/price-lists/utils";
 
 type BasePricesTableProps = {
   isLoading?: boolean;
@@ -25,7 +25,7 @@ type BasePricesTableProps = {
   /** Map item_id → total stock qty */
   stockByItemId?: Map<string, number>;
   renderUserName: (userId: string | null) => string;
-  onSaveDraftValue: (itemId: string, nextBaseCost: number) => void;
+  onSaveDraftValue: (itemId: string, nextBaseCost: number) => Promise<unknown> | void;
 };
 
 export function BasePricesTable({
@@ -43,16 +43,26 @@ export function BasePricesTable({
 
   const openBaseCostDialog = (row: BasePriceRow) => {
     setEditingRow(row);
+    setSaveError(false);
     setBaseCostDraft(row.base_cost === 0 ? "" : String(row.base_cost));
   };
 
-  const saveBaseCost = () => {
-    if (!editingRow) return;
-    onSaveDraftValue(
-      editingRow.item_id,
-      parseNonNegative(baseCostDraft, editingRow.base_cost),
-    );
-    setEditingRow(null);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState(false);
+  const parsedCost = parsePriceDraft(baseCostDraft);
+  const busy = saving || isSaving;
+  const saveBaseCost = async () => {
+    if (!editingRow || busy || parsedCost === null) return;
+    setSaving(true);
+    setSaveError(false);
+    try {
+      await onSaveDraftValue(editingRow.item_id, parsedCost);
+      setEditingRow(null);
+    } catch {
+      setSaveError(true);
+    } finally {
+      setSaving(false);
+    }
   };
 
   const columns = useMemo<ColumnDef<BasePriceRow, unknown>[]>(() => [
@@ -193,7 +203,7 @@ export function BasePricesTable({
           density="compact"
           reserveEmptyRows={pageSize}
       />
-      <Dialog open={Boolean(editingRow)} onOpenChange={(open) => { if (!open) setEditingRow(null); }}>
+      <Dialog open={Boolean(editingRow)} onOpenChange={(open) => { if (!open && !busy) setEditingRow(null); }}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Cambiar costo base</DialogTitle>
@@ -209,19 +219,23 @@ export function BasePricesTable({
               min={0}
               step="any"
               value={baseCostDraft}
-              onChange={(event) => setBaseCostDraft(sanitizeNonNegativeDraft(event.target.value))}
+              disabled={busy}
+              onChange={(event) => { setBaseCostDraft(event.target.value); setSaveError(false); }}
               onKeyDown={(event) => {
                 if (event.key === "Enter") {
                   event.preventDefault();
-                  saveBaseCost();
+                  void saveBaseCost();
                 }
               }}
               autoFocus
             />
           </div>
+          {editingRow && <p className="text-sm text-muted-foreground">Costo actual: ${editingRow.base_cost.toLocaleString("es-AR")} · las listas pueden quedar pendientes de recálculo.</p>}
+          {parsedCost === 0 && <p className="text-sm text-muted-foreground">Estás registrando costo cero de forma explícita; no habrá margen calculable.</p>}
+          {saveError && <p role="alert" className="text-sm text-destructive">No se confirmó el cambio. Conservamos el valor ingresado para que puedas revisarlo.</p>}
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setEditingRow(null)}>Cancelar</Button>
-            <Button type="button" onClick={saveBaseCost} disabled={isSaving || baseCostDraft === ""}>Guardar</Button>
+            <Button type="button" variant="outline" disabled={busy} onClick={() => setEditingRow(null)}>Cancelar</Button>
+            <Button type="button" onClick={() => void saveBaseCost()} disabled={busy || parsedCost === null}>{busy ? "Guardando…" : "Guardar"}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

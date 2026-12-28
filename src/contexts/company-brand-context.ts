@@ -65,6 +65,8 @@ export const DEFAULT_COMPANY_SETTINGS: CompanySettings = {
 interface CompanyBrandContextValue {
   settings: CompanySettings;
   isLoading: boolean;
+  error?: unknown;
+  retry?: () => void;
 }
 
 export const CompanyBrandContext = createContext<CompanyBrandContextValue>({

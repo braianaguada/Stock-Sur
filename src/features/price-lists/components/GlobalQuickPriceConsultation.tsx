@@ -9,6 +9,7 @@ import type { PriceListSummary } from "@/features/price-lists/types";
 import { supabase } from "@/integrations/supabase/client";
 import { queryKeys } from "@/lib/query-keys";
 import { fetchAllPages } from "@/lib/supabase-pagination";
+import { cn } from "@/lib/utils";
 
 const QUICK_PRICE_LIST_KEY = "price-lists:quick-list";
 
@@ -16,7 +17,7 @@ type PriceListRow = Omit<PriceListSummary, "status" | "pending_items_count" | "t
   status: string;
 };
 
-export function GlobalQuickPriceConsultation() {
+export function GlobalQuickPriceConsultation({ placement = "floating" }: { placement?: "floating" | "header" }) {
   const { currentCompany, user } = useAuth();
   const { settings } = useCompanyBrand();
   const [open, setOpen] = useState(false);
@@ -69,13 +70,15 @@ export function GlobalQuickPriceConsultation() {
     <>
       <Button
         type="button"
-        size="icon"
-        className="fixed bottom-5 right-5 z-40 h-11 w-11 rounded-full shadow-lg sm:bottom-6 sm:right-6"
+        size={placement === "header" ? "sm" : "icon"}
+        variant={placement === "header" ? "ghost" : "default"}
+        className={cn(placement === "header" ? "h-9 gap-1.5 px-2" : "fixed bottom-5 right-5 z-40 h-11 w-11 rounded-full shadow-lg sm:bottom-6 sm:right-6")}
         onClick={() => setOpen(true)}
         aria-label="Abrir consulta rapida de precios"
         title="Consulta rapida de precios"
       >
         <Tags aria-hidden="true" />
+        {placement === "header" ? <span className="hidden lg:inline">Consulta rápida</span> : null}
       </Button>
       <ServerQuickPriceConsultation
         open={open}

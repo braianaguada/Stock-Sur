@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import type { ItemSearchAliasRecord } from "@/features/items/search";
 import type { ReactNode } from "react";
 import type { DocumentDraftSubmissionIntent, DocumentFormState, LineDraft, PriceListRow } from "@/features/documents/types";
 import { DocumentsEditorDialog } from "./DocumentsEditorDialog";
@@ -65,6 +66,7 @@ function renderDialog(
       unit?: string | null;
       available_stock?: number;
     }>;
+    itemAliases?: ItemSearchAliasRecord[];
     setLines?: React.Dispatch<React.SetStateAction<LineDraft[]>>;
     editingDocId?: string | null;
     canIssueOnCreate?: boolean;
@@ -91,7 +93,7 @@ function renderDialog(
           id: "service-1",
           title: "Instalacion",
           status: "PENDING",
-          jobId: "job-1",
+          job_id: "job-1",
           jobTitle: "Trabajo",
           customerId: "customer-1",
           customerName: "Cliente registrado",
@@ -99,6 +101,7 @@ function renderDialog(
       ]}
       priceLists={options.priceLists ?? []}
       availableItems={options.availableItems ?? []}
+      itemAliases={options.itemAliases}
       combos={[]}
       onPriceListChange={vi.fn()}
       onAddItem={vi.fn()}
@@ -116,6 +119,16 @@ function renderDialog(
 }
 
 describe("DocumentsEditorDialog", () => {
+  it("finds a product by a distinct supplier alias", () => {
+    renderDialog({ ...baseForm, price_list_id: "list-1" }, vi.fn(), {
+      availableItems: [{ id: "i", sku: "ABC", name: "Caño", available_stock: 7 }],
+      itemAliases: [{ item_id: "i", alias: "XQZ900", is_supplier_code: true }],
+      priceLists: [{ id: "list-1", name: "Principal" } as PriceListRow],
+    });
+    fireEvent.change(screen.getByPlaceholderText(/Buscar por SKU/), { target: { value: "XQZ900" } });
+    expect(screen.getByText("Caño")).toBeInTheDocument();
+    expect(screen.getByText(/Stock disponible: 7/)).toBeInTheDocument();
+  });
   it.each([['OCCASIONAL', '', 'Contado'], ['REGISTERED', 'customer-1', '30 d\u00edas']] as const)("derives terms for %s and removes redundant controls", (recipient_type, customer_id, terms) => {
     renderDialog({ ...baseForm, recipient_type, customer_id });
     expect(screen.queryByText('Punto de venta', { selector: 'label' })).not.toBeInTheDocument();
@@ -318,7 +331,7 @@ describe("DocumentsEditorDialog", () => {
     );
 
     fireEvent.change(
-      screen.getByPlaceholderText("Buscar por SKU, nombre, marca, modelo o atributos"),
+      screen.getByPlaceholderText(/Buscar por SKU, nombre, alias/),
       { target: { value: "Producto" } },
     );
 

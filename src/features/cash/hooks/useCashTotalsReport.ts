@@ -15,7 +15,7 @@ async function fetchCashTotalsReport(companyId: string, fromDate: string, toDate
       .lte("business_date", toDate)
       .order("business_date", { ascending: false })
       .order("id", { ascending: true })
-      .range(from, to)),
+      .range(from, to).overrideTypes<CashSaleRow[], { merge: false }>()),
     fetchAllCashRows<CashExpenseRow>((from, to) => supabase
       .from("cash_expenses")
       .select("id, company_id, business_date, spent_at, expense_kind, category, amount_total, description, has_receipt, receipt_reference, notes, closure_id, created_by, created_at, updated_at, cancelled_at, cancelled_by", { count: "exact" })
@@ -24,7 +24,7 @@ async function fetchCashTotalsReport(companyId: string, fromDate: string, toDate
       .lte("business_date", toDate)
       .order("business_date", { ascending: false })
       .order("id", { ascending: true })
-      .range(from, to)),
+      .range(from, to).overrideTypes<CashExpenseRow[], { merge: false }>()),
     fetchAllCashRows<CashAdjustmentRow>((from, to) => supabase
       .from("cash_adjustments")
       .select("id, company_id, business_date, occurred_at, document_id, adjustment_kind, payment_method, amount_total, signed_amount, customer_id, customer_name_snapshot, closure_id, notes, cancelled_at, cancelled_by, created_by, created_at, updated_at", { count: "exact" })
@@ -33,7 +33,7 @@ async function fetchCashTotalsReport(companyId: string, fromDate: string, toDate
       .lte("business_date", toDate)
       .order("business_date", { ascending: false })
       .order("id", { ascending: true })
-      .range(from, to)),
+      .range(from, to).overrideTypes<CashAdjustmentRow[], { merge: false }>()),
   ]);
 
   return buildCashTotalsReport(sales, expenses, adjustments);

@@ -12,7 +12,7 @@ type AllowlistEntry = {
 };
 
 const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
-const normalizePath = (path: string) => path.replaceAll("\\", "/");
+const normalizePath = (path: string) => path.split("\\").join("/");
 
 function walk(directory: string): string[] {
   return readdirSync(directory).flatMap((entry) => {

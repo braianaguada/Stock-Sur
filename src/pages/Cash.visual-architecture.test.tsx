@@ -1,7 +1,7 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import userEvent from "@testing-library/user-event";
-import { vi } from "vitest";
+import { beforeEach, vi } from "vitest";
 import CashPage from "./Cash";
 import type { CashSummary } from "@/features/cash/types";
 
@@ -70,7 +70,12 @@ vi.mock("@/features/cash/hooks/useCashData", () => ({
     closureLoading: false,
     closureError: null,
     salesLoading: false,
-    expenses: [],
+    expenses: [{
+      id: "expense-test", company_id: "company-1", business_date: "2026-05-15", spent_at: "2026-05-15T12:00:00Z",
+      expense_kind: "CAJA", category: "OTROS", amount_total: 2500, description: "Envío ficticio", has_receipt: false,
+      receipt_reference: null, notes: null, closure_id: null, created_by: "test", created_at: "2026-05-15T12:00:00Z",
+      updated_at: "2026-05-15T12:00:00Z", cancelled_at: null, cancelled_by: null,
+    }],
     expensesLoading: false,
     salesError: null,
     expensesError: null,
@@ -156,6 +161,51 @@ vi.mock("@/features/billing/hooks/useBillingActions", () => ({
 }));
 
 describe("CashPage visual architecture", () => {
+  beforeEach(() => mutation.mutate.mockClear());
+
+  it("requires explicit confirmation before closing Caja and records a manual count", async () => {
+    const user = userEvent.setup();
+    render(<CashPage />);
+    await user.click(screen.getByRole("tab", { name: "Cierre" }));
+    await user.type(screen.getByLabelText("Efectivo contado"), "1490");
+    await user.click(screen.getByRole("button", { name: "Cerrar caja" }));
+    let dialog = screen.getByRole("alertdialog");
+    expect(within(dialog).getByText(/efectivo contado/i)).toBeInTheDocument();
+    expect(mutation.mutate).not.toHaveBeenCalled();
+    await user.click(within(dialog).getByRole("button", { name: "Cancelar" }));
+    expect(mutation.mutate).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Cerrar caja" }));
+    dialog = screen.getByRole("alertdialog");
+    await user.click(within(dialog).getByRole("button", { name: "Cerrar caja" }));
+    expect(mutation.mutate).toHaveBeenCalledExactlyOnceWith({ countedCashTotal: 1490, countedPointTotal: null, countedTransferTotal: null });
+  });
+
+  it("confirms expense annulment without mutating on cancel", async () => {
+    const user = userEvent.setup();
+    render(<CashPage />);
+    await user.click(screen.getByRole("tab", { name: "Gastos" }));
+    await user.click(screen.getByRole("button", { name: "Anular gasto" }));
+    const dialog = screen.getByRole("alertdialog");
+    expect(within(dialog).getByText(/Envío ficticio/)).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Cancelar" }));
+    expect(mutation.mutate).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Anular gasto" }));
+    await user.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Anular gasto" }));
+    expect(mutation.mutate).toHaveBeenCalledExactlyOnceWith("expense-test");
+  });
+
+  it("keeps the day table visible and prompts before discarding an expense draft", async () => {
+    const user = userEvent.setup();
+    render(<CashPage />);
+    await user.click(screen.getByRole("tab", { name: "Gastos" }));
+    await user.click(screen.getByRole("button", { name: "Registrar gasto" }));
+    await user.type(screen.getByLabelText("Descripción"), "Detalle ficticio");
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancelar" }));
+    const confirmation = screen.getByRole("alertdialog");
+    await user.click(within(confirmation).getByRole("button", { name: "Seguir editando" }));
+    expect(screen.getByLabelText("Descripción")).toHaveValue("Detalle ficticio");
+    expect(mutation.mutate).not.toHaveBeenCalled();
+  });
   it("keeps operative context and navigation anchored in the header", () => {
     render(<CashPage />);
 

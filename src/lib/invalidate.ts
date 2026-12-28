@@ -9,6 +9,8 @@ export async function invalidateItemQueries(queryClient: QueryClient) {
     queryClient.invalidateQueries({ queryKey: queryKeys.pricing.quickSearchAll() }),
     queryClient.invalidateQueries({ queryKey: ["items-search-aliases"] }),
     queryClient.invalidateQueries({ queryKey: ["items-count"] }),
+    queryClient.invalidateQueries({ queryKey: ["documents-items"] }),
+    queryClient.invalidateQueries({ queryKey: ["documents-item-aliases"] }),
   ]);
 }
 
@@ -17,6 +19,9 @@ export async function invalidateCustomerQueries(queryClient: QueryClient) {
   await Promise.all([
     queryClient.invalidateQueries({ queryKey: ["customer-account-summary"] }),
     queryClient.invalidateQueries({ queryKey: ["customer-account-entries"] }),
+    queryClient.invalidateQueries({ queryKey: ["customer-account-statement"] }),
+    queryClient.invalidateQueries({ queryKey: ["documents-customers"] }),
+    queryClient.invalidateQueries({ queryKey: ["service-documents-customers"] }),
   ]);
 }
 
@@ -32,6 +37,14 @@ export async function invalidateTechnicianQueries(queryClient: QueryClient, comp
 export async function invalidateDocumentQueries(queryClient: QueryClient) {
   await Promise.all([
     queryClient.invalidateQueries({ queryKey: queryKeys.documents.all() }),
+    queryClient.invalidateQueries({ queryKey: ["document-lines"] }),
+    queryClient.invalidateQueries({ queryKey: ["document-events"] }),
+    queryClient.invalidateQueries({ queryKey: ["customer-account-summary"] }),
+    queryClient.invalidateQueries({ queryKey: ["customer-account-entries"] }),
+    queryClient.invalidateQueries({ queryKey: ["customer-account-statement"] }),
+    queryClient.invalidateQueries({ queryKey: ["cash-totals"] }),
+    queryClient.invalidateQueries({ queryKey: ["cash-closure"] }),
+    queryClient.invalidateQueries({ queryKey: ["dashboard-overview"] }),
     queryClient.invalidateQueries({ queryKey: queryKeys.documents.priceListItemsAll() }),
   ]);
 }
@@ -44,6 +57,7 @@ export async function invalidateStockQueries(queryClient: QueryClient) {
     queryClient.invalidateQueries({ queryKey: queryKeys.stock.allMovements() }),
     queryClient.invalidateQueries({ queryKey: queryKeys.stock.allRecentItems() }),
     queryClient.invalidateQueries({ queryKey: ["items-stock-totals"] }),
+    queryClient.invalidateQueries({ queryKey: ["documents-item-stock"] }),
     queryClient.invalidateQueries({ queryKey: ["dashboard-overview"] }),
   ]);
 }
@@ -59,6 +73,7 @@ export async function invalidatePricingQueries(queryClient: QueryClient) {
     queryClient.invalidateQueries({ queryKey: queryKeys.pricing.listsAll() }),
     queryClient.invalidateQueries({ queryKey: queryKeys.pricing.listProductsAll() }),
     queryClient.invalidateQueries({ queryKey: queryKeys.pricing.listHistoryAll() }),
+    queryClient.invalidateQueries({ queryKey: ["documents-price-lists"] }),
     queryClient.invalidateQueries({ queryKey: queryKeys.documents.priceListItemsAll() }),
   ]);
 }

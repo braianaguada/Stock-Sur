@@ -1,6 +1,6 @@
 import { memo, useMemo } from "react";
 import type { ColumnDef, SortingState } from "@tanstack/react-table";
-import { CopyPlus, Package, PackageX, Pencil, RotateCcw, Trash2 } from "lucide-react";
+import { CopyPlus, SlidersHorizontal, Package, PackageX, Pencil, RotateCcw, Trash2 } from "lucide-react";
 import { OverflowTooltip } from "@/components/common/OverflowTooltip";
 import { RowActionButton, RowActions } from "@/components/common/RowActions";
 import { DataTable } from "@/components/data-table/DataTable";
@@ -27,6 +27,7 @@ type ItemsDataTableProps = {
   onSort: (field: ItemSortField) => void;
   onSelectionChange: (next: string[]) => void;
   onEdit: (item: Item) => void;
+  onOperations?: (item: Item) => void;
   onDelete: (item: Item) => void;
   onRestore: (itemId: string) => void;
   onDuplicate: (item: Item) => void;
@@ -54,7 +55,8 @@ function stockChip(total: number | undefined, demand?: string | null) {
     );
   }
   
-  if (total <= 0) {
+  if (total < 0) return <HealthBadge tone="danger">{total.toLocaleString("es-AR")} (Negativo)</HealthBadge>;
+  if (total === 0) {
     return (
       <HealthBadge tone="danger" className="gap-1">
         <PackageX className="h-2.5 w-2.5" /> Sin stock
@@ -106,7 +108,9 @@ function operationalStatus(meta: ItemOperationalMeta | undefined, demand?: strin
   if (baseCost === null || baseCost === undefined || baseCost <= 0) {
     issues.push("costo");
   }
-  if (mainPrice === null || mainPrice === undefined || mainPrice <= 0) {
+  if (meta?.main_price_pending) issues.push("precio pendiente");
+  if (meta?.main_price_unverified) issues.push("precio sin verificar");
+  else if (mainPrice === null || mainPrice === undefined || mainPrice <= 0) {
     issues.push("precio");
   }
   if (stock === null || stock === undefined || stock <= 0) {
@@ -147,6 +151,7 @@ function ItemsDataTableComponent({
   onSort,
   onSelectionChange,
   onEdit,
+  onOperations,
   onDelete,
   onRestore,
   onDuplicate,
@@ -257,6 +262,20 @@ function ItemsDataTableComponent({
         className: "w-[120px]",
         cellClassName: "py-1.5",
       },
+    },
+    {
+      id: "main_price",
+      header: () => "Precio de venta",
+      cell: ({ row }) => {
+        const meta = operationalMetaByItemId.get(row.original.id);
+        return <div className="text-right">
+          <MoneyCell value={formatMoney(meta?.main_price)} format="plain" />
+          <p className="truncate text-xs text-muted-foreground" title={meta?.main_price_list_name ?? undefined}>
+            {meta?.main_price_unverified ? "Sin verificar · " : meta?.main_price_pending ? "Pendiente · " : ""}{meta?.main_price_source ? `${meta.main_price_source} · ` : ""}{meta?.main_price_list_name ?? "Sin lista"}
+          </p>
+        </div>;
+      },
+      meta: { className: "w-[170px]", cellClassName: "py-1.5" },
     },
     {
       id: "margin_pct",
@@ -372,6 +391,7 @@ function ItemsDataTableComponent({
       header: () => "Acciones",
       cell: ({ row }) => (
         <RowActions align="start">
+          {onOperations && <RowActionButton label="Stock y precios" onClick={() => onOperations(row.original)}><SlidersHorizontal className="h-3.5 w-3.5" /></RowActionButton>}
           <RowActionButton label="Duplicar ítem" onClick={() => onDuplicate(row.original)}>
             <CopyPlus className="h-3.5 w-3.5" />
           </RowActionButton>
@@ -390,11 +410,11 @@ function ItemsDataTableComponent({
         </RowActions>
       ),
       meta: {
-        className: "w-[180px]",
+        className: "w-[200px]",
         cellClassName: "py-1.5",
       },
     },
-  ], [allVisibleSelected, items, onDelete, onDuplicate, onEdit, onRestore, onSelectionChange, onSort, operationalMetaByItemId, selectedItemIds, sortBy, sortDirection, stockByItemId]);
+  ], [allVisibleSelected, items, onDelete, onDuplicate, onEdit, onOperations, onRestore, onSelectionChange, onSort, operationalMetaByItemId, selectedItemIds, sortBy, sortDirection, stockByItemId]);
 
   return (
     <>
@@ -459,6 +479,7 @@ function ItemsDataTableComponent({
                 <div>
                   <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Costo base</p>
                   <p className="mt-0.5 font-medium">{formatMoney(meta?.base_cost)}</p>
+                  <p className="text-xs text-muted-foreground">Venta: {formatMoney(meta?.main_price)} {meta?.main_price_pending ? "· Pendiente" : ""}</p>
                 </div>
                 <div>
                   <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Margen</p>
@@ -468,6 +489,7 @@ function ItemsDataTableComponent({
 
               <div className="mt-3 flex justify-end border-t pt-2">
                 <RowActions align="end">
+                  {onOperations && <RowActionButton label="Stock y precios" onClick={() => onOperations(item)}><SlidersHorizontal className="h-3.5 w-3.5" /></RowActionButton>}
                   <RowActionButton label="Duplicar ítem" onClick={() => onDuplicate(item)}>
                     <CopyPlus className="h-3.5 w-3.5" />
                   </RowActionButton>
@@ -519,4 +541,5 @@ export const ItemsDataTable = memo(ItemsDataTableComponent, (prev, next) => (
   && prev.sortDirection === next.sortDirection
   && prev.stockByItemId === next.stockByItemId
   && prev.operationalMetaByItemId === next.operationalMetaByItemId
+  && prev.onOperations === next.onOperations
 ));

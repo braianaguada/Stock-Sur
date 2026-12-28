@@ -64,6 +64,7 @@ export function ItemFormDialog({
       open={open}
       onOpenChange={onOpenChange}
       title={editingItem ? "Editar ítem" : isDuplicating ? "Duplicar ítem" : "Nuevo ítem"}
+      description={editingItem ? "Información y códigos del producto." : "Primero guardá la ficha. Luego podrás cargar costo, precios y stock sin salir de Ítems."}
       contentClassName="sm:max-w-2xl"
     >
       <form
@@ -75,12 +76,13 @@ export function ItemFormDialog({
       >
         <div className="space-y-2">
           <div className="flex items-center justify-between">
-            <Label>Codigo</Label>
+            <Label htmlFor="item-sku">Código</Label>
             {!editingItem && <Button type="button" variant="outline" size="sm" onClick={onGenerateSku}>
               Autogenerar
             </Button>}
           </div>
           <Input
+            id="item-sku"
             value={form.sku}
             onChange={(event) => onFormChange({ ...form, sku: event.target.value })}
             placeholder="Automatico al guardar"
@@ -88,8 +90,9 @@ export function ItemFormDialog({
           />
         </div>
         <div className="space-y-2">
-          <Label>Nombre *</Label>
+          <Label htmlFor="item-name">Nombre *</Label>
           <Input
+            id="item-name"
             value={form.name}
             onChange={(event) => onFormChange({ ...form, name: event.target.value })}
             required
@@ -120,16 +123,17 @@ export function ItemFormDialog({
             </Select>
           </div>
           <div className="space-y-2">
-            <Label>Categoría</Label>
+            <Label htmlFor="item-category">Categoría</Label>
             <Input
+              id="item-category"
               value={form.category}
               onChange={(event) => onFormChange({ ...form, category: event.target.value })}
             />
           </div>
         </div>
         <div className="space-y-2">
-          <Label>Descripcion completa</Label>
-          <Textarea value={form.description} onChange={event => onFormChange({ ...form, description: event.target.value })} rows={3} />
+          <Label htmlFor="item-description">Descripción completa</Label>
+          <Textarea id="item-description" value={form.description} onChange={event => onFormChange({ ...form, description: event.target.value })} rows={3} />
         </div>
         <details className="rounded-md border p-3">
           <summary className="cursor-pointer text-sm font-semibold">Datos tecnicos y codigos alternativos</summary>
@@ -257,7 +261,7 @@ export function ItemFormDialog({
         </details>
         <div className="flex justify-end">
           <Button type="submit" disabled={isSaving}>
-            {isSaving ? "Guardando..." : "Guardar"}
+            {isSaving ? "Guardando..." : editingItem ? "Guardar cambios" : "Guardar ficha y continuar"}
           </Button>
         </div>
       </form>

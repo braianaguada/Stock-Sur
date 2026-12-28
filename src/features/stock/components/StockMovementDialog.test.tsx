@@ -81,4 +81,18 @@ describe("StockMovementDialog", () => {
     expect(onFormChange).toHaveBeenCalledWith({ ...form, item_id: "item-1" });
     expect(onItemSearchChange).toHaveBeenCalledWith("");
   });
+
+  it("previews the stock effect and only registers a removal after confirmation", () => {
+    const onSubmit = vi.fn();
+    render(<StockMovementDialog open form={{...form, item_id: item.id, type: "ADJUSTMENT", adjustment_direction: "REMOVE", quantity: "3"}} itemSearch="" availableItems={[]} stockByItemId={new Map([[item.id, 2]])} selectedItem={item} searchingItems={false} isSaving={false} onOpenChange={vi.fn()} onSubmit={onSubmit} onFormChange={vi.fn()} onItemSearchChange={vi.fn()} onSelectedItemChange={vi.fn()}/>);
+    expect(screen.getByText(/2 → -1/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", {name:"Registrar"}));
+    expect(screen.getByRole("alertdialog")).toBeInTheDocument();
+    expect(onSubmit).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", {name:"Cancelar"}));
+    expect(onSubmit).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", {name:"Registrar"}));
+    fireEvent.click(screen.getByRole("button", {name:"Registrar movimiento"}));
+    expect(onSubmit).toHaveBeenCalledOnce();
+  });
 });

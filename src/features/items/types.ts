@@ -38,4 +38,7 @@ export interface ItemOperationalMeta {
   main_price_original: number | null;
   main_price_list_name: string | null;
   margin_pct: number | null;
+  main_price_source?: "Particular" | "Fórmula";
+  main_price_pending?: boolean | null;
+  main_price_unverified?: boolean;
 }

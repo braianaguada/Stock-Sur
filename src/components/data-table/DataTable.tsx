@@ -78,7 +78,7 @@ export function DataTable<TData>({
   const visibleColumnCount = table.getVisibleLeafColumns().length || columns.length;
   const rows = table.getRowModel().rows;
   const emptyRowsToRender =
-    !isLoading && rows.length > 0 && reserveEmptyRows > rows.length
+    !isLoading && !errorMessage && rows.length > 0 && reserveEmptyRows > rows.length
       ? reserveEmptyRows - rows.length
       : 0;
 
@@ -86,12 +86,12 @@ export function DataTable<TData>({
     <Table
       data-density={density}
       className={cn(
-        density === "compact" && "[&_th]:h-10 [&_th]:px-3 [&_td]:h-[var(--table-row-compact)] [&_td]:px-3 [&_td]:py-2",
+        density === "compact" && "text-[13px] [&_th]:h-10 [&_th]:px-3 [&_td]:h-[var(--table-row-compact)] [&_td]:px-3 [&_td]:py-2",
         density === "comfortable" && "[&_td]:min-h-[var(--table-row-comfortable)]",
         className,
       )}
     >
-      <TableHeader className={cn(stickyHeader && "sticky top-0 z-10 bg-background/95 backdrop-blur")}>
+      <TableHeader className={cn(stickyHeader && "sticky top-0 z-10 bg-card")}>
         {table.getHeaderGroups().map((headerGroup) => (
           <TableRow key={headerGroup.id}>
             {headerGroup.headers.map((header) => (

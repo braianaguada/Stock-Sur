@@ -45,6 +45,15 @@ describe("fetchAllCashRows", () => {
     }))).rejects.toThrow("quedó incompleta");
   });
 
+  it("rejects a changing count between pages instead of treating a shifted dataset as complete", async () => {
+    const source = [makeSale(0), makeSale(1), makeSale(2)];
+    await expect(fetchAllCashRows(async (from) => ({
+      data: [source[from]],
+      error: null,
+      count: from === 0 ? 3 : 2,
+    }), 1)).rejects.toThrow("cambiaron durante la consulta");
+  });
+
   it("fails when an exact count is unavailable", async () => {
     await expect(fetchAllCashRows(async () => ({
       data: [],

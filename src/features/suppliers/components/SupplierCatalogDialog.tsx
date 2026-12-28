@@ -1,4 +1,5 @@
 import { Copy, Mail, MessageCircle, PackagePlus, Search, Upload } from "lucide-react";
+import { DataState } from "@/components/common/DataState";
 import { EntityDialog } from "@/components/common/EntityDialog";
 import { CountBadge, InfoBadge, StatusBadge } from "@/components/common/VisualSystem";
 import { Button } from "@/components/ui/button";
@@ -54,6 +55,8 @@ type SupplierCatalogDialogProps = {
   catalogSearch: string;
   onCatalogSearchChange: (value: string) => void;
   isCatalogLoading: boolean;
+  catalogError?: boolean;
+  retryCatalog?: () => void;
   activeCatalogLines: CatalogLine[];
   lineQuantities: Record<string, number>;
   onLineQuantityChange: (lineId: string, value: string) => void;
@@ -121,6 +124,7 @@ export function SupplierCatalogDialog({
   catalogSearch,
   onCatalogSearchChange,
   isCatalogLoading,
+  catalogError, retryCatalog,
   activeCatalogLines,
   lineQuantities,
   onLineQuantityChange,
@@ -446,6 +450,8 @@ export function SupplierCatalogDialog({
                 </CardHeader>
                 <CardContent className="min-h-0 flex-1">
                   <div className="h-full min-h-0 overflow-auto rounded-xl border">
+                    {catalogError ? <DataState variant="error" title="No se pudo cargar el catálogo" actionLabel="Reintentar" onAction={retryCatalog} /> : <>
+                    <p className="mb-2 text-xs text-muted-foreground">Se muestran hasta 250 resultados. La búsqueda revisa todo el catálogo seleccionado.</p>
                     <SupplierCatalogLinesTable
                       lines={activeCatalogLines}
                       activeVersionId={activeVersionId}
@@ -453,7 +459,7 @@ export function SupplierCatalogDialog({
                       quantities={lineQuantities}
                       onQuantityChange={onLineQuantityChange}
                       onAdd={onAddToOrder}
-                    />
+                    /></>}
                   </div>
                 </CardContent>
               </Card>

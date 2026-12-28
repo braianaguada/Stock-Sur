@@ -10,7 +10,7 @@
     "lint": "eslint .",
     "knip": "knip",
     "madge": "madge --circular --extensions ts,tsx --ts-config tsconfig.app.json src",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "typecheck": "node scripts/typecheck.mjs",
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
@@ -19,7 +19,8 @@
     "db:link:prod": "npx supabase link --project-ref xnikjfmgkhxfzhpgwdyl",
     "db:push": "npx supabase db push",
     "db:push:staging": "npm run db:link:staging && npm run db:push",
-    "db:push:prod": "npm run db:link:prod && npm run db:push"
+    "db:push:prod": "npm run db:link:prod && npm run db:push",
+    "typecheck:strict": "tsc -p tsconfig.app.json --noEmit && tsc -p tsconfig.node.json --noEmit"
   },
   "dependencies": {
     "@radix-ui/react-alert-dialog": "^1.1.14",
@@ -46,7 +47,6 @@
     "react-dom": "^18.3.1",
     "react-router-dom": "^6.30.1",
     "recharts": "^2.15.4",
-    "sonner": "^1.7.4",
     "tailwind-merge": "^2.6.0",
     "tailwindcss-animate": "^1.0.7",
     "tesseract.js": "^6.0.1",

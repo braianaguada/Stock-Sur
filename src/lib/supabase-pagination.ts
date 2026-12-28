@@ -1,5 +1,5 @@
 type RangeQuery<T> = {
-  range: (from: number, to: number) => Promise<{ data: T[] | null; error: unknown }>;
+  range: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: unknown }>;
 };
 
 export async function fetchAllPages<T>(createQuery: () => RangeQuery<T>, pageSize = 1000) {

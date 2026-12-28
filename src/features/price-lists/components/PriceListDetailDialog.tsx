@@ -1,3 +1,4 @@
+import { parsePriceDraft } from "@/features/price-lists/utils";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { VisibilityState } from "@tanstack/react-table";
 import { StatusBadge } from "@/components/common/VisualSystem";
@@ -56,7 +57,7 @@ type PriceListDetailDialogProps = {
   onConfigDraftChange: (updater: (prev: PriceListFormState | null) => PriceListFormState | null) => void;
   onSaveConfig: () => void;
   onRecalculate: () => void;
-  onUpdateProductOverride: (itemId: string, values: { enabled: boolean; price: number | null }) => void;
+  onUpdateProductOverride: (itemId: string, values: { enabled: boolean; price: number | null }) => Promise<unknown> | void;
   isSavingProductOverride: boolean;
   onDelete: () => void;
 };
@@ -151,21 +152,30 @@ export function PriceListDetailDialog({
 
   const openOverrideDialog = (row: PriceListProductRow) => {
     setOverrideRow(row);
+    setOverrideError(false);
     setOverrideEnabled(row.manual_price_enabled);
     setOverridePrice(row.final_price_override !== null ? String(row.final_price_override) : "");
   };
 
-  const saveOverride = () => {
-    if (!overrideRow) return;
-    const parsedPrice = overridePrice.trim() === "" ? null : Number(overridePrice);
-    if (overrideEnabled && (parsedPrice === null || !Number.isFinite(parsedPrice) || parsedPrice < 0)) {
-      return;
+  const [overrideSaving, setOverrideSaving] = useState(false);
+  const [overrideError, setOverrideError] = useState(false);
+  const parsedOverride = parsePriceDraft(overridePrice);
+  const overrideBusy = overrideSaving || isSavingProductOverride;
+  const saveOverride = async () => {
+    if (!overrideRow || overrideBusy || (overrideEnabled && parsedOverride === null)) return;
+    setOverrideSaving(true);
+    setOverrideError(false);
+    try {
+      await onUpdateProductOverride(overrideRow.item_id, {
+        enabled: overrideEnabled,
+        price: overrideEnabled ? parsedOverride : null,
+      });
+      setOverrideRow(null);
+    } catch {
+      setOverrideError(true);
+    } finally {
+      setOverrideSaving(false);
     }
-    onUpdateProductOverride(overrideRow.item_id, {
-      enabled: overrideEnabled,
-      price: overrideEnabled ? parsedPrice : null,
-    });
-    setOverrideRow(null);
   };
 
   return (
@@ -388,7 +398,7 @@ export function PriceListDetailDialog({
           </Tabs>
         ) : null}
       </DialogContent>
-      <Dialog open={!!overrideRow} onOpenChange={(nextOpen) => !nextOpen && setOverrideRow(null)}>
+      <Dialog open={!!overrideRow} onOpenChange={(nextOpen) => !nextOpen && !overrideBusy && setOverrideRow(null)}>
         <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle>Precio personalizado</DialogTitle>
@@ -400,33 +410,36 @@ export function PriceListDetailDialog({
                 <p className="text-muted-foreground">Formula: ${overrideRow.calculated_price.toLocaleString("es-AR", { minimumFractionDigits: 2 })}</p>
               </div>
               <label className="flex items-center gap-2 text-sm">
-                <Checkbox checked={overrideEnabled} onCheckedChange={(checked) => setOverrideEnabled(checked === true)} />
+                <Checkbox checked={overrideEnabled} disabled={overrideBusy} onCheckedChange={(checked) => setOverrideEnabled(checked === true)} />
                 <span>Usar precio personalizado</span>
               </label>
               <div className="space-y-2">
-                <Label>Precio</Label>
+                <Label htmlFor="override-price">Precio particular</Label>
                 <Input
                   type="number"
                   min={0}
                   step="any"
+                  id="override-price"
                   value={overridePrice}
-                  disabled={!overrideEnabled}
+                  disabled={!overrideEnabled || overrideBusy}
                   onChange={(event) => setOverridePrice(event.target.value)}
                 />
-                {overrideEnabled && (overridePrice.trim() === "" || Number(overridePrice) < 0) ? (
-                  <p className="text-xs text-destructive">El precio debe ser mayor o igual a 0.</p>
+                {overrideEnabled && parsedOverride === null ? (
+                  <p className="text-xs text-destructive">Ingresá un precio válido, mayor o igual a 0.</p>
                 ) : null}
               </div>
+              {!overrideEnabled && <p className="text-sm text-muted-foreground">Se usará el precio por fórmula de la lista cuando guardes.</p>}
+              {overrideError && <p role="alert" className="text-sm text-destructive">No se confirmó el precio. Conservamos los cambios ingresados.</p>}
               <div className="flex justify-end gap-2">
-                <Button type="button" variant="outline" onClick={() => setOverrideRow(null)}>
+                <Button type="button" variant="outline" disabled={overrideBusy} onClick={() => setOverrideRow(null)}>
                   Cancelar
                 </Button>
                 <Button
                   type="button"
-                  disabled={isSavingProductOverride || (overrideEnabled && (overridePrice.trim() === "" || Number(overridePrice) < 0))}
-                  onClick={saveOverride}
+                  disabled={overrideBusy || (overrideEnabled && parsedOverride === null)}
+                  onClick={() => void saveOverride()}
                 >
-                  Guardar
+                  {overrideBusy ? "Guardando…" : "Guardar"}
                 </Button>
               </div>
             </div>
