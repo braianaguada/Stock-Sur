@@ -1,7 +1,7 @@
 export type DocType = "PRESUPUESTO" | "REMITO" | "REMITO_DEVOLUCION";
 export type DocStatus = "BORRADOR" | "ENVIADO" | "APROBADO" | "RECHAZADO" | "EMITIDO" | "ANULADO";
 export type CustomerKind = "GENERAL" | "INTERNO" | "EMPRESA";
-export type InternalRemitoType = "CUENTA_CORRIENTE" | "DESCUENTO_SUELDO";
+export type InternalRemitoType = "CUENTA_CORRIENTE" | "DESCUENTO_SUELDO" | "MATERIALES_TRABAJO";
 export type LinePricingMode = "LIST_PRICE" | "MANUAL_MARGIN" | "MANUAL_PRICE";
 
 export interface LineDraft {

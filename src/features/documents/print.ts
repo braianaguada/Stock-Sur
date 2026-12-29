@@ -288,8 +288,8 @@ export function buildDocumentPrintHtml({
         <div class="amounts-end">
         <section class="summary-row amounts-summary avoid-break">
           ${showPrices ? `<div class="totals">
-            ${hasVat ? `<div class="totals-line"><span>Subtotal neto (sin IVA)</span><strong>${moneyFormatter.format(Number(document.subtotal ?? 0))}</strong></div>
-            <div class="totals-line"><span>IVA incluido (21%)</span><strong>${moneyFormatter.format(Number(document.tax_total ?? 0))}</strong></div>` : ""}
+            ${(hasVat || document.doc_type === "REMITO_DEVOLUCION" && Number(document.tax_total)>0) ? `<div class="totals-line"><span>Subtotal neto (sin IVA)</span><strong>${moneyFormatter.format(Number(document.subtotal ?? 0))}</strong></div>
+            <div class="totals-line"><span>${document.doc_type === "REMITO_DEVOLUCION" ? "IVA incluido histórico" : "IVA incluido (21%)"}</span><strong>${moneyFormatter.format(Number(document.tax_total ?? 0))}</strong></div>` : ""}
             <div class="grand-total"><span>${escapeHtml(totalLabel)}</span><strong>${moneyFormatter.format(Number(document.total ?? 0))}</strong></div>
           </div>` : ""}
           <div class="signature-row">

@@ -8,7 +8,7 @@ import { invalidateDocumentQueries, invalidateStockQueries } from "@/lib/invalid
 import { STATUS_LABEL } from "../constants";
 import { isDefiniteTransactionError, saveDraftWithCapability, type AtomicDraftArgs, type AtomicDraftRpc, type DraftSaveState } from "../lib/atomic-draft-save";
 import { buildDocumentDraftPersistencePayload } from "../lib/draft-persistence";
-import { buildReturnDraftPayload } from "../lib/returns";
+import type { RemitoCapability } from "../lib/remito-workflow";
 import type {
   DocRow,
   DocStatus,
@@ -18,7 +18,7 @@ import type {
   LineDraft,
   PriceListItemRow,
 } from "../types";
-import { buildDocumentCustomerSnapshot, calculatePriceFromCostBase, formatNumber, validateDocumentRecipientDraft } from "../utils";
+import { buildDocumentCustomerSnapshot, calculatePriceFromCostBase, validateDocumentRecipientDraft } from "../utils";
 import { getOperationalPrice } from "@/features/pricing/operational-price";
 import type { PriceRoundingConfig } from "@/features/pricing/rounding";
 
@@ -39,6 +39,7 @@ type UseDocumentsMutationsParams = {
   totalDraft: number;
   editingDocId: string | null;
   editorOpen?: boolean;
+  remitoWorkflow?: RemitoCapability | null;
   priceByItem: Map<string, number>;
   priceListItemByItemId: Map<string, PriceListItemRow>;
   priceRoundingConfig?: PriceRoundingConfig;
@@ -159,6 +160,7 @@ export function useDocumentsMutations({
   totalDraft,
   editingDocId,
   editorOpen,
+  remitoWorkflow,
   priceByItem,
   priceListItemByItemId,
   priceRoundingConfig,
@@ -196,6 +198,13 @@ export function useDocumentsMutations({
     meta: { uxFlow: "documents.save" },
     mutationFn: async (intent: DocumentDraftSubmissionIntent = "SAVE_DRAFT") => {
       if (!currentCompanyId) throw new Error("Selecciona una empresa antes de crear documentos");
+      if (draftForm.doc_type === "REMITO_DEVOLUCION") throw new Error("Editá devoluciones desde el selector de cantidades del remito original.");
+      if (draftForm.doc_type === "REMITO") {
+        if (draftForm.internal_remito_type === "MATERIALES_TRABAJO") throw new Error("Los retiros de materiales se preparan desde Trabajos.");
+        if (!(editingDocId ? remitoWorkflow?.can_edit : remitoWorkflow?.can_create)) throw new Error("El flujo seguro de remitos no está habilitado o no tenés permiso.");
+        if (intent === "ISSUE_REMITO" && !remitoWorkflow?.can_issue) throw new Error("La emisión segura de remitos no está habilitada.");
+      }
+
       if (intent === "ISSUE_REMITO" && draftForm.doc_type !== "REMITO") {
         throw new Error("Solo se puede emitir un remito desde este formulario");
       }
@@ -419,14 +428,12 @@ export function useDocumentsMutations({
       if (!currentDocument) {
         throw new Error("El documento seleccionado ya no esta disponible. Recarga Documentos e intenta de nuevo");
       }
-      if (currentDocument.doc_type !== "REMITO" && currentDocument.doc_type !== "REMITO_DEVOLUCION") {
-        throw new Error("Solo los remitos y sus devoluciones se emiten");
-      }
-      if (currentDocument.doc_type === "REMITO" && Number(currentDocument.total) <= 0) {
+      if (!remitoWorkflow?.can_issue) throw new Error("La emisión segura de remitos no está habilitada o no tenés permiso.");
+      if (currentDocument.status !== "BORRADOR") throw new Error("Sólo se pueden emitir remitos en borrador.");
+      if (currentDocument.doc_type !== "REMITO") throw new Error("Las devoluciones se emiten desde el selector de cantidades del origen.");
+      const stockOnly = currentDocument.customer_kind === "INTERNO" && currentDocument.internal_remito_type === "MATERIALES_TRABAJO";
+      if (!stockOnly && Number(currentDocument.total) <= 0) {
         throw new Error("No se puede emitir un remito con total cero");
-      }
-      if (currentDocument.doc_type === "REMITO_DEVOLUCION" && !currentDocument.origin_document_id) {
-        throw new Error("La devolucion debe referenciar un remito original");
       }
       if (currentDocument.doc_type === "REMITO" && currentDocument.customer_kind === "INTERNO" && !currentDocument.technician_id) {
         throw new Error("El remito interno debe estar asociado a un tecnico");
@@ -470,6 +477,8 @@ export function useDocumentsMutations({
       if (!documentsById.has(documentId)) {
         throw new Error("El documento seleccionado ya no esta disponible. Recarga Documentos e intenta de nuevo");
       }
+      const target = documentsById.get(documentId)!;
+      if (target.doc_type !== "PRESUPUESTO" && targetStatus === "ANULADO" && !remitoWorkflow?.can_annul) throw new Error("La anulación segura de remitos no está habilitada o no tenés permiso.");
       const { error } = await supabase.rpc("transition_document_status", {
         p_document_id: documentId,
         p_target_status: targetStatus,
@@ -510,96 +519,6 @@ export function useDocumentsMutations({
     },
     onError: (error: unknown) => {
       toast({ title: "No se pudo convertir a remito", description: getErrorMessage(error), variant: "destructive" });
-    },
-  });
-
-  const cloneAsReturnMutation = useMutation({
-    mutationFn: async (sourceId: string) => {
-      if (!currentCompanyId) throw new Error("Selecciona una empresa antes de crear documentos");
-      if (!documentsById.has(sourceId)) {
-        throw new Error("El remito seleccionado ya no esta disponible. Recarga Documentos e intenta de nuevo");
-      }
-      const { data: src, error: srcErr } = await supabase
-        .from("documents")
-        .select("*")
-        .eq("id", sourceId)
-        .single();
-      if (srcErr) throw srcErr;
-
-      const { data: srcLines, error: lineErr } = await supabase
-        .from("document_lines")
-        .select("*")
-        .eq("document_id", sourceId)
-        .order("line_order");
-      if (lineErr) throw lineErr;
-
-      if (src.doc_type !== "REMITO") {
-        throw new Error("Solo se puede generar devolucion desde un remito");
-      }
-      if (src.status !== "EMITIDO") {
-        throw new Error("Solo se puede devolver un remito emitido");
-      }
-      const returnPayload = buildReturnDraftPayload({
-        originDocument: src,
-        originLines: srcLines ?? [],
-        sourceNumber: formatNumber(src.document_number, src.point_of_sale),
-      });
-
-      const { data: newDoc, error: newDocErr } = await supabase
-        .from("documents")
-        .insert({
-          company_id: currentCompanyId,
-          ...returnPayload.document,
-          created_by: userId,
-        })
-        .select("id")
-        .single();
-      if (newDocErr) throw newDocErr;
-
-      const linesPayload = returnPayload.lines.map((line) => ({
-        document_id: newDoc.id,
-        line_order: line.line_order,
-        item_id: line.item_id,
-        sku_snapshot: line.sku_snapshot,
-        description: line.description,
-        unit: line.unit,
-        quantity: line.quantity,
-        unit_price: line.unit_price,
-        tax_pct: 21,
-        pricing_mode: line.pricing_mode,
-        suggested_unit_price: line.suggested_unit_price,
-        base_cost_snapshot: line.base_cost_snapshot,
-        list_flete_pct_snapshot: line.list_flete_pct_snapshot,
-        list_utilidad_pct_snapshot: line.list_utilidad_pct_snapshot,
-        list_impuesto_pct_snapshot: line.list_impuesto_pct_snapshot,
-        manual_margin_pct: line.manual_margin_pct,
-        price_overridden_by: line.price_overridden_by,
-        price_overridden_at: line.price_overridden_at,
-        line_total: line.line_total,
-        created_by: userId,
-      }));
-      const { error: insErr } = await supabase.from("document_lines").insert(linesPayload);
-      if (insErr) throw insErr;
-
-      await supabase.from("document_events").insert({
-        document_id: newDoc.id,
-        event_type: "CREATED",
-        payload: {
-          source: "remito_return",
-          source_document_id: src.id,
-          source_number: formatNumber(src.document_number, src.point_of_sale),
-        },
-        created_by: userId,
-      });
-
-      return newDoc.id as string;
-    },
-    onSuccess: () => {
-      void invalidateDocumentQueries(qc);
-      toast({ title: "Devolucion borrador creada" });
-    },
-    onError: (error: unknown) => {
-      toast({ title: "No se pudo generar la devolucion", description: getErrorMessage(error), variant: "destructive" });
     },
   });
 
@@ -690,7 +609,6 @@ export function useDocumentsMutations({
     issueMutation,
     transitionMutation,
     cloneAsRemitoMutation,
-    cloneAsReturnMutation,
     duplicateDocumentMutation,
     setExternalInvoiceMutation,
     clearExternalInvoiceMutation,

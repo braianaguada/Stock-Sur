@@ -3,6 +3,11 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
+import { getEffectiveIdentityKey } from "@/contexts/auth-query-lifecycle";
+import { useRemitoWorkflowCapability } from "@/features/documents/hooks/useRemitoWorkflow";
+import { isDocumentId } from "@/features/documents/lib/remito-workflow";
+import { RemitoReturnEditor } from "@/features/documents/components/RemitoReturnEditor";
+import { RemitoReturnStatusPanel } from "@/features/documents/components/RemitoReturnStatusPanel";
 import { AppLayout } from "@/components/AppLayout";
 import { CompanyAccessNotice } from "@/components/common/CompanyAccessNotice";
 import { DataTablePagination } from "@/components/data-table/DataTablePagination";
@@ -36,7 +41,7 @@ import { EMPTY_LINE } from "@/features/documents/constants";
 import { validateManualLineCatalogLink, quotedLinesTotal } from "@/features/documents/lib/manual-budget-lines";
 import { fetchBudgetConversionLines, type BudgetConversionLine } from "@/features/documents/lib/budget-conversion-links";
 import { BudgetConversionDialog } from "@/features/documents/components/BudgetConversionDialog";
-import { invalidateDocumentQueries } from "@/lib/invalidate";
+import { invalidateDocumentQueries, invalidateStockQueries } from "@/lib/invalidate";
 import { DocumentsDataTable } from "@/features/documents/components/DocumentsDataTable";
 import { DocumentsListFilters } from "@/features/documents/components/DocumentsListFilters";
 import {
@@ -82,7 +87,7 @@ type PendingDocumentAction =
   | { kind: "annul"; documentId: string }
   | { kind: "issue"; documentId: string; isReturn: boolean }
   | { kind: "duplicate"; documentId: string; closePreview: boolean }
-  | { kind: "generate-return"; documentId: string };
+  ;
 
 interface DocumentConfirmationCopy {
   title: string;
@@ -132,7 +137,7 @@ function buildEmptyDocumentForm(defaultPointOfSale: number, defaultCustomerId = 
 }
 
 export default function DocumentsPage() {
-  const { user, roles, currentCompany, companyRoleCodes, companyPermissionCodes, loading: authLoading, switchingCompany } = useAuth();
+  const { user, actorUser, impersonationMeta, roles, currentCompany, companyRoleCodes, companyPermissionCodes = [], loading: authLoading, switchingCompany } = useAuth();
   const companyContext = useRef(currentCompany?.id);
   companyContext.current = currentCompany?.id;
   const canRegisterInCash = canCreateCashSale(roles, { companyRoleCodes, companyPermissionCodes });
@@ -145,6 +150,36 @@ export default function DocumentsPage() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
+  const scope = getEffectiveIdentityKey({ actorUserId: actorUser?.id ?? null, effectiveUserId: user?.id ?? null, impersonationId: impersonationMeta?.impersonationId ?? null }) + ":" + [...roles].sort().join(",") + ":" + [...companyPermissionCodes].sort().join(",");
+  const workflowCompany = !authLoading && !switchingCompany ? currentCompany?.id ?? null : null;
+  const workflow = useRemitoWorkflowCapability(workflowCompany, scope);
+  const workflowCapability = workflow.error ? null : workflow.data;
+  const canCreateRemito = workflowCapability?.can_create === true;
+  const canEditRemito = workflowCapability?.can_edit === true;
+  const canIssueSafeRemito = workflowCapability?.can_issue === true;
+  const canAnnulSafeRemito = workflowCapability?.can_annul === true;
+  const returnOriginParam = searchParams.get("return_origin");
+  const returnIdParam = searchParams.get("return_id");
+  const returnRequestParam = searchParams.get("return_request");
+  const returnOriginId = isDocumentId(returnOriginParam) ? returnOriginParam : null;
+  const returnId = isDocumentId(returnIdParam) ? returnIdParam : null;
+  const returnRequest = isDocumentId(returnRequestParam) ? returnRequestParam : null;
+  const workflowContext = useRef({ company: workflowCompany, scope });
+  if (workflowContext.current.company !== workflowCompany || workflowContext.current.scope !== scope) workflowContext.current = { company: workflowCompany, scope };
+  const activeWorkflowContext = workflowContext.current;
+  const isCurrentWorkflow = () => Boolean(workflowCompany && workflowContext.current === activeWorkflowContext);
+  const previousWorkflowCompany = useRef<string | null>(workflowCompany ? workflowCompany + ":" + scope : null);
+  useEffect(() => {
+    if (!workflowCompany) return;
+    if (previousWorkflowCompany.current && previousWorkflowCompany.current !== workflowCompany + ":" + scope) setSearchParams(old => {
+      const next = new URLSearchParams(old); ["document_id","return_origin","return_id","return_request"].forEach(key => next.delete(key)); return next;
+    }, { replace: true });
+    previousWorkflowCompany.current = workflowCompany + ":" + scope;
+  }, [workflowCompany, scope, setSearchParams]);
+  useEffect(() => {
+    if (returnOriginId && !returnRequest) setSearchParams(old => { const next = new URLSearchParams(old); next.set("return_request", crypto.randomUUID()); return next; }, { replace: true });
+  }, [returnOriginId, returnRequest, setSearchParams]);
+
   const quickLinkConsumed = useRef(false);
   const navigate = useNavigate();
   const { settings: companySettings } = useCompanyBrand();
@@ -308,10 +343,30 @@ export default function DocumentsPage() {
     ? serviceOptionsById.get(selectedDocument.service_id) ?? null
     : null;
   useEffect(() => {
+    if (returnOriginId) { setDetailOpen(false); return; }
     if (!linkedDocumentId) return;
     setSelectedDocId(linkedDocumentId);
     setDetailOpen(true);
-  }, [linkedDocumentId]);
+  }, [linkedDocumentId, returnOriginId]);
+  const openDocumentDetail = (documentId: string, replace = false) => {
+    draftOpenRequest.current += 1; setOpeningDraftId(null);
+    setSelectedDocId(documentId); setDetailOpen(true); setDialogOpen(false);
+    setSearchParams(old => { const next = new URLSearchParams(old); ["return_origin","return_id","return_request"].forEach(key => next.delete(key)); next.set("document_id", documentId); return next; }, { replace });
+  };
+  const closeDocumentDetail = () => {
+    setDetailOpen(false); setSelectedDocId(null);
+    setSearchParams(old => { const next = new URLSearchParams(old); next.delete("document_id"); return next; }, { replace: true });
+  };
+  const openReturnEditor = (originId: string, draftId?: string) => {
+    if (!workflowCapability || !(draftId ? canEditRemito : canCreateRemito) || !workflowCompany) {
+      toast({ title: "Flujo de devolución no disponible", description: "Se requiere la actualización segura y el permiso correspondiente.", variant: "destructive" }); return;
+    }
+    if (!isDocumentId(originId) || (draftId && !isDocumentId(draftId))) return;
+    setDialogOpen(false); setDetailOpen(false);
+    setSearchParams(old => { const next = new URLSearchParams(old); next.set("document_id", draftId ?? originId); next.set("return_origin", originId); if (draftId) next.set("return_id", draftId); else next.delete("return_id"); next.set("return_request", crypto.randomUUID()); return next; });
+  };
+  const refreshReturnWorkflow = () => void Promise.all([invalidateDocumentQueries(queryClient), invalidateStockQueries(queryClient), queryClient.invalidateQueries({ queryKey: ["cash-sales"] }), queryClient.invalidateQueries({ queryKey: ["cash-adjustments"] }), queryClient.invalidateQueries({ queryKey: ["cash-closure"] })]);
+
 
   useEffect(() => {
     setDocumentsPage(1);
@@ -382,14 +437,14 @@ export default function DocumentsPage() {
   const loadDraftForEditing = useDocumentDraftLoader({ documentsById, currentCompanyId: currentCompany?.id ?? null });
 
   const openCreateDialog = useCallback((docType: "PRESUPUESTO" | "REMITO", quick = false) => {
-    if (!currentCompany || !canCreateDocumentDraft(roles)) return;
+    if (!currentCompany || !canCreateDocumentDraft(roles) || (docType === "REMITO" && !canCreateRemito)) return;
     draftOpenRequest.current += 1; setOpeningDraftId(null);
     resetDraftForm();
     setManualListSelected(quick);
     setDraftCompanyId(currentCompany.id);
     setDraftForm({ ...buildEmptyDocumentForm(defaultPointOfSale), doc_type: docType, price_list_id: quick ? "" : priceLists[0]?.id ?? "" });
     setDialogOpen(true);
-  }, [currentCompany, roles, resetDraftForm, defaultPointOfSale, priceLists]);
+  }, [currentCompany, roles, resetDraftForm, defaultPointOfSale, priceLists, canCreateRemito]);
 
   useEffect(() => {
     if (searchParams.get("new") !== "quick-budget") { quickLinkConsumed.current = false; return; }
@@ -405,11 +460,23 @@ export default function DocumentsPage() {
 
   const openEditDialog = async (documentId: string) => {
     if (!canEditDocumentDraft(roles)) return;
+    const known = documentsById.get(documentId) ?? (selectedDocument?.id === documentId ? selectedDocument : null);
+    if (known?.doc_type === "REMITO_DEVOLUCION") {
+      const origin = known.origin_document_id ?? known.source_document_id;
+      if (origin && known.status === "BORRADOR") openReturnEditor(origin, documentId);
+      else toast({ title: "Devolución no editable", description: "No se pudo comprobar el remito de origen.", variant: "destructive" });
+      return;
+    }
+    if (known?.doc_type === "REMITO" && (!canEditRemito || known.internal_remito_type === "MATERIALES_TRABAJO")) {
+      toast({ title: "Borrador de remito protegido", description: "Los retiros de materiales de Trabajo se revisan y emiten desde su ficha o el trabajo asociado.", variant: "destructive" }); return;
+    }
     const request = ++draftOpenRequest.current;
     setOpeningDraftId(documentId);
     try {
       const draft = await loadDraftForEditing(documentId);
       if (request !== draftOpenRequest.current || companyContext.current !== currentCompany?.id) return;
+      if (draft.form.doc_type === "REMITO_DEVOLUCION") throw Error("Abrí la ficha de devolución para verificar el remito original antes de editar.");
+      if (draft.form.doc_type === "REMITO" && (!canEditRemito || draft.form.internal_remito_type === "MATERIALES_TRABAJO")) throw Error("Borrador de remito protegido. Revisalo desde la ficha.");
       setSelectedDocId(documentId);
       setDraftCompanyId(currentCompany?.id ?? null);
       setEditingDocId(draft.editingDocId);
@@ -433,7 +500,6 @@ export default function DocumentsPage() {
     issueMutation,
     transitionMutation,
     cloneAsRemitoMutation,
-    cloneAsReturnMutation,
     duplicateDocumentMutation,
   } = useDocumentsMutations({
     defaultPointOfSale,
@@ -448,6 +514,7 @@ export default function DocumentsPage() {
     totalDraft,
     editingDocId,
     editorOpen: dialogOpen,
+    remitoWorkflow: workflowCapability,
     priceByItem,
     priceListItemByItemId,
     priceRoundingConfig,
@@ -455,9 +522,11 @@ export default function DocumentsPage() {
     setDialogOpen,
     toast,
     onRemitoCreated: (documentId) => {
-      if (companyContext.current === currentCompany?.id) void openEditDialog(documentId);
+      if (isCurrentWorkflow()) void openEditDialog(documentId);
     },
     onRemitoIssued: (documentId) => {
+      if (!isCurrentWorkflow()) return;
+      openDocumentDetail(documentId, true);
       void offerIssuedRemitoCash({
         companyId: currentCompany?.id ?? null,
         documentId,
@@ -498,7 +567,7 @@ export default function DocumentsPage() {
 
   const registerCashMutation = useMutation({
     mutationFn: ({ document, paymentMethod, externalInvoiceNumber }: { document: DocRow; paymentMethod: PaymentMethod; externalInvoiceNumber: string }) => {
-      if (!currentCompany?.id) throw new Error("Selecciona una empresa activa antes de registrar en Caja.");
+      if (!currentCompany?.id || !isCurrentWorkflow() || document.customer_kind === "INTERNO" || !canRegisterInCash) throw new Error("No se puede registrar este remito en Caja.");
       return registerCashSaleFromRemito({
         companyId: currentCompany.id,
         documentId: document.id,
@@ -516,8 +585,10 @@ export default function DocumentsPage() {
         queryClient.invalidateQueries({ queryKey: queryKeys.customers.accountSummary(currentCompany?.id ?? null, variables.document.customer_id) }),
         queryClient.invalidateQueries({ queryKey: queryKeys.customers.accountEntries(currentCompany?.id ?? null, variables.document.customer_id) }),
       ]);
+      if (!isCurrentWorkflow()) return;
       setRegisterCashOpen(false);
       setCashDocument(null);
+      openDocumentDetail(variables.document.id, true);
       toast({
         title: "Registrado en Caja",
         description: selectedDocumentClosureClosed
@@ -531,7 +602,8 @@ export default function DocumentsPage() {
   });
 
   const openRegisterInCash = (document: DocRow) => {
-    if (!canRegisterInCash) return;
+    if (!canRegisterInCash || !isCurrentWorkflow() || document.customer_kind === "INTERNO" || document.doc_type !== "REMITO" || document.status !== "EMITIDO" || Number(document.total) <= 0) return;
+    setDetailOpen(false);
     setSelectedDocId(document.id);
     setCashDocument(document);
     setRegisterCashOpen(true);
@@ -707,14 +779,7 @@ export default function DocumentsPage() {
               confirmLabel: "Crear borrador",
               tone: "info",
             };
-          case "generate-return":
-            return {
-              title: "Generar devolucion",
-              description:
-                "Se creara un borrador de devolucion vinculado a este remito. Podras revisarlo antes de emitirlo.",
-              confirmLabel: "Generar devolucion",
-              tone: "warning",
-            };
+
         }
       })()
     : null;
@@ -730,11 +795,14 @@ export default function DocumentsPage() {
         setDraftForm((previousForm) => ({ ...previousForm, price_list_id: action.priceListId }));
         setLines(previous => previous.filter(line => !line.item_id));
         break;
-      case "annul":
-        transitionMutation.mutate({ documentId: action.documentId, targetStatus: "ANULADO" });
+      case "annul": {
+        const doc = documentsById.get(action.documentId) ?? (selectedDocument?.id === action.documentId ? selectedDocument : null);
+        if (!doc || (doc.doc_type !== "PRESUPUESTO" && (!canAnnulSafeRemito || !isCurrentWorkflow()))) return;
+        transitionMutation.mutate({ documentId: action.documentId, targetStatus: "ANULADO" }, { onSuccess: () => { if (isCurrentWorkflow()) openDocumentDetail(action.documentId, true); } });
         break;
+      }
       case "issue":
-        issueMutation.mutate(action.documentId);
+        if (canIssueSafeRemito && !action.isReturn && isCurrentWorkflow()) issueMutation.mutate(action.documentId);
         break;
       case "duplicate":
         duplicateDocumentMutation.mutate(action.documentId, {
@@ -744,9 +812,6 @@ export default function DocumentsPage() {
           },
         });
         break;
-      case "generate-return":
-        cloneAsReturnMutation.mutate(action.documentId);
-        break;
     }
   };
 
@@ -754,6 +819,14 @@ export default function DocumentsPage() {
     setLines((previousLines) => previousLines.filter((_, lineIndex) => lineIndex !== index));
   };
 
+  const resolvePrintRecipient = async (document: DocRow, companyId: string | undefined): Promise<DocRow> => {
+    if (document.doc_type !== "REMITO_DEVOLUCION") return document;
+    const originId = document.origin_document_id ?? document.source_document_id;
+    if (!companyId || !originId) throw Error("No se pudo verificar el origen de la devolución para imprimir.");
+    const { data: origin, error } = await supabase.from("documents").select("id,customer_kind,technician_id,internal_remito_type").eq("company_id", companyId).eq("id", originId).maybeSingle();
+    if (error || !origin || companyContext.current !== companyId) throw Error("No se pudo verificar el destinatario original.");
+    return origin.customer_kind === "INTERNO" ? { ...document, customer_kind: "INTERNO", customer_id: null, customer_name: null, customer_tax_id: null, customer_tax_condition: null, technician_id: origin.technician_id, internal_remito_type: origin.internal_remito_type } : document;
+  };
   const printDocument = async (document: DocRow) => {
     const win = openPrintWindow(
       "<!doctype html><html><head><title>Preparando documento...</title></head><body><p>Preparando documento...</p></body></html>",
@@ -768,6 +841,10 @@ export default function DocumentsPage() {
       return;
     }
 
+    const companyId = currentCompany?.id;
+    let printDocument: DocRow;
+    try { printDocument = await resolvePrintRecipient(document, companyId); }
+    catch (error) { win.close(); toast({ title: "No se pudo preparar la impresión", description: getErrorMessage(error), variant: "destructive" }); return; }
     const { data: lineRows, error: linesError } = await supabase
       .from("document_lines")
       .select("line_order, sku_snapshot, description, unit, quantity, unit_price, line_total")
@@ -785,20 +862,21 @@ export default function DocumentsPage() {
     }
 
     let technicianName: string | null = null;
-    if (document.technician_id) {
+    if (printDocument.technician_id) {
       const { data: technicianData } = await supabase
         .from("technicians")
         .select("name")
-        .eq("id", document.technician_id)
+        .eq("company_id", companyId!).eq("id", printDocument.technician_id)
         .maybeSingle();
 
       technicianName = technicianData?.name ?? null;
     }
 
+    if (companyContext.current !== companyId) { win.close(); return; }
     writePrintWindow(
       win,
       buildDocumentPrintHtml({
-        document,
+        document: printDocument,
         lines: (lineRows ?? []) as Array<
           Pick<
             DocLineRow,
@@ -831,6 +909,8 @@ export default function DocumentsPage() {
 
     setDownloadingDocumentId(document.id);
     try {
+      const companyId = currentCompany?.id;
+      const printDocument = await resolvePrintRecipient(document, companyId);
       const { data: lineRows, error: linesError } = await supabase
         .from("document_lines")
         .select("line_order, sku_snapshot, description, unit, quantity, unit_price, line_total")
@@ -839,18 +919,19 @@ export default function DocumentsPage() {
       if (linesError) throw linesError;
 
       let technicianName: string | null = null;
-      if (document.technician_id) {
+      if (printDocument.technician_id) {
         const { data: technicianData, error: technicianError } = await supabase
           .from("technicians")
           .select("name")
-          .eq("id", document.technician_id)
+          .eq("company_id", companyId!).eq("id", printDocument.technician_id)
           .maybeSingle();
         if (technicianError) throw technicianError;
         technicianName = technicianData?.name ?? null;
       }
 
+      if (companyContext.current !== companyId) return;
       const html = buildDocumentPrintHtml({
-        document,
+        document: printDocument,
         lines: (lineRows ?? []) as Array<Pick<DocLineRow, "line_order" | "sku_snapshot" | "description" | "quantity" | "unit" | "unit_price" | "line_total">>,
         companySettings,
         technicianName,
@@ -962,13 +1043,14 @@ export default function DocumentsPage() {
               <Button data-ux-control="documents.new-budget" variant="outline" onClick={() => openCreateDialog("PRESUPUESTO")} disabled={!currentCompany || !canCreateDocumentDraft(roles)}>
                 <Plus className="h-4 w-4" /> Presupuesto
               </Button>
-              <Button data-ux-control="documents.new-remito" onClick={() => openCreateDialog("REMITO")} disabled={!currentCompany || !canCreateDocumentDraft(roles)}>
+              <Button data-ux-control="documents.new-remito" onClick={() => openCreateDialog("REMITO")} disabled={!currentCompany || !canCreateDocumentDraft(roles) || !canCreateRemito}>
                 <Plus className="h-4 w-4" /> Remito
               </Button>
             </div>
           )}
         />
 
+        {!workflowCapability && !workflow.isLoading ? <div role="status" className="flex flex-wrap items-center gap-2 rounded-md border border-warning/25 bg-warning/5 p-3 text-sm">El flujo seguro de remitos aún no está habilitado. Podés consultar documentos existentes; emisión y devolución requieren la actualización. <Button size="sm" variant="outline" onClick={() => void workflow.refetch()}>Verificar disponibilidad</Button></div> : null}
         <DocumentsListFilters
           search={search} onSearchChange={setSearch}
           criteria={{ type: typeFilter, status: statusFilter, customer: customerFilter, technician: technicianFilter, from: dateFrom, to: dateTo }}
@@ -988,11 +1070,7 @@ export default function DocumentsPage() {
           onRetry={() => void refetchDocuments()}
           pageSize={documentsPageSize}
           technicianNamesById={new Map(allTechnicians.map((technician) => [technician.id, technician.name]))}
-          onOpenDetail={(documentId) => {
-            draftOpenRequest.current += 1; setOpeningDraftId(null);
-            setSelectedDocId(documentId);
-            setDetailOpen(true);
-          }}
+          onOpenDetail={(documentId) => openDocumentDetail(documentId)}
             onPrint={(document) => {
               if (!canPrintDocument(roles)) return;
               void printDocument(document);
@@ -1006,18 +1084,22 @@ export default function DocumentsPage() {
             const status = targetStatus as "ENVIADO" | "APROBADO" | "RECHAZADO" | "ANULADO";
             if (!canTransitionDocumentTo(roles, status)) return;
             if (status === "ANULADO") {
+              const doc = documentsById.get(documentId);
+              if (doc?.doc_type !== "PRESUPUESTO" && !canAnnulSafeRemito) return;
+              if (doc?.doc_type !== "PRESUPUESTO" && doc?.status === "EMITIDO") { openDocumentDetail(documentId); return; }
               setPendingAction({ kind: "annul", documentId });
               return;
             }
             transitionMutation.mutate({ documentId, targetStatus: status });
           }}
           onIssueRemito={(documentId) => {
-            if (!canIssueRemito(roles)) return;
+            if (!canIssueRemito(roles) || !canIssueSafeRemito) return;
             const document = documentsById.get(documentId);
+            if (document?.doc_type === "REMITO_DEVOLUCION") { void openEditDialog(documentId); return; }
             setPendingAction({
               kind: "issue",
               documentId,
-              isReturn: document?.doc_type === "REMITO_DEVOLUCION",
+              isReturn: false,
             });
           }}
           onCloneAsRemito={(documentId) => {
@@ -1025,18 +1107,18 @@ export default function DocumentsPage() {
             void prepareBudgetConversion(documentId);
           }}
           onDuplicateDocument={(documentId) => {
-            if (!canCreateDocumentDraft(roles)) return;
+            const doc = documentsById.get(documentId);
+            if (!canCreateDocumentDraft(roles) || (doc?.doc_type !== "PRESUPUESTO" && (!canCreateRemito || doc?.internal_remito_type === "MATERIALES_TRABAJO"))) return;
             setPendingAction({ kind: "duplicate", documentId, closePreview: false });
           }}
-          onGenerateReturn={(documentId) => {
-            setPendingAction({ kind: "generate-return", documentId });
-          }}
+          onGenerateReturn={(documentId) => openReturnEditor(documentId)}
+          remitoWorkflow={workflowCapability ?? null}
           onRegisterInCash={openRegisterInCash}
           cashRegisteredDocumentIds={cashRegisteredDocumentIds}
           isIssuingDocument={issueMutation.isPending}
           canPrintDocument={canPrintDocument(roles)}
           canEditDocumentDraft={canEditDocumentDraft(roles)}
-          canIssueRemito={canIssueRemito(roles)}
+          canIssueRemito={canIssueRemito(roles) && canIssueSafeRemito}
           canCloneBudgetToRemito={canCloneBudgetToRemito(roles)}
           canDuplicateDocument={canCreateDocumentDraft(roles)}
           canRegisterInCash={canRegisterInCash}
@@ -1096,8 +1178,11 @@ export default function DocumentsPage() {
             onSubmit={(intent, shareAfterIssue) => {
               const companyId = currentCompany?.id;
               if (!companyId || companyId !== draftCompanyId) return;
+              if (draftForm.doc_type !== "PRESUPUESTO" && !(editingDocId ? canEditRemito : canCreateRemito)) return;
+              if (intent === "ISSUE_REMITO" && !canIssueSafeRemito) return;
               upsertDraftMutation.mutate(intent, {
                 onSuccess: async (result) => {
+                  if (draftForm.doc_type === "REMITO" && isCurrentWorkflow()) { openDocumentDetail(result.documentId, true); }
                   if (!shareAfterIssue || intent !== "SEND_BUDGET" || result.issueError || !companyId || companyContext.current !== companyId) return;
                   try {
                     const prepared = await prepareIssuedBudgetShare(companyId, result.documentId);
@@ -1110,7 +1195,7 @@ export default function DocumentsPage() {
                 },
               });
             }}
-            canIssueOnCreate={canIssueRemito(roles)}
+            canIssueOnCreate={canIssueRemito(roles) && canIssueSafeRemito}
             canSendBudget={canTransitionDocumentTo(roles, "ENVIADO")}
             onResetDraftForm={resetDraftForm}
             isSubmitting={upsertDraftMutation.isPending || !(editingDocId ? canEditDocumentDraft(roles) : canCreateDocumentDraft(roles))}
@@ -1119,13 +1204,13 @@ export default function DocumentsPage() {
         </Suspense>
       ) : null}
 
-      {detailOpen ? (
+      {detailOpen && !returnOriginId ? (
         <Suspense fallback={<DocumentsDialogLoader />}>
           <DocumentsPreviewDialog
             open={detailOpen}
             onOpenChange={(nextOpen) => {
               if (!nextOpen && openingDraftId) { draftOpenRequest.current += 1; setOpeningDraftId(null); }
-              setDetailOpen(nextOpen);
+              if (!nextOpen) closeDocumentDetail(); else setDetailOpen(true);
             }}
             selectedDocument={selectedDocument}
             selectedLines={selectedLines}
@@ -1157,7 +1242,10 @@ export default function DocumentsPage() {
             vatDisplay={selectedDocument ? getVatDisplay(selectedDocument.id) : "detailed"}
             onVatDisplayChange={(value) => { if (selectedDocument) changeVatDisplay(selectedDocument.id, value); }}
             canPrintDocument={canPrintDocument(roles)}
-            canEditDraft={canEditDocumentDraft(roles)}
+            canEditDraft={canEditDocumentDraft(roles) && (selectedDocument?.doc_type === "PRESUPUESTO" || (canEditRemito && selectedDocument?.internal_remito_type !== "MATERIALES_TRABAJO"))}
+            workflowPanel={selectedDocument && selectedDocument.doc_type !== "PRESUPUESTO" && workflowCompany ? <RemitoReturnStatusPanel key={selectedDocument.id} companyId={workflowCompany} scope={scope} document={selectedDocument} capability={workflowCapability} capabilityError={Boolean(workflow.error)} cashView={companyPermissionCodes.includes("cash.view") || roles.includes("admin") || roles.includes("superadmin")} customerView={companyPermissionCodes.includes("customers.view") || roles.includes("admin") || roles.includes("superadmin")} onOpenDocument={openDocumentDetail} onNewReturn={openReturnEditor} onAnnul={id => setPendingAction({ kind: "annul", documentId: id })} onRefresh={refreshReturnWorkflow} isCurrentScope={isCurrentWorkflow} /> : null}
+            originInternal={selectedDocument?.doc_type === "REMITO_DEVOLUCION" && sourceDocument?.customer_kind === "INTERNO"}
+            onIssueRemito={canIssueSafeRemito ? doc => setPendingAction({ kind: "issue", documentId: doc.id, isReturn: false }) : undefined}
             openingDraft={Boolean(openingDraftId)}
             onEditDraft={document => void openEditDialog(document.id)}
             onOpenPrint={(document) => {
@@ -1167,12 +1255,12 @@ export default function DocumentsPage() {
             onDownloadPdf={(document) => void downloadDocumentPdf(document)}
             downloadingDocumentId={downloadingDocumentId}
           onDuplicateDocument={(document) => {
-              if (!canCreateDocumentDraft(roles)) return;
+              if (!canCreateDocumentDraft(roles) || (document.doc_type !== "PRESUPUESTO" && (!canCreateRemito || document.internal_remito_type === "MATERIALES_TRABAJO"))) return;
               setPendingAction({ kind: "duplicate", documentId: document.id, closePreview: true });
             }}
             isDuplicatingDocument={duplicateDocumentMutation.isPending}
-            canDuplicateDocument={canCreateDocumentDraft(roles)}
-            canRegisterInCash={canRegisterInCash}
+            canDuplicateDocument={canCreateDocumentDraft(roles) && (selectedDocument?.doc_type === "PRESUPUESTO" || canCreateRemito)}
+            canRegisterInCash={canRegisterInCash && selectedDocument?.customer_kind !== "INTERNO"}
             isRegisteredInCash={Boolean(selectedDocument && cashRegisteredDocumentIds.has(selectedDocument.id))}
             onRegisterInCash={(document) => {
               setDetailOpen(false);
@@ -1181,6 +1269,13 @@ export default function DocumentsPage() {
           />
         </Suspense>
       ) : null}
+
+      {workflowCompany && returnOriginId && returnRequest && (!returnIdParam || returnId) ? <RemitoReturnEditor key={`${workflowCompany}:${scope}:${returnOriginId}:${returnId ?? "new"}:${returnRequest}`} companyId={workflowCompany} scope={scope} originId={returnOriginId} returnId={returnId} requestId={returnRequest} capability={workflowCapability} capabilityError={Boolean(workflow.error)} isCurrentScope={isCurrentWorkflow} onClose={() => openDocumentDetail(returnId ?? returnOriginId, true)} onSaved={result => {
+        if (!isCurrentWorkflow()) return;
+        refreshReturnWorkflow();
+        toast({ title: result.status === "EMITIDO" ? "Devolución emitida" : "Devolución guardada como borrador", description: result.status === "EMITIDO" ? "Ingreso de stock confirmado. Revisá los efectos financieros en la ficha." : "Todavía no se movió stock." });
+        openDocumentDetail(result.documentId, true);
+      }} /> : null}
 
       {conversionCandidate && conversionCandidate.companyId === currentCompany?.id ? (
         <BudgetConversionDialog
@@ -1206,7 +1301,7 @@ export default function DocumentsPage() {
         isClosedBusinessDate={Boolean(cashDocument?.id === selectedDocId && selectedDocumentClosureClosed)}
         onOpenChange={(open) => {
           setRegisterCashOpen(open);
-          if (!open) setCashDocument(null);
+          if (!open) { if (cashDocument && isCurrentWorkflow()) openDocumentDetail(cashDocument.id, true); setCashDocument(null); }
         }}
         onConfirm={(paymentMethod, externalInvoiceNumber) => {
           if (!cashDocument) return;
