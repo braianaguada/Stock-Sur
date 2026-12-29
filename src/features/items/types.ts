@@ -1,3 +1,5 @@
+import type { ProductCharacteristic } from "./characteristics";
+
 export interface Item {
   id: string;
   sku: string;
@@ -7,6 +9,8 @@ export interface Item {
   description?: string | null;
   technical_notes?: string | null;
   structured_attributes?: Record<string, string>;
+  characteristics_v2?: ProductCharacteristic[] | null;
+  updated_at?: string;
   weight?: number | null;
   weight_unit?: string;
   length?: number | null;

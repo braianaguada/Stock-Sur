@@ -1,3 +1,4 @@
+import { itemCommercialAttributesText } from "@/lib/item-display";
 import { useMemo, useState } from "react";
 import { EntityDialog } from "@/components/common/EntityDialog";
 import { ClearableSearchInput } from "@/components/common/ClearableSearchInput";
@@ -131,6 +132,7 @@ export function QuickPriceConsultationDialog({
                         <p className="break-words text-xs text-muted-foreground">
                           {product.sku || "Sin código"}{product.brand ? ` · ${product.brand}` : ""}{product.model ? ` · ${product.model}` : ""}{product.unit ? ` · ${product.unit}` : ""}
                         </p>
+                        {Array.isArray(product.characteristics_v2)&&itemCommercialAttributesText(product)&&<p className="break-words text-xs text-muted-foreground">{itemCommercialAttributesText(product)}</p>}
                       </div>
                       <div className="col-span-2 flex flex-wrap items-center gap-2 sm:col-span-1 sm:justify-end">
                         <span className="text-xs text-muted-foreground">Stock</span><StockBadge total={stockByItemId.get(product.item_id)} unit={product.unit} />

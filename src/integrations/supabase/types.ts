@@ -1,4 +1,4 @@
-﻿export type Json =
+export type Json =
   | string
   | number
   | boolean
@@ -1552,6 +1552,8 @@ export type Database = {
           description: string | null
           technical_notes: string | null
           structured_attributes: Json
+          characteristics_v2: Json | null
+          legacy_name_before_normalization: string | null
           weight: number | null
           weight_unit: string
           length: number | null
@@ -1580,6 +1582,8 @@ export type Database = {
           description?: string | null
           technical_notes?: string | null
           structured_attributes?: Json
+          characteristics_v2?: Json | null
+          legacy_name_before_normalization?: string | null
           weight?: number | null
           weight_unit?: string
           length?: number | null
@@ -1608,6 +1612,8 @@ export type Database = {
           description?: string | null
           technical_notes?: string | null
           structured_attributes?: Json
+          characteristics_v2?: Json | null
+          legacy_name_before_normalization?: string | null
           weight?: number | null
           weight_unit?: string
           length?: number | null
@@ -3183,6 +3189,14 @@ export type Database = {
           unit: string
         }[]
       }
+      search_items_v2: {
+        Args: { p_company_id: string; p_limit?: number; p_query: string }
+        Returns: { attributes: string | null; brand: string | null; id: string; model: string | null; name: string; sku: string; supplier: string | null; category: string | null; unit: string; characteristics_v2: Json | null }[]
+      }
+      list_item_normalization_candidates: { Args: { p_company_id: string; p_search?: string; p_page?: number; p_page_size?: number }; Returns: Json }
+      apply_reviewed_item_normalization: { Args: { p_company_id: string; p_operation_id: string; p_rows: Json }; Returns: Json }
+      list_item_normalization_events: { Args: { p_company_id: string; p_page?: number; p_page_size?: number }; Returns: Json }
+      revert_item_normalization: { Args: { p_company_id: string; p_event_id: string; p_expected_updated_at: string }; Returns: Json }
       register_item_stock_entry_atomic: {
         Args: { p_company_id: string; p_item_id: string; p_operation_id: string; p_quantity: number }
         Returns: Database["public"]["Tables"]["stock_movements"]["Row"]

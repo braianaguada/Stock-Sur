@@ -1,3 +1,4 @@
+import { itemCommercialAttributesText } from "@/lib/item-display";
 import { useMemo } from "react";
 import type { ColumnDef, VisibilityState } from "@tanstack/react-table";
 import { Pencil } from "lucide-react";
@@ -37,7 +38,7 @@ export function PriceListProductsTable({ rows, isLoading, errorMessage, onRetry,
       accessorKey: "name",
       header: () => "Producto",
       cell: ({ row }) => (
-        <PrimaryCell title={onViewProduct ? <button type="button" onClick={() => onViewProduct(row.original)} className="w-full break-words text-left font-semibold hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">{row.original.name}</button> : row.original.name} metadata={showAttributesInline ? row.original.attributes : undefined} />
+        <PrimaryCell title={onViewProduct ? <button type="button" onClick={() => onViewProduct(row.original)} className="w-full break-words text-left font-semibold hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">{row.original.name}</button> : row.original.name} metadata={showAttributesInline ? itemCommercialAttributesText(row.original) : undefined} />
       ),
       meta: {
         className: "min-w-[11rem]",
@@ -62,7 +63,7 @@ export function PriceListProductsTable({ rows, isLoading, errorMessage, onRetry,
     {
       accessorKey: "attributes",
       header: () => "Atributos",
-      cell: ({ row }) => <OverflowTooltip text={row.original.attributes} className="block break-words text-xs text-muted-foreground md:whitespace-nowrap" />,
+      cell: ({ row }) => <OverflowTooltip text={itemCommercialAttributesText(row.original)} className="block break-words text-xs text-muted-foreground md:whitespace-nowrap" />,
       meta: {
         className: "min-w-[8rem]",
       },
