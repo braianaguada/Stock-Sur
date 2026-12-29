@@ -65,7 +65,9 @@ export function AnalysisProducts(props: ProductProps) {
   const reset = () => setOptions({ rank: "revenue", unit: null, category: null, page: 1 });
   const canInspectProduct = Boolean(canViewStock && enhanced && record(enhanced.capabilities).stock === true);
   const selectRow = (row: ProductRankRow) => {
-    if (row.itemId && canInspectProduct) select({ id: row.itemId, unit: row.unitFilter === "Sin unidad" ? null : row.unitFilter, page: 1 });
+    // The displayed unit describes the selected-period row, not the scope of the
+    // comparison or historical product. Keep exactly the user's ranking filter.
+    if (row.itemId && canInspectProduct) select({ id: row.itemId, unit: options.unit, page: 1 });
   };
   if (selected) return canViewStock ? <ProductDetail {...props} selected={selected} /> : <Card className="border-border/70 p-4 shadow-none"><DataState variant="empty" title="Detalle no disponible para tu permiso" description="El detalle por SKU requiere acceso de Inventario. Podés seguir consultando el ranking de ventas." actionLabel="Volver al ranking" onAction={() => select(undefined)} /></Card>;
   const canUseExpanded = Boolean(enhanced);

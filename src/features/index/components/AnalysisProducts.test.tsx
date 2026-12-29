@@ -4,11 +4,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AnalysisProducts } from "./AnalysisProducts";
 import type { ComponentProps } from "react";
 
-const mocked = vi.hoisted(() => ({ kind: "v3", error: null as Error | null, caps: true }));
+const mocked = vi.hoisted(() => ({ kind: "v3", error: null as Error | null, caps: true, rowUnit: "un" as string | null, mixedHistory: false }));
 vi.mock("../hooks/useDashboardAnalysis", () => ({
   useDashboardRanking: () => ({
     data: mocked.kind === "v3" ? { kind: "v3", data: { metricVersion: 3, rows: [{
-      itemId: "11111111-1111-4111-8111-111111111111", name: "Compresor", sku: "A", unit: "un", quantity: 5, revenue: 500, knownCost: 200, knownGrossProfit: 200, knownCostLines: 1, lineCount: 2, cost: null, grossProfit: null, sharePct: 100,
+      itemId: "11111111-1111-4111-8111-111111111111", name: "Compresor", sku: "A", unit: mocked.rowUnit, quantity: mocked.rowUnit === "Sin unidad" ? null : 5, revenue: 500, previousRevenue: mocked.mixedHistory ? 750 : null, previousQuantity: null, knownCost: 200, knownGrossProfit: 200, knownCostLines: 1, lineCount: 2, cost: null, grossProfit: null, sharePct: 100,
     }], totals: { revenue: 500, knownCostLines: 1, lineCount: 2, knownGrossProfit: 200 }, totalRows: 13, availableUnits: ["un", "m", "Sin unidad"], availableCategories: ["A"], categories: [{ category: "A", revenue: 500 }], customers: [{ name: "Demo privado", revenue: 240 }], capabilities: { customers: mocked.caps, stock: mocked.caps } } } : mocked.kind === "unavailable" ? { kind: "unavailable" } : undefined,
     isLoading: false, error: mocked.error, refetch: vi.fn(),
   }),
@@ -25,7 +25,7 @@ const setup = (overrides: Partial<ComponentProps<typeof AnalysisProducts>> = {})
   return props;
 };
 describe("product ranking and detail", () => {
-  beforeEach(() => { mocked.kind = "v3"; mocked.error = null; mocked.caps = true; });
+  beforeEach(() => { mocked.kind = "v3"; mocked.error = null; mocked.caps = true; mocked.rowUnit = "un"; mocked.mixedHistory = false; });
   it("opens detail and requests true quantity ranking with a valid unit; real filtered paging", () => {
     const props = setup();
     expect(screen.getByText("Compresor")).toBeVisible();
@@ -33,9 +33,22 @@ describe("product ranking and detail", () => {
     fireEvent.click(screen.getByRole("button", { name: "Por cantidad" }));
     expect(props.setOptions).toHaveBeenCalledWith({ rank: "quantity", unit: "un", category: null, page: 1 });
     fireEvent.click(screen.getByRole("button", { name: "Ver detalle de Compresor un" }));
-    expect(props.select).toHaveBeenCalledWith({ id: "11111111-1111-4111-8111-111111111111", unit: "un", page: 1 });
+    expect(props.select).toHaveBeenCalledWith({ id: "11111111-1111-4111-8111-111111111111", unit: null, page: 1 });
     fireEvent.click(screen.getByRole("button", { name: "Siguiente" }));
     expect(props.setOptions).toHaveBeenCalledWith({ rank: "revenue", unit: null, category: null, page: 2 });
+  });
+  it("keeps all-unit detail for a currently single-unit row with mixed comparison history", () => {
+    mocked.mixedHistory = true;
+    const props = setup({ ctx: { companyId: "company-a", period: { from: "2026-12-01", to: "2026-12-29" }, comparison: { from: "2026-11-01", to: "2026-11-29" }, allowed: true, scope: "user" } });
+    expect(screen.getByText(/vs. comparación/)).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Ver detalle de Compresor un" }));
+    expect(props.select).toHaveBeenCalledWith({ id: "11111111-1111-4111-8111-111111111111", unit: null, page: 1 });
+  });
+  it.each(["un", "Sin unidad"])("passes the explicit %s filter unchanged to the detail", unit => {
+    mocked.rowUnit = unit;
+    const props = setup({ options: { rank: "revenue", page: 1, unit, category: null } });
+    fireEvent.click(screen.getByRole("button", { name: `Ver detalle de Compresor ${unit}` }));
+    expect(props.select).toHaveBeenCalledWith({ id: "11111111-1111-4111-8111-111111111111", unit, page: 1 });
   });
   it("uses real v2 ranking only if RPC explicitly absent, and disables unsupported controls", () => {
     mocked.kind = "unavailable";
