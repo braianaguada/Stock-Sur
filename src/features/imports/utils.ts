@@ -3,7 +3,7 @@ import type { ImportMappingState, ImportPreviewRow, ParsedRow } from "@/features
 
 export type ImportRowIssue = { row: number; description: string; price: string; reason: string };
 
-export function validateImportRows(rows: ParsedRow[], mapping: ImportMappingState) {
+export function validateImportRows(rows: ParsedRow[], mapping: ImportMappingState, rowNumbers?: number[], currency?: "ARS" | "USD") {
   const valid: ImportPreviewRow[] = [];
   const issues: ImportRowIssue[] = [];
   let empty = 0;
@@ -22,12 +22,15 @@ export function validateImportRows(rows: ParsedRow[], mapping: ImportMappingStat
     const validPrice = normalized !== "" && /^[+-]?\d+(?:\.\d+)?$/.test(normalized) &&
       /^(?:(?:ARS|USD|U\$S|US\$|\$)\s*)?[+-]?\d[\d\s.,]*(?:\s*(?:ARS|USD|U\$S|US\$|\$))?$/i.test(rawPrice) &&
       Number.isFinite(price) && price >= 0;
-    const reason = !description ? "Falta la descripción" : !validPrice ? "Precio vacío, negativo o inválido" : null;
+    const markedUsd = /(?:USD|U\$S|US\$)/i.test(rawPrice);
+    const markedArs = /ARS/i.test(rawPrice) || (!markedUsd && rawPrice.includes("$"));
+    const wrongCurrency = currency && ((markedUsd && currency !== "USD") || (markedArs && currency !== "ARS"));
+    const reason = wrongCurrency ? "Moneda incompatible con la seleccionada" : !description ? "Falta la descripción" : !validPrice ? "Precio vacío, negativo o inválido" : null;
     if (reason) {
-      issues.push({ row: index + 2, description, price: rawPrice, reason });
+      issues.push({ row: rowNumbers?.[index] ?? index + 2, description, price: rawPrice, reason });
       return;
     }
-    valid.push({ supplier_code: supplierCode, raw_description: description, price });
+    valid.push({ supplier_code: supplierCode, raw_description: description, price, ...(rowNumbers ? { row_index: rowNumbers[index] ?? index + 2 } : {}) });
   });
   return { valid, issues, empty };
 }

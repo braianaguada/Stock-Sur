@@ -1,6 +1,8 @@
+import { useRef,useState } from "react";
+import { clearImportAttempt,getImportReceipt,prepareImportAttempt,readImportAttempt,reviewedImportRpc } from "@/features/imports/reviewedImportApi";
 import type { MutableRefObject } from "react";
+import { useNavigationRisk } from "@/hooks/use-navigation-risk";
 import { useMutation, type QueryClient } from "@tanstack/react-query";
-import { supabase } from "@/integrations/supabase/client";
 import type {
   NormalizeDiagnostics,
   ParsePdfProgress,
@@ -57,6 +59,7 @@ function shouldRequestPdfMapping(params: {
 
 export function useSupplierImportFlow(params: {
   currentCompanyId: string | null;
+  actorId:string;
   selectedSupplier: Supplier | null;
   selectedFile: File | null;
   selectedCatalogId: string;
@@ -91,6 +94,7 @@ export function useSupplierImportFlow(params: {
 }) {
   const {
     currentCompanyId,
+    actorId,
     selectedSupplier,
     selectedFile,
     selectedCatalogId,
@@ -124,6 +128,25 @@ export function useSupplierImportFlow(params: {
     toast,
   } = params;
 
+  const [,refreshAttempt]=useState(0);
+  const scope={companyId:currentCompanyId??"",actorId,kind:"SUPPLIER_ARCHIVE" as const,partition:selectedSupplier?.id??""};
+  const frozen=useRef<{companyId:string;actorId:string;supplierId:string;fileName:string;title:string;catalogId:string|null;notes:string|null;fileType:"pdf"|"xlsx"|"csv";count:number;rejected:number}|null>(null);
+  const currentContext=useRef({companyId:currentCompanyId,actorId,supplierId:selectedSupplier?.id});
+  currentContext.current={companyId:currentCompanyId,actorId,supplierId:selectedSupplier?.id};
+  const recoverSupplierImport=useMutation({
+    mutationFn:()=>getImportReceipt<{version_id:string;inserted_count:number}>(scope),
+    onSuccess:result=>{
+      if(!result){toast({title:"No hay versión confirmada",description:"Volvé a revisar el mismo archivo. Si querés iniciar otro intento, liberá el anterior."});return;}
+      if(currentContext.current.companyId!==scope.companyId||currentContext.current.actorId!==scope.actorId||currentContext.current.supplierId!==scope.partition)return;
+      clearImportAttempt(scope);refreshAttempt(n=>n+1);void invalidateSupplierCatalogQueries(queryClient,{companyId:scope.companyId,supplierId:scope.partition,versionId:result.version_id});setActiveVersionId(result.version_id);setCatalogUiTab("catalogo");setExtractionReviewOpen(false);toast({title:"Versión recuperada",description:`${result.inserted_count} ofertas confirmadas.`});
+    },
+    onError:error=>toast({title:"No se pudo consultar",description:getErrorMessage(error),variant:"destructive"}),
+  });
+  const releaseSupplierAttempt=async()=>{
+    const result=await getImportReceipt<{version_id:string;inserted_count:number}>(scope);
+    if(result){recoverSupplierImport.mutate();return;}
+    clearImportAttempt(scope);refreshAttempt(n=>n+1);toast({title:"Intento revisado",description:"No hay comprobante confirmado. Podés volver a preparar el archivo."});setSelectedFile(null);setExtractionReviewOpen(false);
+  };
   type ParsedSupplierImportResult = {
     fileType: "pdf" | "xlsx" | "csv";
     title: string;
@@ -191,6 +214,7 @@ export function useSupplierImportFlow(params: {
 
   const uploadCatalogMutation = useMutation({
     mutationFn: async (selectedSheet?: string) => {
+      const started={companyId:currentCompanyId,actorId,supplierId:selectedSupplier?.id,fileName:selectedFile?.name,notes:documentNotes.trim()||null};
       if (!currentCompanyId) throw new Error("Selecciona una empresa para importar catalogos");
       if (!selectedSupplier) throw new Error("Selecciona un proveedor");
       if (!selectedFile) throw new Error("Selecciona un archivo");
@@ -262,6 +286,7 @@ export function useSupplierImportFlow(params: {
         const normalized = normalizeRowsToLines({
           headers: parsedSheet.headers,
           rows: parsedSheet.rows,
+          rowNumbers:parsedSheet.rowNumbers,
           mapping,
         });
         diagnostics = normalized.diagnostics;
@@ -444,9 +469,12 @@ export function useSupplierImportFlow(params: {
         requestedCatalogId,
         diagnostics,
         lines,
-      } satisfies ParsedSupplierImportResult;
+        started,
+      } satisfies ParsedSupplierImportResult & {started:typeof started};
     },
     onSuccess: (result) => {
+      if(!result.started.companyId||!result.started.supplierId||!result.started.fileName||result.started.companyId!==currentContext.current.companyId||result.started.actorId!==currentContext.current.actorId||result.started.supplierId!==currentContext.current.supplierId)return;
+      frozen.current={companyId:result.started.companyId,actorId:result.started.actorId,supplierId:result.started.supplierId,fileName:result.started.fileName,notes:result.started.notes,title:result.title,catalogId:result.requestedCatalogId,fileType:result.fileType,count:result.lines.length,rejected:result.diagnostics ? result.diagnostics.dropped_emptyRow+result.diagnostics.dropped_missingDesc+result.diagnostics.dropped_invalidPrice+result.diagnostics.dropped_priceLE0:0};
       setPdfProgress(null);
       setExtractionReviewLines(result.lines);
       setExtractionReviewOpen(true);
@@ -477,20 +505,14 @@ export function useSupplierImportFlow(params: {
         );
       }
 
-      const extension = selectedFile.name.split(".").pop()?.toLowerCase();
-      const isXlsx = ["xlsx", "xls"].includes(extension ?? "");
-      const isPdf = extension === "pdf";
-      const isText = ["csv", "txt", "tsv"].includes(extension ?? "");
-      const fileType = isPdf ? "pdf" : isXlsx ? "xlsx" : isText ? "csv" : null;
-      if (!fileType) throw new Error("Formato no soportado");
-
-      const title = documentTitle.trim() || selectedFile.name;
-      const requestedCatalogId = selectedCatalogId === "new" ? null : selectedCatalogId;
+      const target=frozen.current;
+      if(!target||target.companyId!==currentCompanyId||target.actorId!==actorId||target.supplierId!==selectedSupplier.id||target.fileName!==selectedFile.name)throw new Error("Cambió el archivo o proveedor; volvé a preparar la revisión.");
+      const title=target.title,requestedCatalogId=target.catalogId,fileType=target.fileType;
       const rpcLines = reviewLines.map((line) =>
         toSupplierCatalogRpcLinePayload({
           supplier_code: line.supplier_code,
-          raw_description: (line.product_name ?? line.raw_description).trim(),
-          normalized_description: (line.product_name ?? line.raw_description).trim().toLowerCase(),
+          raw_description: (line.raw_description || line.product_name || "").trim(),
+          normalized_description: (line.raw_description || line.product_name || "").trim().toLowerCase(),
           cost: line.cost,
           currency: line.currency || "ARS",
           tax_treatment: line.tax_treatment || "UNKNOWN",
@@ -504,29 +526,19 @@ export function useSupplierImportFlow(params: {
           content_value: line.content_value,
           content_unit: line.content_unit,
           semantic_detection: line.semantic_detection,
+          reference_unit_price:line.reference_unit_price,
+          reference_price_basis:line.reference_price_basis,
         }),
       );
 
-      const { data: rpcResult, error: rpcError } = await supabase.rpc("create_supplier_catalog_import_atomic", {
-        p_supplier_id: selectedSupplier.id,
-        p_document_title: title,
-        p_file_name: selectedFile.name,
-        p_file_type: fileType,
-        p_document_notes: documentNotes.trim() || null,
-        p_catalog_id: requestedCatalogId,
-        p_catalog_title: requestedCatalogId ? null : title,
-        p_catalog_notes: documentNotes.trim() || null,
-        p_version_title: title,
-        p_lines: rpcLines,
-      });
-      if (rpcError) {
-        logSupplierImportError("create_supplier_catalog_import_atomic", rpcError, {
-          requestedCatalogId,
-          lineCount: rpcLines.length,
-        });
-        throw rpcError;
-      }
-
+      const request={
+        p_supplier_id:target.supplierId,p_document_title:title,p_file_name:target.fileName,p_file_type:fileType,p_document_notes:target.notes,
+        p_catalog_id:requestedCatalogId,p_catalog_title:requestedCatalogId?null:title,p_catalog_notes:target.notes,p_version_title:title,
+        p_lines:rpcLines.map((line,index)=>({...line,semantic_detection:{...line.semantic_detection,source_evidence:{page:reviewLines[index].source_page??null,confidence:reviewLines[index].confidence??null}}})),
+        rejected_count:target.rejected+Math.max(0,target.count-reviewLines.length),
+      };
+      const id=await prepareImportAttempt(scope,request);refreshAttempt(n=>n+1);
+      const rpcResult=await reviewedImportRpc<{version_id:string;inserted_count:number}>("archive_reviewed_supplier_import",{p_company_id:target.companyId,p_operation_id:id,p_request:request});
       const response = (rpcResult ?? {}) as { version_id?: string; inserted_count?: number };
       if (response.inserted_count !== rpcLines.length) {
         throw new Error(`La base confirmo ${response.inserted_count ?? 0} de ${rpcLines.length} items. No se considero completa la importacion`);
@@ -534,9 +546,12 @@ export function useSupplierImportFlow(params: {
       return {
         total: response.inserted_count ?? rpcLines.length,
         versionId: response.version_id ?? null,
+        targetScope:{...scope},
       };
     },
     onSuccess: (result) => {
+      clearImportAttempt(result.targetScope);refreshAttempt(n=>n+1);
+      if(currentContext.current.companyId!==result.targetScope.companyId||currentContext.current.actorId!==result.targetScope.actorId||currentContext.current.supplierId!==result.targetScope.partition)return;
       if (currentCompanyId && selectedSupplier) {
         void invalidateSupplierCatalogQueries(queryClient, {
           companyId: currentCompanyId,
@@ -569,6 +584,7 @@ export function useSupplierImportFlow(params: {
     },
   });
 
+  useNavigationRisk({dirty:Boolean(selectedFile&&frozen.current),busy:uploadCatalogMutation.isPending||confirmImportMutation.isPending,protectReload:true});
   return {
     requestXlsxMapping,
     closeMappingModal,
@@ -578,5 +594,6 @@ export function useSupplierImportFlow(params: {
     confirmPdfMappingModal,
     confirmImportMutation,
     uploadCatalogMutation,
+    recoverSupplierImport,releaseSupplierAttempt,supplierAttemptPending:Boolean(selectedSupplier&&readImportAttempt(scope)),
   };
 }

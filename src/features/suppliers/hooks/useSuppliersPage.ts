@@ -52,11 +52,13 @@ type ToastFn = (options: { title: string; description?: string; variant?: "defau
 
 type UseSuppliersPageOptions = {
   companyId: string | null | undefined;
+  actorId:string;
   toast: ToastFn;
 };
 
 export function useSuppliersPage({
   companyId,
+  actorId,
   toast,
 }: UseSuppliersPageOptions) {
   const [search, setSearch] = useState("");
@@ -239,9 +241,11 @@ export function useSuppliersPage({
     confirmMappingModal,
     confirmPdfMappingModal,
     confirmImportMutation,
+    recoverSupplierImport,releaseSupplierAttempt,supplierAttemptPending,
     uploadCatalogMutation,
   } = useSupplierImportFlow({
     currentCompanyId: companyId ?? null,
+    actorId,
     selectedSupplier,
     selectedFile,
     selectedCatalogId,
@@ -500,6 +504,7 @@ export function useSuppliersPage({
     extractionReviewLines,
     extractionReviewOpen,
     confirmImportMutation,
+    recoverSupplierImport,releaseSupplierAttempt,supplierAttemptPending,
     saveMutation,
     search,
     selectedCatalogId,

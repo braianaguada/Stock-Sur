@@ -2,8 +2,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { LOCAL_MAPPING_PREFIX } from "@/features/suppliers/constants";
 import type { CatalogImportLine, SupplierCatalogLinePayload } from "@/features/suppliers/types";
 
-function getLocalSupplierImportMappingKey(supplierId: string, fileType: "xlsx" | "pdf") {
-  return `${LOCAL_MAPPING_PREFIX}:${supplierId}:${fileType}`;
+function getLocalSupplierImportMappingKey(companyId:string,supplierId: string, fileType: "xlsx" | "pdf") {
+  return `${LOCAL_MAPPING_PREFIX}:${companyId}:${supplierId}:${fileType}`;
 }
 
 export async function loadStoredSupplierImportMapping<T>(
@@ -24,7 +24,7 @@ export async function loadStoredSupplierImportMapping<T>(
     if (error) throw error;
     return (data?.mapping as T | undefined) ?? null;
   } catch {
-    const cached = localStorage.getItem(getLocalSupplierImportMappingKey(supplierId, fileType));
+    const cached = localStorage.getItem(getLocalSupplierImportMappingKey(companyId,supplierId, fileType));
     if (!cached) return null;
     try {
       return JSON.parse(cached) as T;
@@ -40,7 +40,7 @@ export async function saveStoredSupplierImportMapping<T>(
   fileType: "xlsx" | "pdf",
   mapping: T,
 ) {
-  localStorage.setItem(getLocalSupplierImportMappingKey(supplierId, fileType), JSON.stringify(mapping));
+  localStorage.setItem(getLocalSupplierImportMappingKey(companyId,supplierId, fileType), JSON.stringify(mapping));
   const { error } = await supabase
     .from("supplier_import_mappings")
     .upsert(

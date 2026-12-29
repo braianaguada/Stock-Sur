@@ -74,6 +74,7 @@ export interface ParsedSheetData {
   detectedBlocks: number;
   hiddenRowsSkipped?: number;
   availableSheets?: string[];
+  rowNumbers?:number[];
 }
 
 export interface ColumnHeuristicScore {
@@ -486,7 +487,8 @@ export async function parseXlsxToRows(file: File, selectedSheet?: string): Promi
   const normalizedRows = matrix.map((row) => row.map(normalizeCellValue));
   const mergedAwareRows = fillMergedCells(normalizedRows, sheet["!merges"] as MergeRange[] | undefined);
   const hiddenRowsSkipped = mergedAwareRows.filter((_row,index)=>Boolean(sheet["!rows"]?.[index]?.hidden)).length;
-  const nonEmptyRows = mergedAwareRows.filter((row,index) => !sheet["!rows"]?.[index]?.hidden && row.some((cell) => cell.trim().length > 0));
+  const visibleWithCoordinates=mergedAwareRows.map((row,index)=>({row,number:index+1})).filter(({row,number})=>!sheet["!rows"]?.[number-1]?.hidden&&row.some(cell=>cell.trim().length>0));
+  const nonEmptyRows=visibleWithCoordinates.map(entry=>entry.row);
   if (nonEmptyRows.length === 0) throw new Error("Archivo vacio o sin datos");
   const maxColumns = nonEmptyRows.reduce((max, row) => Math.max(max, row.length), 0);
   const paddedRows = nonEmptyRows.map((row) => {
@@ -494,6 +496,7 @@ export async function parseXlsxToRows(file: File, selectedSheet?: string): Promi
     while (out.length < maxColumns) out.push("");
     return out;
   });
+  const coordinates=new Map(paddedRows.map((row,index)=>[row,visibleWithCoordinates[index].number]));
   const bestHeaderIndex = findBestHeaderRow(paddedRows);
   if (bestHeaderIndex !== null) {
     const headers = sanitizeHeaderRow(paddedRows[bestHeaderIndex]);
@@ -502,7 +505,7 @@ export async function parseXlsxToRows(file: File, selectedSheet?: string): Promi
       .filter((row) => row.some((cell) => cell.trim().length > 0))
       .filter((row) => !isSectionLikeRow(row));
     if (rows.length > 0) {
-      return { sheetName: firstSheetName, headers, rows, previewRows: rows.slice(0, 20), hasHeaderRow: true, detectedBlocks: 1, hiddenRowsSkipped, availableSheets };
+      return { sheetName: firstSheetName, headers, rows, previewRows: rows.slice(0, 20), hasHeaderRow: true, detectedBlocks: 1, hiddenRowsSkipped, availableSheets,rowNumbers:rows.map(row=>coordinates.get(row)!) };
     }
   }
   const blocks = detectBlocks(paddedRows);
@@ -535,7 +538,7 @@ export async function parseXlsxToRows(file: File, selectedSheet?: string): Promi
     previewRows: flattenedDataRows.slice(0, 20),
     hasHeaderRow,
     detectedBlocks: Math.max(1, blocks.length),
-    hiddenRowsSkipped, availableSheets,
+    hiddenRowsSkipped, availableSheets,rowNumbers:flattenedDataRows.map(row=>coordinates.get(row)!),
   };
 }
 
@@ -962,11 +965,12 @@ function extractRowSemantics({
 export function normalizeRowsToLines({
   headers,
   rows,
-  mapping,
+  mapping,rowNumbers,
 }: {
   headers: string[];
   rows: string[][];
   mapping: MappingSelectionCore;
+  rowNumbers?:number[];
 }): { lines: CatalogImportLine[]; diagnostics: NormalizeDiagnostics } {
   const headerIndexMap = new Map(headers.map((header, index) => [header, index]));
   const descriptionIndex = headerIndexMap.get(mapping.descriptionColumn);
@@ -990,28 +994,29 @@ export function normalizeRowsToLines({
   const lines: CatalogImportLine[] = [];
   rows.slice(0, MAX_IMPORT_ROWS).forEach((row, rowIndex) => {
     diagnostics.totalRows += 1;
+    const sourceRow=rowNumbers?.[rowIndex]??rowIndex+1;
     const rowValues = row.map((cell) => String(cell ?? "").trim());
     if (!rowValues.some(Boolean)) {
       diagnostics.dropped_emptyRow += 1;
-      if (diagnostics.sampleDropped.length < 10) diagnostics.sampleDropped.push({ rowIndex: rowIndex + 1, reason: "empty_row", rowPreview: rowValues.slice(0, 6) });
+      if (diagnostics.sampleDropped.length < 10) diagnostics.sampleDropped.push({ rowIndex:sourceRow, reason: "empty_row", rowPreview: rowValues.slice(0, 6) });
       return;
     }
     const rawDescription = String(row[descriptionIndex] ?? "").replace(/\s+/g, " ").trim();
     if (!rawDescription) {
       diagnostics.dropped_missingDesc += 1;
-      if (diagnostics.sampleDropped.length < 10) diagnostics.sampleDropped.push({ rowIndex: rowIndex + 1, reason: "missing_desc", rowPreview: rowValues.slice(0, 6) });
+      if (diagnostics.sampleDropped.length < 10) diagnostics.sampleDropped.push({ rowIndex:sourceRow, reason: "missing_desc", rowPreview: rowValues.slice(0, 6) });
       return;
     }
     const rawPrice = String(row[priceIndex] ?? "").trim();
     const parsedPrice = parseFlexibleNumber(rawPrice);
     if (parsedPrice === null) {
       diagnostics.dropped_invalidPrice += 1;
-      if (diagnostics.sampleDropped.length < 10) diagnostics.sampleDropped.push({ rowIndex: rowIndex + 1, reason: "invalid_price", rowPreview: rowValues.slice(0, 6) });
+      if (diagnostics.sampleDropped.length < 10) diagnostics.sampleDropped.push({ rowIndex:sourceRow, reason: "invalid_price", rowPreview: rowValues.slice(0, 6) });
       return;
     }
     if (parsedPrice <= 0) {
       diagnostics.dropped_priceLE0 += 1;
-      if (diagnostics.sampleDropped.length < 10) diagnostics.sampleDropped.push({ rowIndex: rowIndex + 1, reason: "price_le_zero", rowPreview: rowValues.slice(0, 6) });
+      if (diagnostics.sampleDropped.length < 10) diagnostics.sampleDropped.push({ rowIndex:sourceRow, reason: "price_le_zero", rowPreview: rowValues.slice(0, 6) });
       return;
     }
     const supplierCode = codeIndex !== undefined ? String(row[codeIndex] ?? "").trim() : "";
@@ -1042,7 +1047,7 @@ export function normalizeRowsToLines({
       reference_unit_price: referenceUnitPrice,
       reference_price_basis: referenceUnitPrice === null ? null : mapping.referencePriceColumn ?? null,
       tax_treatment: inferTaxTreatment(rowValues.join(" "), mapping.priceColumn),
-      row_index: rowIndex + 1,
+      row_index: sourceRow,
     });
     diagnostics.keptRows += 1;
   });

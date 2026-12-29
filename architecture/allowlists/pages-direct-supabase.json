@@ -15,10 +15,6 @@
     "reason": "Catálogo heredado con operaciones directas todavía no consolidadas.",
     "removalCondition": "Migrar CRUD y búsquedas a features/items/data en un PR focalizado."
   },
-  "src/pages/LegacyCatalogImport.tsx": {
-    "reason": "Importador legado aislado que requiere una migración funcional completa.",
-    "removalCondition": "Retirar el flujo legado o encapsularlo al consolidar importaciones."
-  },
   "src/pages/PrintBilling.tsx": {
     "reason": "Lectura imprimible del módulo de facturación aún incompleto.",
     "removalCondition": "Encapsular al finalizar el módulo, sin ampliar facturación en este PR."

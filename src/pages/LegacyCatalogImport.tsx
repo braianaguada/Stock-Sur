@@ -1,499 +1,80 @@
-import { normalizeSaleUnit } from '@/lib/stock-quantity';
-import { useDeferredValue, useEffect, useMemo, useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Search, Upload } from "lucide-react";
-import { useAuth } from "@/contexts/AuthContext";
+import { useMemo,useRef,useState } from "react";
+import { useMutation,useQueryClient } from "@tanstack/react-query";
+import { Upload } from "lucide-react";
 import { AppLayout } from "@/components/AppLayout";
+import { useAuth } from "@/contexts/AuthContext";
+import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import {
-  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
-} from "@/components/ui/select";
-import { useToast } from "@/hooks/use-toast";
-import { LegacyCatalogTable } from "@/features/imports/components/LegacyCatalogTable";
-import { supabase } from "@/integrations/supabase/client";
-import { cleanText, normalizeAlias } from "@/lib/clean";
-import type { ParsedRow } from "@/lib/importParserCore";
+import { Card,CardContent,CardHeader,CardTitle } from "@/components/ui/card";
+import { Select,SelectContent,SelectItem,SelectTrigger,SelectValue } from "@/components/ui/select";
+import { ClearableSearchInput } from "@/components/common/ClearableSearchInput";
 import { CompanyAccessNotice } from "@/components/common/CompanyAccessNotice";
-import { CountBadge, StatusBadge } from "@/components/common/VisualSystem";
-import { FilterToolbar, PageContainer, PageHeader } from "@/components/ui/page";
+import { MetricCard,MetricGrid } from "@/components/common/VisualSystem";
+import { ConfirmDeleteDialog } from "@/components/common/ConfirmDeleteDialog";
+import { FilterToolbar,PageContainer,PageHeader } from "@/components/ui/page";
+import { LegacyCatalogTable,type LegacyCatalogTableRow } from "@/features/imports/components/LegacyCatalogTable";
+import { clearImportAttempt,getImportReceipt,prepareImportAttempt,readImportAttempt,reviewedImportRpc } from "@/features/imports/reviewedImportApi";
+import { normalizeSaleUnit } from "@/lib/stock-quantity";
+import { cleanText } from "@/lib/clean";
+import { getErrorMessage } from "@/lib/errors";
+import { useNavigationRisk } from "@/hooks/use-navigation-risk";
 
-const LEGACY_IMPORT_DRAFT_KEY = "legacy-catalog-import-draft";
-const INITIAL_VISIBLE_ROWS = 200;
-
-type Row = {
-  id: string;
-  selected: boolean;
-  codigo: string;
-  articulo: string;
-  medida: string;
-  rubro: string;
-  marca: string;
-  searchText: string;
-};
-
-type ExtractLegacyRowsResult = {
-  rows: Row[];
-  skippedEmptyName: number;
-};
-
-type LegacyImportDraft = {
-  rows: Row[];
-  selectedIds: string[];
-  rubroFilter: string;
-  articleSearch: string;
-  sourceFileName: string | null;
-};
-
-function normalizeHeader(value: string): string {
-  return value
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .replace(/\s+/g, "")
-    .replace(/_/g, "");
+type Row=LegacyCatalogTableRow&{row_index:number;marca:string};
+type Review={row_index:number;state:"NEW"|"EXISTING"|"DUPLICATE"|"INVALID"};
+type Result={selected:number;created:number;skipped:number;operation_id:string};
+export default function LegacyCatalogImportPage(){
+ const {currentCompany,user}=useAuth();
+ return <AppLayout><LegacyWorkspace key={`${currentCompany?.id}:${user?.id}`}/></AppLayout>;
 }
-
-function extractLegacyRows(rows: ParsedRow[], headers: string[]): ExtractLegacyRowsResult {
-  const map = new Map(headers.map((header) => [normalizeHeader(header), header]));
-
-  const codigoKey = map.get("codigo");
-  const articuloKey = map.get("articulo");
-  const medidaKey = map.get("medida");
-  const rubroKey = map.get("rubro");
-  const marcaKey = map.get("marca");
-
-  if (!codigoKey || !articuloKey || !rubroKey) {
-    throw new Error("Faltan columnas requeridas: Codigo, Articulo y Rubro");
-  }
-
-  const parsedRows: Row[] = [];
-  let skippedEmptyName = 0;
-
-  rows.forEach((row, index) => {
-    const codigo = cleanText(row[codigoKey]);
-    const articulo = cleanText(row[articuloKey]);
-    const medida = medidaKey ? cleanText(row[medidaKey]) : "";
-    const rubro = rubroKey ? cleanText(row[rubroKey]) : "";
-    const marca = marcaKey ? cleanText(row[marcaKey]) : "";
-
-    if (!articulo) {
-      skippedEmptyName += 1;
-      return;
-    }
-
-    if (!codigo) return;
-
-    parsedRows.push({
-      id: `${index}-${codigo}`,
-      selected: true,
-      codigo,
-      articulo,
-      medida,
-      rubro,
-      marca,
-      searchText: [codigo, articulo, medida, rubro, marca]
-        .map((value) => value.toLowerCase())
-        .join(" "),
-    });
-  });
-
-  return { rows: parsedRows, skippedEmptyName };
-}
-
-function loadLegacyImportDraft(): LegacyImportDraft | null {
-  if (typeof window === "undefined") return null;
-
-  const raw = window.sessionStorage.getItem(LEGACY_IMPORT_DRAFT_KEY);
-  if (!raw) return null;
-
-  try {
-    const parsed = JSON.parse(raw) as Partial<LegacyImportDraft>;
-    return {
-      rows: Array.isArray(parsed.rows) ? parsed.rows : [],
-      selectedIds: Array.isArray(parsed.selectedIds) ? parsed.selectedIds : [],
-      rubroFilter: typeof parsed.rubroFilter === "string" ? parsed.rubroFilter : "all",
-      articleSearch: typeof parsed.articleSearch === "string" ? parsed.articleSearch : "",
-      sourceFileName: typeof parsed.sourceFileName === "string" ? parsed.sourceFileName : null,
-    };
-  } catch {
-    return null;
-  }
-}
-
-function clearLegacyImportDraft() {
-  if (typeof window === "undefined") return;
-  window.sessionStorage.removeItem(LEGACY_IMPORT_DRAFT_KEY);
-}
-
-async function importSelectedRows(
-  rows: Row[],
-  selectedIds: Set<string>,
-  companyId: string,
-  userId: string | null,
-) {
-  const selectedRows = rows.filter((row) => selectedIds.has(row.id));
-  if (selectedRows.length === 0) throw new Error("Selecciona al menos una fila para importar");
-
-  const selectedCodes = Array.from(new Set(selectedRows.map((row) => normalizeAlias(row.codigo)).filter(Boolean)));
-
-  const existingCodes = new Set<string>();
-  for (let i = 0; i < selectedCodes.length; i += 300) {
-    const chunk = selectedCodes.slice(i, i + 300);
-    const { data: existingAliases, error: aliasesErr } = await supabase
-      .from("item_aliases")
-      .select("alias")
-      .eq("company_id", companyId)
-      .in("alias", chunk);
-    if (aliasesErr) throw aliasesErr;
-
-    (existingAliases ?? []).forEach((alias) => {
-      existingCodes.add(normalizeAlias(alias.alias));
-    });
-  }
-
-  const seenCodes = new Set<string>();
-  const importableRows = selectedRows.filter((row) => {
-    const key = normalizeAlias(row.codigo);
-    if (!key || existingCodes.has(key) || seenCodes.has(key)) return false;
-    seenCodes.add(key);
-    return true;
-  });
-
-  let created = 0;
-  for (let i = 0; i < importableRows.length; i += 300) {
-    const batch = importableRows.slice(i, i + 300);
-    const itemsPayload = batch.map((row) => ({
-      company_id: companyId,
-      name: cleanText(row.articulo),
-      unit: normalizeSaleUnit(cleanText(row.medida)) || "un",
-      category: cleanText(row.rubro) || null,
-      brand: cleanText(row.marca) || null,
-      is_active: true,
-      created_by: userId,
-    }));
-
-    const { data: insertedItems, error: itemsErr } = await supabase
-      .from("items")
-      .insert(itemsPayload)
-      .select("id");
-    if (itemsErr) throw itemsErr;
-
-    const aliasPayload = (insertedItems ?? []).map((item, idx) => ({
-      company_id: companyId,
-      item_id: item.id,
-      alias: cleanText(batch[idx].codigo),
-      is_supplier_code: true,
-      created_by: userId,
-    }));
-
-    const validAliasPayload = aliasPayload.filter((entry) => entry.alias !== "");
-
-    if (validAliasPayload.length > 0) {
-      const { error: aliasErr } = await supabase
-        .from("item_aliases")
-        .upsert(validAliasPayload, { onConflict: "item_id,alias", ignoreDuplicates: true });
-      if (aliasErr) throw aliasErr;
-    }
-
-    created += validAliasPayload.length;
-  }
-
-  return {
-    selected: selectedRows.length,
-    skipped: selectedRows.length - importableRows.length,
-    created,
-  };
-}
-
-export default function LegacyCatalogImportPage() {
-  const { currentCompany, user } = useAuth();
-  const initialDraft = loadLegacyImportDraft();
-  const [rows, setRows] = useState<Row[]>(() => initialDraft?.rows ?? []);
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set(initialDraft?.selectedIds ?? []));
-  const [rubroFilter, setRubroFilter] = useState(initialDraft?.rubroFilter ?? "all");
-  const [articleSearch, setArticleSearch] = useState(initialDraft?.articleSearch ?? "");
-  const [sourceFileName, setSourceFileName] = useState<string | null>(initialDraft?.sourceFileName ?? null);
-  const [visibleRowsCount, setVisibleRowsCount] = useState(INITIAL_VISIBLE_ROWS);
-  const { toast } = useToast();
-  const qc = useQueryClient();
-  const deferredArticleSearch = useDeferredValue(articleSearch);
-
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-
-    if (rows.length === 0 && !sourceFileName) {
-      clearLegacyImportDraft();
-      return;
-    }
-
-    const draft: LegacyImportDraft = {
-      rows,
-      selectedIds: Array.from(selectedIds),
-      rubroFilter,
-      articleSearch,
-      sourceFileName,
-    };
-    window.sessionStorage.setItem(LEGACY_IMPORT_DRAFT_KEY, JSON.stringify(draft));
-  }, [articleSearch, rows, rubroFilter, selectedIds, sourceFileName]);
-
-  const rubros = useMemo(() => {
-    const all = new Set(rows.map((row) => row.rubro).filter(Boolean));
-    return Array.from(all).sort((a, b) => a.localeCompare(b));
-  }, [rows]);
-
-  const filteredRows = useMemo(() => {
-    const term = deferredArticleSearch.trim().toLowerCase();
-    return rows.filter((row) => {
-      const byRubro = rubroFilter === "all" || row.rubro === rubroFilter;
-      const byArticle = !term || row.searchText.includes(term);
-      return byRubro && byArticle;
-    });
-  }, [rows, rubroFilter, deferredArticleSearch]);
-
-  const visibleRows = useMemo(
-    () => filteredRows.slice(0, visibleRowsCount),
-    [filteredRows, visibleRowsCount],
-  );
-
-  useEffect(() => {
-    setVisibleRowsCount(INITIAL_VISIBLE_ROWS);
-  }, [deferredArticleSearch, rubroFilter, sourceFileName]);
-
-  const importMutation = useMutation({
-    mutationFn: async (variables: { rows: Row[]; selectedIds: Set<string> }) =>
-      importSelectedRows(variables.rows, variables.selectedIds, currentCompany!.id, user?.id ?? null),
-    onSuccess: ({ selected, skipped, created }) => {
-      clearLegacyImportDraft();
-      setRows([]);
-      setSelectedIds(new Set());
-      setRubroFilter("all");
-      setArticleSearch("");
-      setSourceFileName(null);
-      toast({
-        title: "Importacion completada",
-        description: `Seleccionadas: ${selected}. Creadas: ${created}. Omitidas: ${skipped}.`,
-      });
-    },
-    onError: (error: Error) => {
-      toast({ title: "Error al importar", description: error.message, variant: "destructive" });
-    },
-    onSettled: () => {
-      qc.invalidateQueries({ queryKey: ["items"] });
-      qc.invalidateQueries({ queryKey: ["items-count"] });
-      qc.invalidateQueries({ queryKey: ["item-aliases"] });
-    },
-  });
-
-  const onFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    try {
-      const { parseImportFile } = await import("@/lib/importParser");
-      const { headers, rows: parsedRows } = await parseImportFile(file);
-      const { rows: extractedRows, skippedEmptyName } = extractLegacyRows(parsedRows, headers);
-
-      if (skippedEmptyName > 0) {
-        toast({
-          title: "Filas omitidas",
-          description: `Se omitieron ${skippedEmptyName} fila(s) sin nombre valido.`,
-          variant: "destructive",
-        });
-      }
-
-      if (extractedRows.length === 0) {
-        setRows([]);
-        setSelectedIds(new Set());
-        setSourceFileName(file.name);
-        toast({
-          title: "Archivo sin filas importables",
-          description: "No se encontraron filas validas con Codigo y Articulo limpios.",
-          variant: "destructive",
-        });
-        return;
-      }
-
-      setRows(Array.isArray(extractedRows) ? extractedRows : []);
-      setSelectedIds(new Set(extractedRows.filter((row) => row.selected).map((row) => row.id)));
-      setRubroFilter("all");
-      setArticleSearch("");
-      setSourceFileName(file.name);
-      setVisibleRowsCount(INITIAL_VISIBLE_ROWS);
-    } catch (error) {
-      toast({
-        title: "No se pudo procesar el archivo",
-        description: error instanceof Error ? error.message : "Verifica el formato del archivo",
-        variant: "destructive",
-      });
-    }
-  };
-
-  const toggleSelection = (id: string, checked: boolean) => {
-    setSelectedIds((prev) => {
-      const next = new Set(prev);
-      if (checked) next.add(id);
-      else next.delete(id);
-      return next;
-    });
-  };
-
-  const selectFiltered = () => {
-    setSelectedIds((prev) => {
-      const next = new Set(prev);
-      filteredRows.forEach((row) => next.add(row.id));
-      return next;
-    });
-  };
-
-  const deselectAll = () => setSelectedIds(new Set());
-
-  const importSelected = async () => {
-    if (!currentCompany) {
-      toast({
-        title: "Empresa no disponible",
-        description: "Selecciona una empresa antes de importar el catalogo legacy.",
-        variant: "destructive",
-      });
-      return;
-    }
-
-    const rowsArray = Array.isArray(rows)
-      ? rows
-      : Array.isArray((rows as unknown as { rows?: Row[] })?.rows)
-        ? (rows as unknown as { rows: Row[] }).rows
-        : [];
-
-    const selected = rowsArray.filter((row) => selectedIds.has(row.id));
-    if (selected.length === 0) {
-      toast({
-        title: "No hay filas seleccionadas",
-        description: "Selecciona al menos una fila para importar.",
-        variant: "destructive",
-      });
-      return;
-    }
-
-    await importMutation.mutateAsync({ rows: rowsArray, selectedIds });
-  };
-
-  return (
-    <AppLayout>
-      <PageContainer archetype="workspace" className="page-shell">
-        {!currentCompany ? <CompanyAccessNotice description="Necesitas una empresa activa para preparar una importacion de catalogo." /> : null}
-        <PageHeader
-          eyebrow="Compras / Catalogos"
-          title="Importador de catalogo legacy"
-          variant="workspace"
-          meta={(
-            <>
-              <StatusBadge tone={rows.length > 0 ? "success" : "warning"}>1. Archivo</StatusBadge>
-              <StatusBadge tone={rows.length > 0 ? "warning" : "muted"}>2. Validacion</StatusBadge>
-            </>
-          )}
-        />
-
-        <Card className="border-border/70 shadow-none">
-          <CardHeader>
-            <CardTitle>Archivo fuente</CardTitle>
-            <CardDescription>El archivo permanece como borrador hasta que confirmes la seleccion.</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-3 rounded-xl border-2 border-dashed border-border bg-muted/20 p-6 text-center sm:p-8">
-              <Upload className="mx-auto h-8 w-8 text-muted-foreground" />
-              <p className="text-sm text-muted-foreground">Columnas requeridas: Codigo, Articulo y Rubro. Medida y Marca son opcionales</p>
-              <Input type="file" accept=".csv,.tsv,.txt,.xlsx,.xls" className="mx-auto max-w-xs" onChange={onFileUpload} />
-              {sourceFileName ? (
-                <p className="text-xs text-muted-foreground">
-                  Archivo cargado en borrador: <span className="font-medium">{sourceFileName}</span>
-                </p>
-              ) : null}
-            </div>
-          </CardContent>
-        </Card>
-
-        {rows.length > 0 ? (
-          <Card className="min-w-0 border-border/70 shadow-none">
-            <CardHeader className="flex flex-row items-start justify-between gap-3">
-              <div className="space-y-1">
-                <CardTitle>Preview y seleccion</CardTitle>
-              </div>
-              <CountBadge>{selectedIds.size} de {rows.length}</CountBadge>
-            </CardHeader>
-            <CardContent className="space-y-4 p-0">
-              <FilterToolbar className="mx-4 sm:mx-6">
-                <div className="w-full md:w-56">
-                  <Label className="sr-only">Filtrar por rubro</Label>
-                  <Select value={rubroFilter} onValueChange={setRubroFilter}>
-                    <SelectTrigger aria-label="Filtrar por rubro">
-                      <SelectValue placeholder="Todos" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">Todos</SelectItem>
-                      {rubros.map((rubro) => (
-                        <SelectItem key={rubro} value={rubro}>{rubro}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                <div className="relative w-full md:max-w-sm">
-                  <Label className="sr-only">Buscar por articulo</Label>
-                  <Search aria-hidden="true" className="absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                  <Input
-                    aria-label="Buscar por articulo"
-                    className="pl-9"
-                    value={articleSearch}
-                    onChange={(e) => setArticleSearch(e.target.value)}
-                    placeholder="Ej: Tornillo"
-                  />
-                </div>
-
-                <div className="ml-auto text-sm text-muted-foreground">
-                  {filteredRows.length} visibles
-                  {filteredRows.length !== rows.length ? ` - Filtradas: ${filteredRows.length}` : ""}
-                </div>
-              </FilterToolbar>
-
-              <div className="flex flex-wrap gap-2 px-4 sm:px-6">
-                <Button type="button" variant="outline" onClick={selectFiltered}>Seleccionar filtrados</Button>
-                <Button type="button" variant="outline" onClick={deselectAll}>Deseleccionar todo</Button>
-              </div>
-
-              <div className="max-h-[60vh] overflow-auto border-y">
-                <LegacyCatalogTable
-                  rows={visibleRows}
-                  selectedIds={selectedIds}
-                  onSelectionChange={toggleSelection}
-                />
-              </div>
-
-              {filteredRows.length > visibleRows.length ? (
-                <div className="flex flex-wrap items-center justify-between gap-3 px-4 pb-4 text-sm text-muted-foreground sm:px-6">
-                  <p>
-                    Mostrando {visibleRows.length} de {filteredRows.length} filas filtradas.
-                  </p>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => setVisibleRowsCount((current) => current + INITIAL_VISIBLE_ROWS)}
-                  >
-                    Mostrar {Math.min(INITIAL_VISIBLE_ROWS, filteredRows.length - visibleRows.length)} mas
-                  </Button>
-                </div>
-              ) : null}
-            </CardContent>
-            <div className="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-3 border-t bg-card/95 px-4 py-4 backdrop-blur sm:px-6">
-              <p className="text-sm text-muted-foreground">{selectedIds.size} filas listas para importar.</p>
-              <Button type="button" onClick={importSelected} disabled={importMutation.isPending || selectedIds.size === 0}>
-                {importMutation.isPending ? "Importando..." : "Importar seleccionados"}
-              </Button>
-            </div>
-          </Card>
-        ) : null}
-      </PageContainer>
-    </AppLayout>
-  );
+function LegacyWorkspace(){
+ const {currentCompany,user,companyRoleCodes,companyPermissionCodes}=useAuth();const {toast}=useToast();const qc=useQueryClient();
+ const allowed=Boolean(currentCompany&&user&&(companyRoleCodes.includes("admin")||companyPermissionCodes.includes("stock.edit")&&companyPermissionCodes.includes("stock.view")));
+ const scope=useMemo(()=>({companyId:currentCompany?.id??"",actorId:user?.id??"",kind:"LEGACY_CATALOG" as const}),[currentCompany?.id,user?.id]);
+ const fileRef=useRef<File|null>(null),fileSequence=useRef(0);
+ const [rows,setRows]=useState<Row[]>([]),[review,setReview]=useState<Review[]>([]),[selected,setSelected]=useState<Set<string>>(new Set());
+ const [fileName,setFileName]=useState(""),[sheet,setSheet]=useState(""),[sheets,setSheets]=useState<string[]>([]),[hidden,setHidden]=useState(0),[reading,setReading]=useState(false);
+ const [search,setSearch]=useState(""),[filter,setFilter]=useState("ALL"),[rubro,setRubro]=useState("ALL"),[limit,setLimit]=useState(50);
+ const [error,setError]=useState<string|null>(null),[confirm,setConfirm]=useState(false);
+ const [pending,setPending]=useState(()=>Boolean(readImportAttempt(scope))),[result,setResult]=useState<Result|null>(null),[absent,setAbsent]=useState(false);
+ const reviewReady=review.length===rows.length&&rows.length>0;
+ const classify=new Map(review.map(r=>[r.row_index,r.state]));
+ const display=rows.map(r=>({...r,state:classify.get(r.row_index)}));
+ const visible=display.filter(r=>(filter==="ALL"||r.state===filter)&&(rubro==="ALL"||r.rubro===rubro)&&`${r.codigo} ${r.articulo} ${r.marca} ${r.row_index}`.toLowerCase().includes(search.trim().toLowerCase()));
+ const payload=(subset:Row[])=>subset.map(r=>({row_index:r.row_index,code:r.codigo,name:r.articulo,unit:normalizeSaleUnit(r.medida)||null,category:r.rubro,brand:r.marca}));
+ const read=async(file:File,requested?:string)=>{
+  if(!allowed)return;const seq=++fileSequence.current;setReading(true);setError(null);fileRef.current=file;setFileName(file.name);setRows([]);setReview([]);setSelected(new Set());
+  try{const {parseImportFile}=await import("@/lib/importParser");const parsed=await parseImportFile(file,requested);if(seq!==fileSequence.current)return;setSheets(parsed.visibleSheets);setSheet(parsed.sheet);setHidden(parsed.hiddenRows+parsed.emptyRows);
+   const norm=(v:string)=>v.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[\s_]/g,"");
+   const columns=new Map(parsed.headers.map(h=>[norm(h),h]));
+   if(!["codigo","articulo","rubro"].every(h=>columns.has(h)))throw new Error("Faltan columnas: Código, Artículo y Rubro");
+   setRows(parsed.rows.map((r,i)=>{const val=(h:string)=>cleanText(r[columns.get(h)??""]);return {id:String(parsed.rowNumbers[i]),row_index:parsed.rowNumbers[i],codigo:val("codigo"),articulo:val("articulo"),medida:val("medida"),rubro:val("rubro"),marca:val("marca")};}));setLimit(50);
+  }catch(err){if(seq===fileSequence.current)setError(getErrorMessage(err));}finally{if(seq===fileSequence.current)setReading(false);}
+ };
+ const reviewMutation=useMutation({mutationFn:()=>reviewedImportRpc<Review[]>("review_legacy_catalog_import",{p_company_id:scope.companyId,p_rows:payload(rows)}),onSuccess:r=>{setReview(r);setSelected(new Set(r.filter(x=>x.state==="NEW").map(x=>String(x.row_index))));setError(null)},onError:e=>setError(getErrorMessage(e))});
+ const consult=useMutation({mutationFn:()=>getImportReceipt<Result>(scope),onSuccess:r=>{setResult(r);setAbsent(!r);if(r)setConfirm(false)},onError:e=>setError(getErrorMessage(e))});
+ const save=useMutation({mutationFn:async()=>{const chosen=rows.filter(r=>selected.has(r.id)&&classify.get(r.row_index)==="NEW");if(!chosen.length)throw new Error("Seleccioná altas nuevas");const pRows=payload(chosen),expected=review.filter(r=>chosen.some(c=>c.row_index===r.row_index));const id=await prepareImportAttempt(scope,pRows);setPending(true);return reviewedImportRpc<Result>("create_legacy_catalog_import",{p_company_id:scope.companyId,p_operation_id:id,p_rows:pRows,p_expected_review:expected})},onSuccess:r=>{setResult(r);setConfirm(false);toast({title:`${r.created} ítems creados`,description:"Sin costo ni movimientos de stock."});void qc.invalidateQueries();},onError:e=>setError(getErrorMessage(e))});
+ const reset=()=>{clearImportAttempt(scope);setPending(false);setAbsent(false);setResult(null);setRows([]);setReview([]);setSelected(new Set());setFileName("");setError(null);};
+ useNavigationRisk({dirty:!result&&(rows.length>0||pending),busy:save.isPending||reviewMutation.isPending,protectReload:true});
+ const updateUnit=(id:string,unit:string)=>{setRows(r=>r.map(row=>row.id===id?{...row,medida:unit}:row));setReview([]);setSelected(new Set());};
+ return <PageContainer archetype="workspace" className="page-shell"><PageHeader eyebrow="Inventario · importaciones" title="Alta de catálogo" description="Creá ítems nuevos y sus alias, sin tocar existencias ni precios."/>
+ {!allowed&&<CompanyAccessNotice description="Seleccioná una empresa y solicitá permiso de edición de stock."/>}
+ {allowed&&<>
+ {pending&&!result&&!absent&&<Card><CardContent className="p-4 space-y-2"><p>Hay un intento pendiente. Consultá si las altas se confirmaron.</p><Button variant="outline" onClick={()=>consult.mutate()} disabled={consult.isPending}>Consultar intento</Button></CardContent></Card>}
+ {pending&&!result&&absent&&<Card><CardContent className="p-4 space-y-2"><p>No hay comprobante confirmado. Repetir una carga idéntica no duplicará altas.</p><Button variant="outline" onClick={reset}>Preparar carga nuevamente</Button></CardContent></Card>}
+ {result?<Card><CardContent className="p-5 space-y-2"><CardTitle>Altas confirmadas</CardTitle><p>{result.created} creadas · {result.skipped} omitidas · {result.selected} seleccionadas. No se registró stock.</p><Button variant="outline" onClick={reset}>Nueva carga</Button></CardContent></Card>:!pending&&<>
+ <Card><CardHeader><CardTitle>Archivo fuente</CardTitle></CardHeader><CardContent className="space-y-3"><div className="rounded-lg border-2 border-dashed p-4 text-center" onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();const file=e.dataTransfer.files[0];if(file&&!reading)void read(file)}}><Upload className="mx-auto mb-2 size-7 text-muted-foreground"/><p className="text-sm">Código, Artículo y Rubro. Medida y Marca opcionales; confirmá unidades faltantes.</p><Input aria-label="Archivo para alta de catálogo" type="file" accept=".csv,.tsv,.txt,.xlsx,.xls" className="mt-3 max-w-xs mx-auto" disabled={reading} onChange={e=>{const file=e.target.files?.[0];e.target.value="";if(file)void read(file)}}/></div>{fileName&&<p>{fileName} · {hidden} filas ocultas/vacías omitidas</p>}{sheets.length>0&&<Select value={sheet} onValueChange={s=>{if(fileRef.current)void read(fileRef.current,s)}}><SelectTrigger aria-label="Hoja visible" className="max-w-xs"><SelectValue/></SelectTrigger><SelectContent>{sheets.map(s=><SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent></Select>}</CardContent></Card>
+ {rows.length>0&&<>
+ <MetricGrid>{[["Altas nuevas","NEW"],["Existentes","EXISTING"],["Duplicadas","DUPLICATE"],["Inválidas","INVALID"]].map(([label,state])=><MetricCard key={state} label={label} value={reviewReady?review.filter(r=>r.state===state).length:"—"} format="plain"/>)}</MetricGrid>
+ <Card className="min-w-0"><CardHeader><CardTitle>Revisión y selección</CardTitle><p className="text-sm text-muted-foreground">La unidad desconocida queda inválida hasta que la corrijas; los códigos existentes o duplicados no se sobreescriben.</p></CardHeader>
+ <FilterToolbar className="border-0"><div className="flex-1"><ClearableSearchInput aria-label="Buscar artículo" placeholder="Buscar producto, código o fila…" value={search} onValueChange={v=>{setSearch(v);setLimit(50)}}/></div><Select value={filter} onValueChange={v=>{setFilter(v);setLimit(50)}}><SelectTrigger aria-label="Estado de alta" className="w-full md:w-48"><SelectValue/></SelectTrigger><SelectContent><SelectItem value="ALL">Todos los estados</SelectItem><SelectItem value="NEW">Altas nuevas</SelectItem><SelectItem value="EXISTING">Existentes</SelectItem><SelectItem value="DUPLICATE">Duplicadas</SelectItem><SelectItem value="INVALID">Inválidas</SelectItem></SelectContent></Select>
+ <Select value={rubro} onValueChange={v=>{setRubro(v);setLimit(50)}}><SelectTrigger aria-label="Rubro" className="w-full md:w-48"><SelectValue/></SelectTrigger><SelectContent><SelectItem value="ALL">Todos los rubros</SelectItem>{[...new Set(rows.map(r=>r.rubro).filter(Boolean))].sort().map(category=><SelectItem key={category} value={category}>{category}</SelectItem>)}</SelectContent></Select></FilterToolbar>
+ <div className="flex flex-wrap gap-2 p-3"><Button variant="outline" disabled={reviewMutation.isPending||reading} onClick={()=>reviewMutation.mutate()}>{reviewMutation.isPending?"Verificando…":"Verificar altas"}</Button><Button variant="outline" disabled={!reviewReady} onClick={()=>setSelected(old=>new Set([...old,...visible.filter(r=>r.state==="NEW").map(r=>r.id)]))}>Seleccionar altas filtradas</Button><Button variant="ghost" onClick={()=>setSelected(new Set())}>Deseleccionar</Button></div>
+ <LegacyCatalogTable rows={visible.slice(0,limit)} selectedIds={selected} onUnitChange={updateUnit} onSelectionChange={(id,checked)=>setSelected(old=>{const next=new Set(old);if(checked)next.add(id);else next.delete(id);return next})}/>
+ <div className="flex flex-wrap items-center justify-between p-3 text-sm"><span>{Math.min(limit,visible.length)} de {visible.length} filas</span>{limit<visible.length&&<Button variant="outline" onClick={()=>setLimit(n=>n+50)}>Mostrar 50 más</Button>}</div>
+ <div className="sticky bottom-0 flex flex-wrap justify-end gap-2 border-t bg-card p-3"><Button disabled={!reviewReady||!selected.size||save.isPending} onClick={()=>setConfirm(true)}>Crear {selected.size} ítems</Button></div></Card></>}
+ </>}{error&&<p role="alert" className="text-destructive">{error}</p>}
+ </>}
+ <ConfirmDeleteDialog open={confirm} onOpenChange={setConfirm} title="Crear ítems y alias" description={`Se crearán ${selected.size} ítems nuevos. Sin entradas de stock ni actualización de costos/precios.`} confirmLabel="Crear ítems" tone="neutral" waitForResult isPending={save.isPending} onConfirm={()=>save.mutate()}/>
+ </PageContainer>;
 }

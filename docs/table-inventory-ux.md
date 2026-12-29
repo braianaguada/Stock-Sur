@@ -55,6 +55,8 @@ Contrato: list 40px cabecera / 48px fila mínima; ledger mismo estilo, 40px comp
 | settlement-expenses | src/pages/Settlements.tsx | ledger | Igual variante egresos → región y pie comunes. |
 | combo-editor-lines | src/pages/Combos.tsx | editor | Campos y acciones dispares → Table editor y estados. |
 | import-preview | src/features/imports/components/ImportsPreviewTable.tsx | import | Preview sin patrón → import canónico. |
+| import-archived-lines | src/features/imports/components/ImportVersionHistory.tsx | import | Consulta de versión archivada; no modifica precios. |
+| import-reviewed-rows | src/features/imports/components/ReviewedPriceRows.tsx | import | Revisión de cambios y vínculos antes de archivar. |
 | legacy-catalog-preview | src/features/imports/components/LegacyCatalogTable.tsx | import | Preview sin patrón → import canónico. |
 | dashboard-top-products | src/features/index/components/DashboardPeriodInsights.tsx | ledger | Ranking con padding propio → lista compacta comparativa. |
 | users-access | src/features/users/components/UsersAccessTable.tsx | list | Columnas ocultas/error falsa ausencia → todas las columnas, cards y error. |
