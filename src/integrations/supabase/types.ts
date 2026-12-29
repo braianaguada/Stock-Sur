@@ -3089,6 +3089,13 @@ export type Database = {
 
       get_stock_overview: { Args: { p_company_id: string }; Returns: Json }
       list_stock_cost_lots: { Args: { p_company_id: string; p_item_id: string }; Returns: Json }
+      list_physical_inventory_counts: { Args: { p_company_id: string; p_page: number; p_page_size: number }; Returns: Json }
+      get_physical_inventory_count: { Args: { p_company_id: string; p_count_id: string }; Returns: Json }
+      create_physical_inventory_count: { Args: { p_company_id: string; p_count_id: string; p_title: string; p_blind: boolean; p_item_ids: string[] }; Returns: string }
+      save_physical_inventory_count: { Args: { p_company_id: string; p_count_id: string; p_revision: number; p_quantities: Json }; Returns: number }
+      refresh_physical_inventory_baselines: { Args: { p_company_id: string; p_count_id: string; p_revision: number }; Returns: number }
+      apply_physical_inventory_count: { Args: { p_company_id: string; p_count_id: string; p_revision: number; p_reason: string }; Returns: Json }
+      cancel_physical_inventory_count: { Args: { p_company_id: string; p_count_id: string; p_revision: number; p_reason: string }; Returns: undefined }
       list_stock_movements_page: {
         Args: { p_company_id: string; p_search?: string; p_page?: number; p_page_size?: number }
         Returns: Json

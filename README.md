@@ -1706,3 +1706,8 @@ La migración `20261229062000` depende de `20261229061000` (`origin_line_id`), e
 Clientes con búsqueda y paginación de servidor, ficha con documentos, servicios, Caja, cuenta corriente y contacto; ocultar del listado conserva referencias e historial, no equivale a inactivar globalmente al cliente. Cuenta corriente distingue saldo total, filtros, vencido confirmado y estimaciones; registra cobros manuales con comprobante interno e idempotencia, sin crear movimientos de Caja. Las alertas usan fuentes y permisos reales, con acceso al detalle y estados de error separados de cero. No se crean reversiones monetarias nuevas ni se reescriben deudas históricas.
 
 Migración `20261229064000_customer_workspace_alerts.sql`. Validación local: `scripts/customer-workspace-fixture.mjs`, `scripts/customer-workspace-qa.sql`, `qa-fixtures/customer-workspace-browser-probe.cjs` con datos ficticios. Antes de habilitar, validar staging real con respaldo, consultas/roles, paginación, vencimientos y reintentos; no modificar producción ni facturación.
+
+
+### Stock: inventario físico (candidato a staging)
+
+Conteos parciales por SKU/nombre, lector HID, modo ciego, borradores persistentes, revisión y aplicación explícita e idempotente de diferencias. Las cantidades físicas y referencias no modifican stock hasta confirmar; se comprueba el saldo y número de movimientos bajo locks de ítem, se rechazan cambios concurrentes previos y se exige reconteo. Los ajustes conservan FIFO y motivo sin inventar costos ni tocar precios/Caja/CC/fiscal. Migración 20261229068000 requiere remitos seguros y FIFO instalados; no publicar ni habilitar sin preflight de staging y dos sesiones PostgreSQL reales. Ver [contrato y QA](docs/physical-inventory-staging.md).
