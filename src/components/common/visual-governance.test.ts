@@ -116,7 +116,9 @@ describe("visual governance", () => {
     expect(dashboardChart, "the deferred chart owns the Recharts dependency").toContain('from "recharts"');
     expect(editor).toContain("mobileFullScreen");
     expect(editor).toContain("footer={");
-    expect(editor).toContain("Opciones de documento");
+    expect(editor).toContain("<CollapsibleTrigger asChild>");
+    expect(editor).toContain("Datos de entrega y vendedor");
+    expect(editor).toContain('aria-label="Resumen y control previo"');
     expect(documentTable).toContain("<DialogActionGrid columns={2}>");
     expect(styles).toContain("md:flex-row md:flex-wrap md:items-end");
   });
