@@ -12,11 +12,11 @@ La causa técnica es un rollout aditivo: `ui/page`, `common/VisualSystem`, utili
 
 ## 1. Personalidad visual
 
-Moderna, tecnológica, enérgica, precisa, operativa, expresiva y profesional. El producto debe reconocerse por su ritmo, tipografía, acentos controlados y claridad de datos, no por decoración. Se excluyen ERP legacy, plantilla shadcn sin identidad, neón, estética gamer/crypto, glassmorphism dominante y gradientes indiscriminados.
+Minimalista, moderna, precisa, operativa y profesional. El producto debe reconocerse por su ritmo, tipografía, acentos controlados y claridad de datos, no por decoración. Se excluyen ERP legacy, plantilla shadcn sin identidad, neón, estética gamer/crypto, glassmorphism dominante y gradientes indiscriminados.
 
 ## 2. Core palette
 
-- `primary`: azul-violeta de identidad; CTA, foco y selección.
+- `primary`: color de identidad configurado por empresa; foco, links y selección. CTA neutra de alto contraste (`foreground` sobre `background`), no una nueva paleta ni un cambio de marca.
 - `brand-indigo`, `brand-cyan`, `brand-ink`: firma Stock Sur.
 - El primario no cambia por dominio. Texto y controles mantienen contraste WCAG AA.
 
@@ -48,7 +48,7 @@ Base 4 px. Escala permitida: 4, 8, 12, 16, 20, 24, 32, 40, 48. Gaps internos 8�
 
 ## 8. Radius
 
-Controles 10 px; superficies 14 px; overlays 12–16 px; pills 999 px. El radio no comunica dominio.
+Controles 8 px; superficies 10 px; overlays 12–16 px; pills 999 px. El radio no comunica dominio.
 
 ## 9. Borders
 
@@ -56,7 +56,7 @@ Un borde de 1 px con token `border`. Acento de dominio sólo en borde destacado 
 
 ## 10. Shadows
 
-`shadow-xs` para separación mínima y `shadow-lg` para overlays. Las cards estáticas no ganan shadow/hover. No mezclar shadows locales.
+`shadow-xs` sólo para separación mínima y `shadow-md` para overlays. Las cards estáticas no ganan shadow/hover. No mezclar shadows locales.
 
 ## 11. Motion
 
@@ -83,7 +83,7 @@ Shell, header y contenido: máximo 1600 px; detalle legible 1200 px; administrac
 
 ## 15. Header anatomy
 
-`standard`: eyebrow opcional, título, descripción operativa, metadata y CTA. `workspace`: lo anterior más tabs anclados. `analytical`: contexto/período/acciones y motivo gráfico sutil. No toda página necesita hero. Una sola CTA primaria; secundarias agrupadas.
+`standard`: eyebrow opcional, título, descripción operativa, metadata y CTA. `workspace`: lo anterior más tabs anclados. `analytical`: contexto/período/acciones sin marco decorativo. No toda página necesita hero. Una sola CTA primaria; secundarias agrupadas.
 
 ## 16. Tables
 
@@ -121,7 +121,7 @@ Detail drawer 480–560 px para consulta contextual breve y reversible. No susti
 
 ## 24. Feedback
 
-Cada operación crítica muestra loading, éxito, error accionable y confirmación si corresponde. Toast confirma eventos transitorios; errores que bloquean permanecen en contexto. Empty explica qué falta y ofrece CTA sólo si el usuario puede actuar.
+Cada operación crítica muestra loading, éxito, error accionable y confirmación si corresponde. `useToast` y Radix Toast son la única API transversal de avisos efímeros (default/info, success, warning, loading, destructive). Evitar interpretar todo aviso como éxito; loading se actualiza o se descarta al terminar. La confirmación transaccional permanece en contexto. Toast confirma eventos transitorios; errores que bloquean permanecen en contexto. Empty explica qué falta y ofrece CTA sólo si el usuario puede actuar.
 
 ## 25. Responsive
 
@@ -162,7 +162,7 @@ Prohibidos: una séptima arquitectura sin ADR; clases locales que redefinen dens
 
 ### CANONICAL
 
-- `AppLayout` es el único dueño del viewport autenticado, offset de navegación, gutter exterior y ancho máximo del shell.
+- `AppLayout` es el único dueño del viewport autenticado, offset de navegación, gutter exterior y ancho máximo del shell. `AppSidebar` presenta navegación lateral de 224 px con rótulos, una sola barra contextual sticky, logo de empresa, cambio de empresa, usuario, alertas y consulta rápida. En móvil la barra conserva acciones accesibles y el menú agrupado. Ctrl/Cmd+K abre búsqueda insensible a acentos, sin duplicar catálogo de rutas.
 - `ui/page.tsx` es dueño de composición: `PageContainer`, `PageHeader`, `PageTabs` y `FilterToolbar`. No define celdas, estados de dominio ni formatos de datos.
 - `common/VisualSystem.tsx` es dueño de presentación semántica reutilizable: `MetricCard/MetricGrid`, `PrimaryCell/MoneyCell`, `StatusBadge`, `CountBadge`, `InfoBadge`, `HealthBadge` y `CategoryBadge`.
 - `DataTable` es la única API para datasets operativos estándar. `index.css` provee tokens y recetas base; no es un catálogo alternativo para las rutas.

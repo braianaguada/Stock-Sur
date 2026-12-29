@@ -40,8 +40,8 @@
     --content-standard: 92.5rem;
     --content-readable: 75rem;
     --control-height: 2.5rem;
-    --surface-radius: 0.875rem;
-    --control-radius: 0.625rem;
+    --surface-radius: 0.625rem;
+    --control-radius: 0.5rem;
     --table-head-height: 2.75rem;
     --table-row-comfortable: 3.25rem;
     --table-row-compact: 2.75rem;
@@ -51,20 +51,20 @@
     --hover: 214 25% 93%;
     --focus-ring: 215 72% 38%;
     --panel: 214 31% 95%;
-    --radius: 0.75rem;
-    --radius-sm: 0.625rem;
+    --radius: 0.625rem;
+    --radius-sm: 0.5rem;
     --radius-xs: 0.5rem;
     --shadow-color: 215 45% 22% / 0.08;
-    --shadow-xs: 0 1px 2px hsl(var(--shadow-color)), 0 8px 24px hsl(215 45% 22% / 0.03);
-    --shadow-sm: 0 10px 30px hsl(var(--shadow-color));
-    --shadow-md: 0 18px 48px hsl(215 45% 22% / 0.12);
-    --sidebar-background: 220 33% 13%;
-    --sidebar-foreground: 212 18% 82%;
+    --shadow-xs: 0 1px 2px hsl(var(--shadow-color));
+    --shadow-sm: 0 3px 10px hsl(var(--shadow-color));
+    --shadow-md: 0 12px 40px hsl(215 45% 10% / 0.16);
+    --sidebar-background: 214 23% 97%;
+    --sidebar-foreground: 221 46% 12%;
     --sidebar-primary: 214 66% 36%;
     --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 220 23% 18%;
-    --sidebar-accent-foreground: 213 21% 95%;
-    --sidebar-border: 220 18% 20%;
+    --sidebar-accent: 214 26% 95%;
+    --sidebar-accent-foreground: 221 46% 12%;
+    --sidebar-border: 214 18% 88%;
     --sidebar-ring: 214 66% 36%;
     --motion-slow: 220ms;
     --ease-premium: cubic-bezier(0.22, 1, 0.36, 1);
@@ -82,18 +82,7 @@
     @apply bg-background text-foreground antialiased;
     font-family: "IBM Plex Sans", "Segoe UI", sans-serif;
     font-feature-settings: "rlig" 1, "calt" 1;
-    background-image:
-      radial-gradient(circle at 8% 0%, hsl(var(--primary) / 0.12), transparent 28%),
-      radial-gradient(circle at 92% 5%, hsl(var(--secondary) / 0.09), transparent 24%),
-      linear-gradient(180deg, hsl(var(--background)) 0%, hsl(var(--panel)) 100%);
-    background-attachment: fixed;
-  }
-
-  .dark body {
-    background-image:
-      radial-gradient(circle at 8% 0%, hsl(var(--primary) / 0.16), transparent 30%),
-      radial-gradient(circle at 92% 4%, hsl(var(--secondary) / 0.12), transparent 26%),
-      linear-gradient(180deg, hsl(var(--background)) 0%, hsl(var(--panel) / 0.72) 100%);
+    background-image: none;
   }
 
   #root {
@@ -154,11 +143,31 @@
 
 @layer components {
   .app-shell {
-    @apply min-h-screen bg-transparent;
+    @apply min-h-screen bg-card;
+  }
+
+  .app-sidebar {
+    background: hsl(var(--sidebar-background));
+  }
+
+  .app-nav-link {
+    @apply flex min-h-8 w-full items-center gap-2.5 rounded-md px-3 py-1.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1;
+  }
+
+  .app-nav-link-active {
+    @apply bg-accent font-semibold text-foreground;
+  }
+
+  .app-nav-link-active > svg {
+    color: hsl(var(--primary));
+  }
+
+  .app-topbar {
+    border-color: hsl(var(--border));
   }
 
   .page-shell {
-    @apply space-y-8;
+    @apply space-y-5;
   }
 
   .domain-core {
@@ -232,55 +241,21 @@
   }
 
   .page-hero {
-    @apply relative overflow-hidden rounded-[calc(var(--radius)+0.35rem)] border px-5 py-5 sm:px-6;
-    border-color: hsl(var(--domain-accent) / 0.16);
-    background:
-      linear-gradient(115deg, hsl(var(--domain-accent-soft) / 0.92), hsl(var(--card) / 0.82) 58%, hsl(var(--domain-secondary) / 0.07)),
-      hsl(var(--card));
-  }
-
-  .page-hero-analytical {
-    background:
-      radial-gradient(circle at 92% 0%, hsl(var(--domain-secondary) / 0.12), transparent 30%),
-      linear-gradient(115deg, hsl(var(--domain-accent-soft) / 0.92), hsl(var(--card) / 0.86) 62%),
-      hsl(var(--card));
-  }
-
-  .dark .page-hero,
-  .dark .page-hero-analytical {
+    @apply relative pb-3;
+    background: transparent;
     border-color: hsl(var(--border));
-    background:
-      radial-gradient(circle at 100% 0%, hsl(var(--secondary) / 0.08), transparent 26%),
-      radial-gradient(circle at 0% 100%, hsl(var(--primary) / 0.07), transparent 30%),
-      hsl(var(--card));
-    box-shadow: var(--shadow-xs);
-  }
-
-  .page-hero::before {
-    content: "";
-    @apply pointer-events-none absolute inset-y-0 left-0 w-1;
-    background: linear-gradient(180deg, hsl(var(--domain-accent)), hsl(var(--domain-secondary)));
   }
 
   .page-eyebrow {
-    @apply inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-semibold uppercase tracking-[0.1em];
-    border-color: hsl(var(--domain-accent) / 0.22);
-    background-color: hsl(var(--domain-accent) / 0.09);
-    color: hsl(var(--domain-accent-strong));
-  }
-
-  .dark .page-eyebrow {
-    border-color: hsl(var(--primary) / 0.32);
-    background-color: hsl(var(--primary) / 0.12);
-    color: hsl(var(--foreground));
+    @apply text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground;
   }
 
   .page-title {
-    @apply text-3xl font-extrabold tracking-tight text-foreground lg:text-[2.25rem];
+    @apply text-[1.75rem] font-bold leading-tight tracking-tight text-foreground lg:text-[2rem];
   }
 
   .page-description {
-    @apply max-w-3xl text-sm leading-6 text-muted-foreground lg:text-[15px];
+    @apply max-w-3xl text-sm leading-5 text-muted-foreground;
   }
 
   .surface-card {
@@ -294,23 +269,13 @@
   }
 
   .filter-strip {
-    @apply flex flex-col gap-3 rounded-[calc(var(--radius)+0.15rem)] border border-border/55 p-4 shadow-[var(--shadow-xs)] md:flex-row md:flex-wrap md:items-end;
-    background-color: hsl(var(--card) / 0.72);
-    border-top-color: hsl(var(--domain-accent) / 0.28);
+    @apply flex flex-col gap-2 rounded-[var(--radius)] border border-border px-3 py-2 md:flex-row md:flex-wrap md:items-end;
+    background-color: hsl(var(--card));
   }
 
   .cash-signal-surface {
-    border-color: hsl(var(--domain-accent) / 0.26);
-    background:
-      radial-gradient(circle at 8% 0%, hsl(var(--domain-secondary) / 0.14), transparent 34%),
-      linear-gradient(125deg, hsl(var(--domain-accent-soft) / 0.94), hsl(var(--card)) 62%);
-  }
-
-  .dark .cash-signal-surface {
     border-color: hsl(var(--border));
-    background:
-      radial-gradient(circle at 100% 0%, hsl(var(--secondary) / 0.08), transparent 28%),
-      hsl(var(--card));
+    background: hsl(var(--card));
   }
 
   .domain-icon-tile {
@@ -344,45 +309,13 @@
   }
 
   .dashboard-panel {
-    @apply overflow-hidden rounded-[1.35rem] border border-border/65;
-    background:
-      linear-gradient(145deg, hsl(var(--card) / 0.96), hsl(var(--card) / 0.84));
-    box-shadow:
-      inset 0 1px 0 hsl(0 0% 100% / 0.65),
-      0 10px 30px hsl(218 38% 24% / 0.06);
-    backdrop-filter: blur(8px);
+    @apply overflow-hidden rounded-[var(--radius)] border border-border bg-card;
   }
 
   .dashboard-terrain {
-    position: relative;
-    isolation: isolate;
-    background:
-      radial-gradient(ellipse at 20% 52%, hsl(var(--brand-cyan) / 0.22), transparent 33%),
-      radial-gradient(ellipse at 51% 52%, hsl(var(--brand-indigo) / 0.24), transparent 35%),
-      radial-gradient(ellipse at 82% 48%, hsl(var(--primary) / 0.17), transparent 34%),
-      linear-gradient(135deg, hsl(var(--background) / 0.72), hsl(var(--card) / 0.9));
+    @apply relative bg-card;
   }
 
-  .dashboard-terrain::before,
-  .dashboard-terrain::after {
-    content: "";
-    pointer-events: none;
-    position: absolute;
-    inset: 10% 3%;
-    z-index: -1;
-    border: 1px solid hsl(var(--primary) / 0.15);
-    border-radius: 44% 56% 48% 52% / 48% 43% 57% 52%;
-    box-shadow:
-      0 0 0 10px hsl(var(--primary) / 0.035),
-      0 0 0 22px hsl(var(--brand-indigo) / 0.025),
-      0 0 0 36px hsl(var(--brand-cyan) / 0.018);
-  }
-
-  .dashboard-terrain::after {
-    inset: 20% 10%;
-    border-color: hsl(var(--brand-cyan) / 0.18);
-    transform: rotate(-1.5deg);
-  }
 }
 
 @keyframes route-enter {

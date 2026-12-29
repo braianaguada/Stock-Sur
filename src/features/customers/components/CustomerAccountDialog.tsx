@@ -23,7 +23,7 @@ const money = new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS
 
 export function CustomerAccountDialog({ open, companyId, customer, onOpenChange, onToast }: Props) {
   const [openCredit, setOpenCredit] = useState(false);
-  const { summary, entries, isLoading, refetch } = useCustomerAccountData(companyId, customer?.id);
+  const { summary, entries, isLoading, error, refetch } = useCustomerAccountData(companyId, customer?.id);
 
   return (
     <>
@@ -44,11 +44,11 @@ export function CustomerAccountDialog({ open, companyId, customer, onOpenChange,
           <div className="grid gap-3 md:grid-cols-3">
             <div className="rounded-lg border p-4">
               <div className="text-xs uppercase tracking-[0.18em] text-muted-foreground">Saldo</div>
-              <div className="mt-2 text-2xl font-semibold">{money.format(summary?.balance ?? 0)}</div>
+              <div className="mt-2 text-2xl font-semibold">{isLoading || error ? "—" : money.format(summary?.balance ?? 0)}</div>
             </div>
             <div className="rounded-lg border p-4">
               <div className="text-xs uppercase tracking-[0.18em] text-muted-foreground">Movimientos</div>
-              <div className="mt-2 text-2xl font-semibold">{summary?.movements_count ?? 0}</div>
+              <div className="mt-2 text-2xl font-semibold">{isLoading || error ? "—" : summary?.movements_count ?? 0}</div>
             </div>
             <div className="rounded-lg border p-4">
               <div className="text-xs uppercase tracking-[0.18em] text-muted-foreground">Último movimiento</div>
@@ -66,7 +66,7 @@ export function CustomerAccountDialog({ open, companyId, customer, onOpenChange,
               <RefreshCw className="mr-2 h-4 w-4" />
               Refrescar
             </Button>
-            <Button onClick={() => setOpenCredit(true)} disabled={customer?.is_occasional}>
+            <Button onClick={() => setOpenCredit(true)} disabled={!customer || customer.is_occasional || Boolean(error) || isLoading}>
               Registrar cobro
             </Button>
           </div>
@@ -83,14 +83,15 @@ export function CustomerAccountDialog({ open, companyId, customer, onOpenChange,
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {!isLoading && entries.length === 0 ? (
+                {error || isLoading ? <TableRow><TableCell colSpan={5} className="py-8 text-center">{error ? "No se pudieron cargar los movimientos. Refrescá para reintentar." : "Cargando movimientos…"}</TableCell></TableRow> : null}
+                {!error && !isLoading && entries.length === 0 ? (
                   <TableRow>
                     <TableCell colSpan={5} className="py-10 text-center text-muted-foreground">
                       No hay movimientos para mostrar
                     </TableCell>
                   </TableRow>
                 ) : null}
-                {entries.map((entry) => (
+                {!error && !isLoading && entries.map((entry) => (
                   <TableRow key={entry.id}>
                     <TableCell>{formatBusinessDate(entry.business_date)}</TableCell>
                     <TableCell>

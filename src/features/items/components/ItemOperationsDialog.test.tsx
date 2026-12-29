@@ -1,0 +1,74 @@
+import "@testing-library/jest-dom/vitest";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { Item } from "../types";
+import { ItemOperationsDialog } from "./ItemOperationsDialog";
+const mocks = vi.hoisted(() => ({ from: vi.fn(), rpc: vi.fn(), update: vi.fn(), insert: vi.fn() }));
+vi.mock("@/integrations/supabase/client", () => ({ supabase: { from: mocks.from, rpc: mocks.rpc } }));
+const item: Item = {
+  id: "fixture-item", sku: "10001", name: "Caño de cobre", supplier: null, brand: null, model: null,
+  attributes: null, unit: "m", category: null, demand_profile: "LOW", demand_monthly_estimate: null, is_active: true,
+};
+const snapshot = {
+  price_list_id: "fixture-list", calculated_price: 20630.50, base_cost: 10000, final_price_override: 19900,
+  manual_price_enabled: true, manual_price_note: "Vigente", needs_recalculation: false,
+  price_lists: { name: "Consumidor Final", flete_pct: 10, utilidad_pct: 55, impuesto_pct: 21 },
+};
+beforeEach(() => {
+  vi.clearAllMocks();
+  sessionStorage.clear();
+  mocks.rpc.mockResolvedValue({ data: {}, error: null });
+  mocks.from.mockImplementation((table: string) => {
+    const result = { data: table === "price_list_items" ? [snapshot] : [], error: null };
+    const builder: Record<string, unknown> = {};
+    for (const method of ["select", "eq", "order", "limit"]) builder[method] = () => builder;
+    builder.maybeSingle = () => Promise.resolve({ data: table === "item_pricing_base" ? {base_cost:10000} : null, error: null });
+    builder.update = (...args: unknown[]) => { mocks.update(...args); return builder; };
+    builder.insert = mocks.insert;
+    builder.single = () => Promise.resolve({ data: {item_id:item.id}, error: null });
+    builder.then = (resolve: (value: unknown) => unknown) => Promise.resolve(result).then(resolve);
+    return builder;
+  });
+});
+function setup(overrides: Partial<Parameters<typeof ItemOperationsDialog>[0]> = {}) {
+  const qc = new QueryClient({defaultOptions:{queries:{retry:false}}});
+  const onClose = vi.fn();
+  const user = userEvent.setup();
+  render(<QueryClientProvider client={qc}><ItemOperationsDialog item={item} companyId="fixture-company" userId="fixture-user" canPrice canPriceEdit canStock canStockEdit stock={2} rounding={{enabled:true,increment:500}} onClose={onClose} {...overrides}/></QueryClientProvider>);
+  return {user,onClose};
+}
+describe("item operational sheet", () => {
+  it("shows existing list, protects its override in cost preview, and returns a failure without losing the draft", async () => {
+    mocks.rpc.mockResolvedValue({error:new Error("network")});
+    const {user} = setup();
+    expect(await screen.findByText("Consumidor Final")).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Nuevo costo"), "12000");
+    expect(screen.getByText(/Particular protegido/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button",{name:"Guardar costo"}));
+    expect(await screen.findByRole("alert")).toHaveTextContent("No se pudo confirmar");
+    expect(screen.getByLabelText("Nuevo costo")).toHaveValue(12000);
+    expect(mocks.rpc).toHaveBeenCalledWith("update_item_base_cost", {p_company_id:"fixture-company",p_item_id:"fixture-item",p_base_cost:12000});
+  });
+  it("can edit a particular price from the same sheet, preserving its note", async () => {
+    const {user} = setup();
+    await user.click(await screen.findByRole("button",{name:"Cambiar precio"}));
+    const input=screen.getByLabelText("Importe particular");
+    await user.clear(input);
+    await user.type(input,"21500");
+    await user.click(screen.getByRole("button",{name:"Guardar precio"}));
+    expect(await screen.findByText("Precio de lista actualizado.")).toBeInTheDocument();
+    const [payload]=mocks.update.mock.calls[0];
+    expect(payload).toMatchObject({manual_price_enabled:true,final_price_override:21500});
+    expect(payload).not.toHaveProperty("manual_price_note");
+  });
+  it("does not request pricing data or enable unauthorized controls", async () => {
+    const {user,onClose}=setup({canPrice:false,canPriceEdit:false,canStock:false,canStockEdit:false});
+    expect(screen.getByText("Sin permiso para consultar precios.")).toBeInTheDocument();
+    expect(screen.getByText("Sin permiso para consultar stock.")).toBeInTheDocument();
+    expect(mocks.from).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button",{name:"Terminar"}));
+    await waitFor(()=>expect(onClose).toHaveBeenCalledOnce());
+  });
+});

@@ -125,7 +125,7 @@ const basePriceRow: PriceListItemRow = {
 
 describe("document submission intents", () => {
   it.each(["SAVE_DRAFT", "ISSUE_REMITO"] as const)("%s reuses the remito converted from a budget", async (intent) => {
-    vi.mocked(supabase.rpc).mockReset().mockResolvedValue({ data: null, error: null, count: null, status: 200, statusText: "OK" });
+    vi.mocked(supabase.rpc).mockReset().mockResolvedValueOnce({ data: "converted-remito", error: null, count: null, status: 200, statusText: "OK" }).mockResolvedValue({ data: null, error: null, count: null, status: 200, statusText: "OK" });
     const onRemitoIssued = vi.fn();
     const { result } = renderHook(() => useDocumentsMutations({
       currentCompanyId: "company-1", userId: "user-1",
@@ -139,11 +139,12 @@ describe("document submission intents", () => {
     let outcome: unknown;
     await act(async () => { outcome = await result.current.upsertDraftMutation.mutateAsync(intent); });
     expect(outcome).toEqual({ intent, documentId: "converted-remito", issued: intent === "ISSUE_REMITO", issueError: null });
+    expect(supabase.rpc).toHaveBeenNthCalledWith(1, "save_document_draft_atomic", expect.objectContaining({ p_document_id: "converted-remito", p_company_id: "company-1", p_lines: [expect.objectContaining({ item_id: "item-1" })] }));
     if (intent === "ISSUE_REMITO") {
-      expect(supabase.rpc).toHaveBeenCalledExactlyOnceWith("issue_document", { p_document_id: "converted-remito" });
+      expect(supabase.rpc).toHaveBeenNthCalledWith(2, "issue_document", { p_document_id: "converted-remito" });
       expect(onRemitoIssued).toHaveBeenCalledExactlyOnceWith("converted-remito");
     } else {
-      expect(supabase.rpc).not.toHaveBeenCalled();
+      expect(supabase.rpc).toHaveBeenCalledTimes(1);
       expect(onRemitoIssued).not.toHaveBeenCalled();
     }
   });
@@ -161,12 +162,28 @@ describe("document submission intents", () => {
     expect(supabase.rpc).not.toHaveBeenCalled();
   });
 
+  it("does not create a second draft or claim emission failed after an unknown issuance result", async () => {
+    const toast=vi.fn(), close=vi.fn(), onRemitoIssued=vi.fn();
+    vi.mocked(supabase.rpc).mockReset().mockResolvedValueOnce({ data: "doc-1", error: null, count: null, status: 200, statusText: "OK" }).mockRejectedValueOnce(new Error("transport"));
+    const { result } = renderHook(() => useDocumentsMutations({
+      currentCompanyId: "company-1", userId: "user-1", documents: [], customers: [], technicians: [], serviceOptions: [],
+      lines: [baseLine], draftForm: { ...baseDraftForm, doc_type: "REMITO", recipient_type:"OCCASIONAL", customer_name:"Cliente ocasional" },
+      totalDraft: 2512.7, editingDocId: null, priceByItem: new Map([["item-1",1256.35]]),
+      priceListItemByItemId: new Map([["item-1",basePriceRow]]), resetDraftForm:vi.fn(),setDialogOpen:close,toast,onRemitoIssued,
+    }));
+    await expect(result.current.upsertDraftMutation.mutateAsync("ISSUE_REMITO")).resolves.toMatchObject({documentId:"doc-1",issueStatusUnknown:true,issued:false});
+    expect(supabase.rpc).toHaveBeenCalledTimes(2);
+    expect(onRemitoIssued).not.toHaveBeenCalled();
+    expect(close).toHaveBeenCalledWith(false);
+    expect(toast).toHaveBeenCalledWith(expect.objectContaining({title:"Documento guardado; emisión sin confirmar"}));
+  });
+
   it.each([
     ["SAVE_DRAFT", "PRESUPUESTO", null],
     ["SEND_BUDGET", "PRESUPUESTO", "transition_document_status"],
     ["ISSUE_REMITO", "REMITO", "issue_document"],
   ] as const)("routes %s through the correct operation", async (intent, docType, rpcName) => {
-    vi.mocked(supabase.rpc).mockReset().mockResolvedValue({ data: null, error: null, count: null, status: 200, statusText: "OK" });
+    vi.mocked(supabase.rpc).mockReset().mockResolvedValueOnce({ data: "doc-1", error: null, count: null, status: 200, statusText: "OK" }).mockResolvedValue({ data: null, error: null, count: null, status: 200, statusText: "OK" });
     const { result } = renderHook(() => useDocumentsMutations({
       currentCompanyId: "company-1", userId: "user-1", documents: [], customers: [], technicians: [], serviceOptions: [],
       lines: [baseLine], draftForm: { ...baseDraftForm, doc_type: docType, recipient_type: "OCCASIONAL", customer_name: "Cliente ocasional" },
@@ -178,7 +195,7 @@ describe("document submission intents", () => {
     await act(async () => { outcome = await result.current.upsertDraftMutation.mutateAsync(intent); });
     expect(outcome).toEqual({ intent, documentId: "doc-1", issued: intent === "ISSUE_REMITO", issueError: null });
     if (rpcName) expect(supabase.rpc).toHaveBeenCalledWith(rpcName, intent === "SEND_BUDGET" ? { p_document_id: "doc-1", p_target_status: "ENVIADO" } : { p_document_id: "doc-1" });
-    else expect(supabase.rpc).not.toHaveBeenCalled();
+    else expect(supabase.rpc).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -12,6 +12,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { useAuth } from "@/contexts/AuthContext";
+import { usableDashboardActions } from "@/features/index/dashboard-insights";
 import { useDashboardStats } from "@/features/index/hooks/useDashboardStats";
 import {
   buildOperationalNotifications,
@@ -32,12 +33,13 @@ export function OperationalNotificationCenter() {
   const { dashboard, error, isLoading, isFetching, refetch } = useDashboardStats({
     companyId: currentCompany?.id,
   });
-  const notifications = buildOperationalNotifications(dashboard.actions, {
+  const notifications = buildOperationalNotifications(usableDashboardActions(dashboard), {
     roles,
     companyRoleCodes,
     companyPermissionCodes,
   });
   const pendingCount = countOperationalPendings(notifications);
+  const countAvailable = !isLoading && !error;
   const badge = pendingCount > 99 ? "99+" : String(pendingCount);
 
   if (!currentCompany || loading) return null;
@@ -50,10 +52,10 @@ export function OperationalNotificationCenter() {
           variant="outline"
           size="icon"
           className="relative rounded-full bg-background/90"
-          aria-label={pendingCount > 0 ? `Alertas operativas: ${pendingCount} pendientes` : "Alertas operativas: sin pendientes"}
+          aria-label={!countAvailable ? "Alertas operativas: estado pendiente de verificar" : isFetching ? "Alertas operativas: actualizando" : pendingCount > 0 ? `Alertas operativas: ${pendingCount} pendientes` : "Alertas operativas: sin pendientes visibles"}
         >
           <Bell className="h-4 w-4" />
-          {pendingCount > 0 ? (
+          {countAvailable && pendingCount > 0 ? (
             <div className="absolute -right-2 -top-2">
               <StatusBadge tone="danger">{badge}</StatusBadge>
             </div>
@@ -70,7 +72,7 @@ export function OperationalNotificationCenter() {
 
         <div className="flex items-center justify-between gap-3 border-y py-3">
           <div>
-            <p className="text-sm font-semibold">{pendingCount} pendientes en {notifications.length} categorías</p>
+            <p className="text-sm font-semibold">{countAvailable ? `${pendingCount} pendientes en ${notifications.length} categorías` : "Conteo por verificar"}</p>
           </div>
           <Button type="button" variant="ghost" size="sm" onClick={() => void refetch()} disabled={isFetching}>
             {isFetching ? <Loader2 className="animate-spin" /> : <RefreshCw />}
@@ -78,6 +80,7 @@ export function OperationalNotificationCenter() {
           </Button>
         </div>
 
+        {dashboard.capabilities.cash === undefined && countAvailable ? <p className="text-xs text-muted-foreground">Algunos contadores requieren el cálculo actualizado.</p> : null}
         {isLoading ? (
           <div className="flex min-h-36 items-center justify-center gap-2 text-sm text-muted-foreground">
             <Loader2 className="h-4 w-4 animate-spin" /> Revisando pendientes…
@@ -89,7 +92,7 @@ export function OperationalNotificationCenter() {
         ) : notifications.length === 0 ? (
           <div className="flex min-h-40 flex-col items-center justify-center rounded-xl border border-dashed p-6 text-center">
             <CheckCircle2 className="mb-3 h-8 w-8 text-emerald-600" />
-            <p className="font-semibold">No hay pendientes accionables</p>
+            <p className="font-semibold">No hay pendientes visibles</p>
           </div>
         ) : (
           <div className="space-y-3">

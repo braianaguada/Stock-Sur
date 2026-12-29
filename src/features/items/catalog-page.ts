@@ -6,6 +6,11 @@ export type CatalogPageItem = Item & {
   base_cost: number | null;
   main_price_original: number | null;
   main_price_list_name: string | null;
+  main_price_override?: number | null;
+  main_price_manual_enabled?: boolean | null;
+  main_price_freight_pct?: number | null;
+  main_price_tax_pct?: number | null;
+  main_price_pending?: boolean | null;
 };
 export type CatalogPage = {
   items: CatalogPageItem[];

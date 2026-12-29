@@ -25,6 +25,7 @@ export default function PublicServiceDocumentPage() {
   }, []);
 
   if (query.isLoading) return <PublicMessage title="Cargando presupuesto..." />;
+  if (query.isError) return <PublicMessage title="No se pudo cargar el presupuesto" onRetry={() => void query.refetch()} />;
   if (!payload || payload.status === "not_found") return <PublicMessage title="Presupuesto no encontrado" />;
   if (payload.status === "revoked") return <PublicMessage title="Este presupuesto ya no esta disponible" />;
   if (payload.status === "expired") return <PublicMessage title="Este link expiro" />;
@@ -76,11 +77,11 @@ export default function PublicServiceDocumentPage() {
   );
 }
 
-function PublicMessage({ title }: { title: string }) {
+function PublicMessage({ title, onRetry }: { title: string; onRetry?: () => void }) {
   return (
     <main className="flex min-h-screen items-center justify-center bg-slate-100 p-6">
       <section className="rounded-xl border bg-white px-6 py-5 text-center shadow-sm">
-        <h1 className="text-lg font-semibold text-slate-950">{title}</h1>
+        <h1 className="text-lg font-semibold text-slate-950">{title}</h1>{onRetry ? <Button className="mt-4" onClick={onRetry}>Reintentar</Button> : null}
       </section>
     </main>
   );

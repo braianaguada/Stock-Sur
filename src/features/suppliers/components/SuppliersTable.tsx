@@ -11,12 +11,14 @@ import type { Supplier } from "@/features/suppliers/types";
 export function SuppliersTable(props: {
   suppliers: Supplier[];
   isLoading: boolean;
+  errorMessage?: string;
+  onRetry?: () => void;
   onOpenCatalog: (supplier: Supplier) => void;
   onOpenEdit: (supplier: Supplier) => void;
   onDelete: (supplier: Supplier) => void;
   onRestore: (supplierId: string) => void;
 }) {
-  const { suppliers, isLoading, onOpenCatalog, onOpenEdit, onDelete, onRestore } = props;
+  const { suppliers, isLoading, errorMessage, onRetry, onOpenCatalog, onOpenEdit, onDelete, onRestore } = props;
 
   const columns = useMemo<ColumnDef<Supplier, unknown>[]>(() => [
     {
@@ -94,6 +96,8 @@ export function SuppliersTable(props: {
           data={suppliers}
           isLoading={isLoading}
           loadingMessage="Cargando proveedores..."
+          errorMessage={errorMessage}
+          onRetry={onRetry}
           emptyMessage="No hay proveedores que coincidan con los filtros."
         />
       </CardContent>

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { DataState } from "@/components/common/DataState";
 import { Button } from "@/components/ui/button";
 import { EntityDialog } from "@/components/common/EntityDialog";
 import { formatBusinessDate, formatDateTime } from "@/lib/formatters";
@@ -14,6 +15,8 @@ type CashClosurePreviewDialogProps = {
   selectedClosurePreview: CashClosureHistoryRow | null;
   selectedClosureMovements: CashMovementRow[];
   onPrint: () => void;
+  error?: unknown;
+  loading?: boolean;
 };
 
 export function CashClosurePreviewDialog({
@@ -22,6 +25,8 @@ export function CashClosurePreviewDialog({
   selectedClosurePreview,
   selectedClosureMovements,
   onPrint,
+  error,
+  loading,
 }: CashClosurePreviewDialogProps) {
   const PAGE_SIZE_OPTIONS = [10, 25, 50] as const;
   const [page, setPage] = useState(1);
@@ -45,12 +50,12 @@ export function CashClosurePreviewDialog({
       contentClassName="flex max-h-[90vh] max-w-5xl flex-col overflow-hidden"
       footer={(
         <>
-          <Button variant="outline" onClick={onPrint}>Imprimir</Button>
+          <Button variant="outline" disabled={Boolean(error || loading || !selectedClosurePreview)} onClick={onPrint}>Imprimir</Button>
           <Button variant="outline" onClick={() => onOpenChange(false)}>Cerrar</Button>
         </>
       )}
     >
-      {selectedClosurePreview ? (
+      {error ? <DataState variant="error" title="No se pudieron verificar los movimientos del cierre" description="Cerrá y volvé a abrir el resumen para reintentar." /> : loading ? <DataState variant="loading" title="Cargando movimientos del cierre" /> : selectedClosurePreview ? (
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto pr-2">
           <div className="rounded-2xl border border-border/60 bg-gradient-to-br from-card via-card to-[hsl(var(--panel))]/30 p-5">
             <div className="mb-4 flex items-start justify-between gap-4">
@@ -110,13 +115,11 @@ export function CashClosurePreviewDialog({
             <div className="mt-3 grid gap-3 md:grid-cols-2">
               <div className="rounded-2xl border border-border/60 bg-background/80 p-4">
                 <p className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground">Efectivo real</p>
-                <div className="mt-3 h-14 rounded-xl border border-dashed border-border/80 bg-[hsl(var(--panel))]/40" />
-                <p className="mt-2 text-sm text-muted-foreground">Completa responsable de caja.</p>
+                {selectedClosurePreview.counted_cash_total == null ? <p className="mt-2 text-sm text-muted-foreground">Sin conteo físico registrado.</p> : <AmountDisplay value={Number(selectedClosurePreview.counted_cash_total)} size="sm" className="mt-2" />}
               </div>
               <div className="rounded-2xl border border-warning/18 bg-warning/10 p-4">
                 <p className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground">Diferencia</p>
-                <div className="mt-3 h-14 rounded-xl border border-dashed border-warning/30 bg-warning/8" />
-                <p className="mt-2 text-sm text-muted-foreground">Se completa a mano al momento del control.</p>
+                {selectedClosurePreview.cash_difference == null ? <p className="mt-2 text-sm text-muted-foreground">Sin diferencia registrada.</p> : <AmountDisplay value={Number(selectedClosurePreview.cash_difference)} size="sm" className="mt-2" />}
               </div>
             </div>
 
@@ -141,7 +144,7 @@ export function CashClosurePreviewDialog({
                   pageSize={pageSize}
                   pageSizeOptions={PAGE_SIZE_OPTIONS}
                   onPageChange={setPage}
-                  onPageSizeChange={setPageSize}
+                  onPageSizeChange={(value) => { if (value === 10 || value === 25 || value === 50) setPageSize(value); }}
                   itemLabel="movimientos"
                 />
               </div>

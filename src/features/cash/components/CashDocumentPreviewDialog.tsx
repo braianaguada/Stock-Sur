@@ -187,7 +187,7 @@ export function CashDocumentPreviewDialog(props: CashDocumentPreviewDialogProps)
                               <div className="flex items-start justify-between gap-3">
                                 <div className="min-w-0">
                                   <p className="text-sm font-semibold leading-5 text-foreground">{described.title}</p>
-                                  <p className="mt-1 text-sm leading-5 text-muted-foreground">{described.detail}</p>
+                                  {"detail" in described && typeof described.detail === "string" ? <p className="mt-1 text-sm leading-5 text-muted-foreground">{described.detail}</p> : null}
                                 </div>
                                 <div className="shrink-0 text-right">
                                   <InfoBadge>

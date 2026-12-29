@@ -18,7 +18,7 @@ function isValidatedFiscalProfile(profile: CustomerFiscalProfile | null | undefi
   return profile?.validation_status === "VALIDATED_AUTO";
 }
 
-export function canUseCustomerForInvoiceA(customer: Customer | null | undefined, fiscalProfile: CustomerFiscalProfile | null | undefined) {
+export function canUseCustomerForInvoiceA(customer: Pick<Customer, "is_occasional"> | null | undefined, fiscalProfile: CustomerFiscalProfile | null | undefined) {
   const reasons: string[] = [];
 
   if (!customer) reasons.push("Factura A exige cliente obligatorio.");

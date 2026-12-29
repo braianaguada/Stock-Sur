@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { AppErrorBoundary } from "@/components/AppErrorBoundary";
 
-function BrokenComponent() {
+function BrokenComponent(): never {
   throw new Error("Boom de prueba");
 }
 
@@ -17,7 +17,8 @@ describe("AppErrorBoundary", () => {
     );
 
     expect(screen.getByRole("heading", { name: /la pantalla encontró un error/i })).toBeInTheDocument();
-    expect(screen.getByText(/boom de prueba/i)).toBeInTheDocument();
+    expect(screen.queryByText(/boom de prueba/i)).not.toBeInTheDocument();
+    expect(screen.getByText(/verificá si ya se registró/i)).toBeInTheDocument();
 
     consoleError.mockRestore();
   });

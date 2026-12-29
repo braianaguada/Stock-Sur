@@ -88,4 +88,20 @@ describe("manual purchase order editor", () => {
     expect(screen.getAllByRole("button", { name: "Guardar borrador" })[0]).toBeDisabled();
     expect(mocks.save).not.toHaveBeenCalled();
   });
+  it("returns without confirmation when untouched; warns and preserves a changed draft", () => {
+    setup();
+    fireEvent.click(screen.getByRole("button", { name: "Volver al listado" }));
+    expect(mocks.navigate).toHaveBeenCalledWith("/purchase-orders");
+    mocks.navigate.mockClear();
+    fireEvent.change(screen.getByLabelText("Descripción 1"), { target: { value: "Borrador" } });
+    fireEvent.click(screen.getByRole("button", { name: "Volver al listado" }));
+    expect(screen.getByRole("alertdialog")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Seguir editando" }));
+    expect(screen.getByLabelText("Descripción 1")).toHaveValue("Borrador");
+    expect(mocks.navigate).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Volver al listado" }));
+    fireEvent.click(screen.getByRole("button", { name: "Descartar y volver" }));
+    expect(mocks.navigate).toHaveBeenCalledWith("/purchase-orders");
+  });
+
 });

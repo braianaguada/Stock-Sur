@@ -24,6 +24,7 @@ export default function PublicDocumentPage() {
   }, []);
 
   if (query.isLoading) return <PublicMessage title="Cargando documento..." />;
+  if (query.isError) return <PublicMessage title="No se pudo cargar el documento" onRetry={() => void query.refetch()} />;
   if (!payload || payload.status === "not_found") return <PublicMessage title="Documento no encontrado" />;
   if (payload.status === "revoked") return <PublicMessage title="Este documento ya no está disponible" />;
   if (payload.status === "expired") return <PublicMessage title="Este link expiró" />;
@@ -70,6 +71,6 @@ export default function PublicDocumentPage() {
   );
 }
 
-function PublicMessage({ title }: { title: string }) {
-  return <main className="flex min-h-screen items-center justify-center bg-slate-100 p-6"><h1 className="rounded-xl border bg-white px-6 py-5 text-lg font-semibold shadow-sm">{title}</h1></main>;
+function PublicMessage({ title, onRetry }: { title: string; onRetry?: () => void }) {
+  return <main className="flex min-h-screen items-center justify-center bg-slate-100 p-6"><section className="space-y-4 rounded-xl border bg-white px-6 py-5 text-center shadow-sm"><h1 className="text-lg font-semibold text-slate-950">{title}</h1>{onRetry ? <Button onClick={onRetry}>Reintentar</Button> : null}</section></main>;
 }

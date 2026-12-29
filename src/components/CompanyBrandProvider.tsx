@@ -39,10 +39,13 @@ export function CompanyBrandProvider({ children }: { children: ReactNode }) {
     applyCompanyTheme(settings);
   }, [settings]);
 
+  const { isLoading, error, refetch } = query;
   const value = useMemo(() => ({
     settings,
-    isLoading: query.isLoading,
-  }), [settings, query.isLoading]);
+    isLoading,
+    error,
+    retry: () => void refetch(),
+  }), [settings, isLoading, error, refetch]);
 
   return <CompanyBrandContext.Provider value={value}>{children}</CompanyBrandContext.Provider>;
 }

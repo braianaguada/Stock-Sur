@@ -10,6 +10,8 @@ import { canUseCustomerForInvoiceA } from "@/features/customers/fiscal";
 type CustomersDataTableProps = {
   customers: Customer[];
   isLoading: boolean;
+  error?: unknown;
+  onRetry?: () => void;
   onViewAccount: (customer: Customer) => void;
   onEdit: (customer: Customer) => void;
   onDelete: (customer: Customer) => void;
@@ -18,6 +20,8 @@ type CustomersDataTableProps = {
 export function CustomersDataTable({
   customers,
   isLoading,
+  error,
+  onRetry,
   onViewAccount,
   onEdit,
   onDelete,
@@ -120,6 +124,8 @@ export function CustomersDataTable({
       columns={columns}
       data={customers}
       isLoading={isLoading}
+      errorMessage={error ? "No se pudieron cargar los clientes" : undefined}
+      onRetry={onRetry}
       emptyMessage="No hay clientes para mostrar"
     />
   );

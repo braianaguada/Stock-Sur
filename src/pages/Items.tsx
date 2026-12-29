@@ -1,6 +1,5 @@
 import { normalizeSaleUnit } from "@/lib/stock-quantity";
 import { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import type { VisibilityState } from "@tanstack/react-table";
 import { supabase } from "@/integrations/supabase/client";
@@ -16,14 +15,13 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ConfirmDeleteDialog } from "@/components/common/ConfirmDeleteDialog";
 import { CompanyAccessNotice } from "@/components/common/CompanyAccessNotice";
 import { useToast } from "@/hooks/use-toast";
 import { useSearch } from "@/hooks/useSearch";
 import { useAuth } from "@/contexts/AuthContext";
 import { useCompanyBrand } from "@/contexts/company-brand-context";
-import { Boxes, CircleDollarSign, PackageX, Plus, Search } from "lucide-react";
+import { PackageX, Plus, Search } from "lucide-react";
 import { cleanText, normalizeAlias } from "@/lib/clean";
 import { deleteByStrategy } from "@/lib/deleteStrategy";
 import { invalidateItemQueries, invalidatePricingQueries, invalidateStockQueries } from "@/lib/invalidate";
@@ -35,13 +33,14 @@ import { validateItemCode } from "@/features/items/utils";
 import { FilterToolbar, PageContainer, PageHeader } from "@/components/ui/page";
 import { Card } from "@/components/ui/card";
 import { DataTablePagination } from "@/components/data-table/DataTablePagination";
+import { ItemOperationsDialog } from "@/features/items/components/ItemOperationsDialog";
 import { ItemFormDialog } from "@/features/items/components/ItemFormDialog";
 import {
   ItemsDataTable,
   type ItemSortField,
   type SortDirection,
 } from "@/features/items/components/ItemsDataTable";
-import { getOperationalPrice } from "@/features/pricing/operational-price";
+import { catalogOperationalMeta } from "@/features/items/item-operations";
 import { cn } from "@/lib/utils";
 import { CountBadge, MetricCard, MetricGrid } from "@/components/common/VisualSystem";
 
@@ -54,6 +53,7 @@ const DEFAULT_ITEM_COLUMN_VISIBILITY: VisibilityState = {
   name: true,
   stock: true,
   base_cost: true,
+  main_price: true,
   margin_pct: true,
   supplier: false,
   brand: true,
@@ -70,6 +70,7 @@ const ITEM_COLUMN_OPTIONS: Array<{ id: keyof typeof DEFAULT_ITEM_COLUMN_VISIBILI
   { id: "name", label: "Nombre" },
   { id: "stock", label: "Stock" },
   { id: "base_cost", label: "Costo base" },
+  { id: "main_price", label: "Precio de venta" },
   { id: "margin_pct", label: "Margen" },
   { id: "supplier", label: "Proveedor" },
   { id: "brand", label: "Marca" },
@@ -81,7 +82,8 @@ const ITEM_COLUMN_OPTIONS: Array<{ id: keyof typeof DEFAULT_ITEM_COLUMN_VISIBILI
 ];
 
 export default function ItemsPage() {
-  const { currentCompany, user } = useAuth();
+  const { currentCompany, user, companyPermissionCodes, roles, companyRoleCodes } = useAuth();
+  const hasPermission = (code: string) => roles.includes("superadmin") || roles.includes("admin") || companyRoleCodes.includes("admin") || companyPermissionCodes.includes(code);
   const { settings: companySettings } = useCompanyBrand();
   const { search, deferredSearch, setSearch, trimmedSearch } = useSearch();
   const [statusFilter, setStatusFilter] = useState<"active" | "inactive" | "all">("active");
@@ -91,7 +93,9 @@ export default function ItemsPage() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<Item | null>(null);
   const [duplicatingSourceSku, setDuplicatingSourceSku] = useState<string | null>(null);
-  const [createdItem, setCreatedItem] = useState<Item | null>(null);
+  const [operationsItem, setOperationsItem] = useState<{ companyId: string; item: Item } | null>(null);
+  const [discardOpen, setDiscardOpen] = useState(false);
+  const [bulkAction, setBulkAction] = useState<"demand" | "deactivate" | null>(null);
   const [itemToDelete, setItemToDelete] = useState<Item | null>(null);
   const [aliasToDelete, setAliasToDelete] = useState<ItemAlias | null>(null);
   const [page, setPage] = useState(1);
@@ -128,6 +132,9 @@ export default function ItemsPage() {
     setDraftHydratedKey(null);
     setDialogOpen(false);
     setEditingItem(null);
+    setOperationsItem(null);
+    setDiscardOpen(false);
+    setBulkAction(null);
     if (!newItemDraftStorageKey) return;
     const raw = sessionStorage.getItem(newItemDraftStorageKey);
     if (raw) {
@@ -204,17 +211,11 @@ export default function ItemsPage() {
   const operationalMetaByItemId = useMemo(() => {
     const map = new Map<string, ItemOperationalMeta>();
     for (const item of itemsQuery.data?.items ?? []) {
-      const { operationalPrice: mainPrice } = getOperationalPrice(item.main_price_original, priceRoundingConfig);
-      map.set(item.id, {
-        stock: item.stock, base_cost: item.base_cost, main_price: mainPrice,
-        main_price_original: item.main_price_original, main_price_list_name: item.main_price_list_name,
-        margin_pct: item.base_cost && item.base_cost > 0 && mainPrice && mainPrice > 0
-          ? ((mainPrice - item.base_cost) / mainPrice) * 100 : null,
-      });
+      map.set(item.id, catalogOperationalMeta(item, priceRoundingConfig));
     }
     return map;
   }, [itemsQuery.data, priceRoundingConfig]);
-  const stockStats = itemsQuery.data?.stats ?? { total: 0, active: 0, inStock: 0, noStock: 0 };
+  const stockStats = itemsQuery.data?.stats;
 
   const hasActiveFilters = search.trim().length > 0
     || statusFilter !== "active"
@@ -297,6 +298,7 @@ export default function ItemsPage() {
       }
 
       const monthlyEstimate = form.demand_monthly_estimate.trim() === "" ? null : Number(form.demand_monthly_estimate);
+      if (monthlyEstimate !== null && (!Number.isFinite(monthlyEstimate) || monthlyEstimate < 0)) throw new Error("Ingresá un consumo mensual válido");
       const payload = {
         ...productDetailsPayload(form),
         name,
@@ -350,7 +352,7 @@ export default function ItemsPage() {
       setNewAlias("");
       setIsSupplierCode(false);
     setAliasSupplierId("");
-      if (wasCreating) setCreatedItem(savedItem);
+      if (wasCreating && currentCompany) setOperationsItem({ companyId: currentCompany.id, item: savedItem });
       toast({ title: editingItem ? "Ítem actualizado" : "Ítem creado" });
     },
     onError: (e: Error) => toast({ title: "Error", description: e.message, variant: "destructive" }),
@@ -406,7 +408,7 @@ export default function ItemsPage() {
     onSuccess: (createdAlias) => {
       qc.setQueryData<ItemAlias[]>(aliasQueryKey, (current = []) => [...current, createdAlias]);
       qc.invalidateQueries({ queryKey: aliasQueryKey });
-      qc.invalidateQueries({ queryKey: queryKeys.items.all() });
+      void invalidateItemQueries(qc);
       setNewAlias("");
       setIsSupplierCode(false);
     setAliasSupplierId("");
@@ -486,10 +488,15 @@ export default function ItemsPage() {
     onSuccess: (deletedAliasId) => {
       qc.setQueryData<ItemAlias[]>(aliasQueryKey, (current = []) => current.filter((alias) => alias.id !== deletedAliasId));
       qc.invalidateQueries({ queryKey: aliasQueryKey });
-      qc.invalidateQueries({ queryKey: queryKeys.items.all() });
+      void invalidateItemQueries(qc);
     },
     onError: (e: Error) => toast({ title: "Error", description: e.message, variant: "destructive" }),
   });
+
+  const closeItemForm = () => {
+    setDialogOpen(false); setDiscardOpen(false); setDuplicatingSourceSku(null);
+    if (newItemDraftStorageKey && !editingItem) sessionStorage.removeItem(newItemDraftStorageKey);
+  };
 
   const openCreate = () => {
     if (newItemDraftStorageKey) {
@@ -563,15 +570,15 @@ export default function ItemsPage() {
           )}
           meta={(
             <div className="flex gap-2">
-              <CountBadge>{stockStats.total} registrados</CountBadge>
+              <CountBadge>{(stockStats?.total ?? "—")} registrados</CountBadge>
               {selectedItemIds.length > 0 ? <CountBadge>{selectedItemIds.length} seleccionados</CountBadge> : null}
             </div>
           )}
         />
 
         <MetricGrid className="mb-6" columns={4}>
-          <MetricCard label="Total ítems" value={stockStats.total} format="plain" />
-          <MetricCard label="Activos en venta" value={stockStats.active} format="plain" tone="success" />
+          <MetricCard label="Total ítems" value={(stockStats?.total ?? "—")} format="plain" />
+          <MetricCard label="Activos en venta" value={(stockStats?.active ?? "—")} format="plain" tone="success" />
           <button
             type="button"
             className={cn(
@@ -581,7 +588,7 @@ export default function ItemsPage() {
             onClick={() => setStockFilter("in_stock")}
             aria-pressed={stockFilter === "in_stock"}
           >
-            <MetricCard label="Con stock" value={stockStats.inStock} format="plain" tone="info" />
+            <MetricCard label="Con stock" value={(stockStats?.inStock ?? "—")} format="plain" tone="info" />
           </button>
           <button
             type="button"
@@ -592,7 +599,7 @@ export default function ItemsPage() {
             onClick={() => setStockFilter("no_stock")}
             aria-pressed={stockFilter === "no_stock"}
           >
-            <MetricCard label="Sin stock" value={stockStats.noStock} format="plain" tone="danger" />
+            <MetricCard label="Sin stock" value={(stockStats?.noStock ?? "—")} format="plain" tone="danger" />
           </button>
         </MetricGrid>
 
@@ -682,7 +689,7 @@ export default function ItemsPage() {
                 <Button
                   variant="outline"
                   disabled={bulkDemandProfileMutation.isPending}
-                  onClick={() => bulkDemandProfileMutation.mutate()}
+                  onClick={() => setBulkAction("demand")}
                 >
                   Actualizar demanda ({selectedItemIds.length})
                 </Button>
@@ -690,7 +697,7 @@ export default function ItemsPage() {
                   variant="outline"
                   className="border-destructive/40 text-destructive hover:bg-destructive/10"
                   disabled={noStockSelectedCount === 0 || bulkDeactivateNoStockMutation.isPending}
-                  onClick={() => bulkDeactivateNoStockMutation.mutate()}
+                  onClick={() => setBulkAction("deactivate")}
                   title={`Desactivar sólo los ${noStockSelectedCount} seleccionados sin stock`}
                 >
                   <PackageX className="mr-2 h-4 w-4" />
@@ -737,11 +744,11 @@ export default function ItemsPage() {
 
         {itemsQuery.isError && (
           <div role="alert" className="flex items-center gap-3 text-destructive">
-            <span>No se pudieron cargar los ?tems: {itemsQuery.error.message}</span>
+            <span>No se pudieron cargar los ítems. {itemsQuery.data ? "Mostrando la última información disponible." : "Reintentá la consulta."}</span>
             <Button variant="outline" onClick={() => itemsQuery.refetch()}>Reintentar</Button>
           </div>
         )}
-        <Card className="min-w-0 border-border/70 shadow-none">
+        {(!itemsQuery.isError || itemsQuery.data) && <Card className="min-w-0 border-border/70 shadow-none">
           <ItemsDataTable
             items={visibleItems}
             isLoading={isLoading}
@@ -755,12 +762,13 @@ export default function ItemsPage() {
             onSort={toggleSort}
             onSelectionChange={setSelectedItemIds}
             onEdit={openEdit}
+            onOperations={item => currentCompany && setOperationsItem({ companyId: currentCompany.id, item })}
             onDelete={setItemToDelete}
             onRestore={(itemId) => restoreMutation.mutate(itemId)}
             onDuplicate={openDuplicate}
           />
-        </Card>
-        <DataTablePagination
+        </Card>}
+        {(!itemsQuery.isError || itemsQuery.data) && <DataTablePagination
           page={page}
           totalPages={visibleTotalPages}
           totalItems={visibleTotalItems}
@@ -771,7 +779,7 @@ export default function ItemsPage() {
           onPageChange={setPage}
           onPageSizeChange={(value) => setPageSize(value as (typeof PAGE_SIZE_OPTIONS)[number])}
           itemLabel="ítems"
-        />
+        />}
       </PageContainer>
 
       <ItemFormDialog
@@ -787,13 +795,13 @@ export default function ItemsPage() {
         isSupplierCode={isSupplierCode}
         isSaving={saveMutation.isPending}
         onOpenChange={(open) => {
-          setDialogOpen(open);
-          if (!open) setDuplicatingSourceSku(null);
-          if (!open && newItemDraftStorageKey && !editingItem) {
-            sessionStorage.removeItem(newItemDraftStorageKey);
-          }
+          if (saveMutation.isPending) return;
+          if (open) { setDialogOpen(true); return; }
+          const original = createItemForm(editingItem ?? undefined);
+          if (JSON.stringify(form) !== JSON.stringify(original)) { setDiscardOpen(true); return; }
+          closeItemForm();
         }}
-        onSubmit={() => saveMutation.mutate()}
+        onSubmit={() => { if (!saveMutation.isPending) saveMutation.mutate(); }}
         onFormChange={setForm}
         onGenerateSku={() => setForm((prev) => ({ ...prev, sku: "" }))}
         onNewAliasChange={setNewAlias}
@@ -802,33 +810,43 @@ export default function ItemsPage() {
         onDeleteAlias={setAliasToDelete}
       />
 
-      <Dialog open={Boolean(createdItem)} onOpenChange={(open) => !open && setCreatedItem(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Completar alta del producto</DialogTitle>
-            <DialogDescription>
-              {createdItem?.name} ya fue creado. Podés continuar con su costo base y stock inicial.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Button asChild variant="outline" className="h-auto justify-start gap-3 py-4">
-              <Link to={`/price-lists?tab=base&itemId=${encodeURIComponent(createdItem?.id ?? "")}&setup=1`} onClick={() => setCreatedItem(null)}>
-                <CircleDollarSign className="h-5 w-5" />
-                Comenzar: costo y stock
-              </Link>
-            </Button>
-            <Button asChild variant="ghost" className="h-auto justify-start gap-3 py-4">
-              <Link to={`/stock?tab=current&itemId=${encodeURIComponent(createdItem?.id ?? "")}&newMovement=1&setup=1`} onClick={() => setCreatedItem(null)}>
-                <Boxes className="h-5 w-5" />
-                Ir directo al stock
-              </Link>
-            </Button>
-          </div>
-          <DialogFooter>
-            <Button type="button" variant="ghost" onClick={() => setCreatedItem(null)}>Completar después</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {operationsItem && user && currentCompany?.id === operationsItem.companyId && (
+        <ItemOperationsDialog
+          key={`${user.id}:${operationsItem.companyId}:${operationsItem.item.id}`}
+          item={operationsItem.item}
+          userId={user.id}
+          companyId={operationsItem.companyId}
+          canPrice={hasPermission("price_lists.view")}
+          canPriceEdit={hasPermission("price_lists.edit")}
+          canStock={hasPermission("stock.view")}
+          canStockEdit={hasPermission("stock.edit")}
+          stock={stockByItemId.get(operationsItem.item.id)}
+          rounding={priceRoundingConfig}
+          onClose={() => setOperationsItem(null)}
+        />
+      )}
+      <ConfirmDeleteDialog
+        open={!!bulkAction}
+        onOpenChange={open => { if (!open) setBulkAction(null); }}
+        title={bulkAction === "deactivate" ? "Desactivar productos sin stock" : "Actualizar demanda de los productos"}
+        description={bulkAction === "deactivate" ? `Se desactivarán ${noStockSelectedCount} productos seleccionados con stock no positivo según la vista actual. Revisá la selección antes de confirmar.` : `Se cambiará la demanda de ${selectedItemIds.length} productos seleccionados. No se modificará el stock ni los precios.`}
+        confirmLabel="Confirmar cambio"
+        isPending={bulkDemandProfileMutation.isPending || bulkDeactivateNoStockMutation.isPending}
+        onConfirm={() => {
+          if (bulkAction === "demand") bulkDemandProfileMutation.mutate();
+          if (bulkAction === "deactivate") bulkDeactivateNoStockMutation.mutate();
+          setBulkAction(null);
+        }}
+      />
+      <ConfirmDeleteDialog
+        open={discardOpen}
+        onOpenChange={setDiscardOpen}
+        title="¿Descartar cambios de la ficha?"
+        description="Los datos de este formulario que no guardaste se perderán. Los alias guardados previamente no se modifican."
+        confirmLabel="Descartar cambios"
+        cancelLabel="Seguir editando"
+        onConfirm={closeItemForm}
+      />
 
       <ConfirmDeleteDialog
         open={!!itemToDelete}

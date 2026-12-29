@@ -3,12 +3,14 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 import PublicServiceDocumentPage from "./PublicServiceDocument";
 
-const { payload, savePdf } = vi.hoisted(() => ({
+const { payload, savePdf, failed, retry } = vi.hoisted(() => ({
   payload: vi.fn(),
+  failed: { value: false },
+  retry: vi.fn(),
   savePdf: vi.fn().mockResolvedValue(undefined),
 }));
 vi.mock("@/features/services/hooks/usePublicServiceDocument", () => ({
-  usePublicServiceDocument: () => ({ data: payload() }),
+  usePublicServiceDocument: () => ({ data: payload(), isError: failed.value, refetch: retry }),
 }));
 vi.mock("@/lib/pdf-download", () => ({ savePrintHtmlAsPdf: savePdf }));
 
@@ -19,6 +21,16 @@ function renderLink() {
 }
 
 describe("enlace público de presupuesto de servicio", () => {
+  it("fails closed on a network error and offers retry", () => {
+    failed.value = true;
+    payload.mockReturnValue(undefined);
+    renderLink();
+    expect(screen.getByText("No se pudo cargar el presupuesto")).toBeVisible();
+    expect(screen.queryByText("Presupuesto no encontrado")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
+    expect(retry).toHaveBeenCalledOnce();
+    failed.value = false;
+  });
   it("usa tipografía grande en el documento y el PDF descargado desde el enlace", async () => {
     payload.mockReturnValue({
       status: "ok",

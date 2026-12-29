@@ -1,6 +1,6 @@
 import { render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { vi } from "vitest";
+import { beforeEach, vi } from "vitest";
 import CashTotalsPage from "./CashTotals";
 
 vi.mock("@/components/AppLayout", () => ({
@@ -11,8 +11,10 @@ vi.mock("@/contexts/AuthContext", () => ({
   useAuth: () => ({ currentCompany: { id: "company-1" } }),
 }));
 
+const reportState = vi.hoisted(() => ({ failed: false, retry: vi.fn() }));
+
 vi.mock("@/features/cash/hooks/useCashTotalsReport", () => ({
-  useCashTotalsReport: () => ({
+  useCashTotalsReport: () => reportState.failed ? ({ error: new Error("503"), refetch: reportState.retry }) : ({
     data: {
       summary: {
         businessDate: "__summary__",
@@ -68,6 +70,16 @@ vi.mock("@/features/cash/hooks/useCashTotalsReport", () => ({
 }));
 
 describe("CashTotalsPage visual architecture", () => {
+  beforeEach(() => { reportState.failed = false; });
+
+  it("does not report zero totals when the server fails", () => {
+    reportState.failed = true;
+    render(<CashTotalsPage />);
+    expect(screen.getByRole("alert")).toHaveTextContent("No se pudieron verificar los totales");
+    expect(screen.queryByText("Total vendido")).not.toBeInTheDocument();
+    expect(screen.queryByText("No hay ventas ni gastos en el período seleccionado.")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Reintentar" })).toBeInTheDocument();
+  });
   it("gives the sold total a single dominant financial hierarchy", () => {
     render(<CashTotalsPage />);
 

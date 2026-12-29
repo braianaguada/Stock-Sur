@@ -124,38 +124,33 @@ export function useDocumentsData({
     queryKey: queryKeys.documents.items(currentCompanyId),
     enabled: Boolean(currentCompanyId) && editorOpen,
     queryFn: async () => {
-      const { data, error } = await supabase
+      return fetchAllPages(() => supabase
         .from("items")
         .select("id, sku, name, supplier, attributes, brand, model, category, unit")
         .eq("company_id", currentCompanyId!)
         .eq("is_active", true)
-        .order("name");
-      if (error) throw error;
-      return data ?? [];
+        .order("name").order("id"));
     },
   });
 
-  const { data: stockByItemId = new Map<string, number>() } = useQuery({
+  const { data: itemAliases = [], error: itemAliasesError, refetch: refetchItemAliases } = useQuery({
+    queryKey: queryKeys.documents.itemAliases(currentCompanyId),
+    enabled: Boolean(currentCompanyId) && editorOpen,
+    queryFn: () => fetchAllPages(() => supabase.from("item_aliases")
+      .select("item_id, alias, is_supplier_code")
+      .eq("company_id", currentCompanyId!)
+      .order("id")),
+  });
+
+  const { data: stockByItemId = new Map<string, number>(), isLoading: stockLoading, error: stockError, refetch: refetchStock } = useQuery({
     queryKey: queryKeys.documents.itemStock(currentCompanyId),
     enabled: Boolean(currentCompanyId) && editorOpen,
     staleTime: 60_000,
     queryFn: async () => {
-      const movements = await fetchAllPages(() =>
-        supabase
-          .from("stock_movements")
-          .select("item_id, type, quantity")
-          .eq("company_id", currentCompanyId!),
-      );
-      const totals = new Map<string, number>();
-      for (const movement of movements) {
-        const previous = totals.get(movement.item_id) ?? 0;
-        const quantity = Number(movement.quantity);
-        totals.set(
-          movement.item_id,
-          movement.type === "OUT" ? previous - quantity : previous + quantity,
-        );
-      }
-      return totals;
+      const { data, error } = await supabase.rpc("get_stock_overview", { p_company_id: currentCompanyId! });
+      if (error) throw error;
+      const totals = (data ?? []) as unknown as Array<{ item_id: string; total: number }>;
+      return new Map(totals.map((row) => [row.item_id, Number(row.total)]));
     },
   });
 
@@ -177,14 +172,13 @@ export function useDocumentsData({
     queryKey: queryKeys.documents.priceListItems(currentCompanyId, selectedPriceListId),
     enabled: !!selectedPriceListId && Boolean(currentCompanyId) && editorOpen,
     queryFn: async () => {
-      const { data, error } = await supabase
+      return fetchAllPages(() => supabase
         .from("price_list_items")
         .select("item_id, is_active, base_cost, calculated_price, flete_pct, utilidad_pct, impuesto_pct, final_price_override, manual_price_enabled, manual_price_note")
         .eq("company_id", currentCompanyId!)
         .eq("price_list_id", selectedPriceListId)
-        .eq("is_active", true);
-      if (error) throw error;
-      return (data ?? []) as PriceListItemRow[];
+        .eq("is_active", true)
+        .order("id")) as Promise<PriceListItemRow[]>;
     },
   });
 
@@ -231,7 +225,7 @@ export function useDocumentsData({
     const availableItemIds = new Set(priceListItems.map((row) => row.item_id));
     return items.filter((item) => !selectedPriceListId || availableItemIds.has(item.id)).map((item) => ({
       ...item,
-      available_stock: stockByItemId.get(item.id) ?? 0,
+      available_stock: stockLoading || stockError ? undefined : stockByItemId.get(item.id) ?? 0,
       display_name: buildItemDisplayName({
         name: item.name,
         brand: "brand" in item ? (item.brand as string | null | undefined) : null,
@@ -239,7 +233,7 @@ export function useDocumentsData({
         attributes: "attributes" in item ? (item.attributes as string | null | undefined) : null,
       }),
     }));
-  }, [items, priceListItems, selectedPriceListId, stockByItemId]);
+  }, [items, priceListItems, selectedPriceListId, stockByItemId, stockLoading, stockError]);
 
   const priceByItem = useMemo(() => {
     const map = new Map<string, number>();
@@ -438,6 +432,11 @@ export function useDocumentsData({
     priceListItems,
     selectedPriceList,
     availableItems,
+    itemAliases,
+    itemAliasesError,
+    refetchItemAliases,
+    stockError,
+    refetchStock,
     priceByItem,
     priceListItemByItemId,
     documents,

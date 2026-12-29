@@ -111,7 +111,7 @@ describe("DocumentsDataTable duplicate action", () => {
 
     fireEvent.click(actionButtons[0]);
     fireEvent.click(screen.getByRole("button", { name: "Duplicar" }));
-    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cerrar ventana" }));
     fireEvent.click(actionButtons[1]);
     fireEvent.click(screen.getByRole("button", { name: "Duplicar" }));
 

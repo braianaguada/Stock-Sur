@@ -3,7 +3,9 @@ import { supabase } from "@/integrations/supabase/client";
 import type { DocLineRow, DocRow } from "../types";
 
 type PublicPayload =
-  | { status: "not_found" | "revoked" | "expired" }
+  | { status: "not_found" }
+  | { status: "revoked" }
+  | { status: "expired" }
   | {
       status: "ok";
       document: DocRow;

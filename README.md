@@ -1,3 +1,12 @@
+### Renovación operativa y visual de Stock Sur (staging)
+
+- Interfaz clara y compacta: una cabecera, navegación agrupada, búsqueda de módulos (Ctrl/Cmd+K), diálogos y notificaciones consistentes, recuperación de carga, contraste y controles accesibles.
+- Ítems: ficha con información, costos, precios particulares por lista, stock e historial. Las operaciones se confirman independientemente; no se promete alta integral atómica. Los precios manuales se preservan. Caja: gastos, motivos y confirmaciones, cierre y consultas por fecha sin recortar primero; Totales diferencia error de ausencia de operaciones.
+- Inicio separa operación diaria/análisis y evita presentar como efectivo el crédito o como rentabilidad un costo desconocido. El servidor anterior ofrece datos compatibles con advertencia; métricas ampliadas y margen de catálogo dependen de migraciones aún no aplicadas.
+- Configuración organizada en secciones con cambios pendientes, validación y conflictos; Documentos, Clientes y Servicios tienen búsqueda completa, protección de borradores, recuperación de errores y enlaces públicos. El guardado de borrador utiliza el RPC atómico cuando esté instalado y solo permite la ruta anterior si el servidor confirma que el RPC no existe. Si no se confirma guardado o emisión, no repite la operación automáticamente. Compras/importaciones/técnicos preservan flujos y muestran validaciones, progresos y estados.
+- Typecheck ahora compila app y nodo; un inventario explícito de deuda preexistente impide nuevos diagnósticos y `npm run typecheck:strict` muestra todos los pendientes. No se desactivó ningún control de CI.
+- No se modificó producción. La validación autenticada en staging, conciliación de migraciones antiguas y las nuevas migraciones SQL se separan de la renovación visual. No ejecutar `db:push:prod`. El PDF/impresión comercial conserva la estructura y reglas de IVA previamente aprobadas.
+
 ### Desglose de IVA en la impresión y el PDF
 
 - Presupuestos y remitos valorizados de Documentos muestran unitarios netos, neto por renglón, IVA y total final cuando los importes guardados concilian. El remito sin importes imprime solo productos, cantidades y firmas.

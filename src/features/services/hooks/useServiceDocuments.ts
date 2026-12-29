@@ -1,9 +1,10 @@
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { fetchAllPages } from "@/lib/supabase-pagination";
 import { queryKeys } from "@/lib/query-keys";
 import { createServiceAttachmentSignedUrl } from "../api";
 import { serviceDb } from "../db";
-import type { ServiceDocument, ServiceDocumentAttachment, ServiceDocumentEvent, ServiceDocumentShareLink, ServiceDocumentStatus } from "../types";
+import type { ServiceCustomer, ServiceDocumentLine, ServiceDocument, ServiceDocumentAttachment, ServiceDocumentEvent, ServiceDocumentShareLink, ServiceDocumentStatus } from "../types";
 
 export function useServiceDocuments(params: {
   companyId: string | null;
@@ -25,7 +26,7 @@ export function useServiceDocuments(params: {
         .eq("company_id", companyId)
         .order("name");
       if (error) throw error;
-      return data ?? [];
+      return (data ?? []) as ServiceCustomer[];
     },
   });
 
@@ -33,17 +34,17 @@ export function useServiceDocuments(params: {
     queryKey: queryKeys.serviceDocuments.list(companyId, trimmedSearch, status, customerId),
     enabled: Boolean(companyId),
     queryFn: async () => {
+      const rows = await fetchAllPages(() => {
       let query = serviceDb
         .from("service_documents")
         .select("*, customers(id, name, cuit, email, phone)")
         .eq("company_id", companyId)
-        .order("created_at", { ascending: false });
+        .order("created_at", { ascending: false }).order("id");
 
       if (status !== "ALL") query = query.eq("status", status);
       if (customerId !== "ALL") query = query.eq("customer_id", customerId);
-      const { data, error } = await query.limit(300);
-      if (error) throw error;
-      const rows = (data ?? []) as ServiceDocument[];
+      return query;
+      }) as ServiceDocument[];
       if (!trimmedSearch) return rows;
       const lowerSearch = trimmedSearch.toLowerCase();
       return rows.filter((document) => {
@@ -80,7 +81,7 @@ export function useServiceDocuments(params: {
         .eq("document_id", documentId)
         .order("sort_order");
       if (error) throw error;
-      return data ?? [];
+      return (data ?? []) as ServiceDocumentLine[];
     },
   });
 
@@ -146,7 +147,7 @@ export function useServiceDocuments(params: {
         .select("user_id, full_name")
         .in("user_id", eventUserIds);
       if (error) throw error;
-      return data ?? [];
+      return (data ?? []) as Array<{ user_id: string; full_name: string | null }>;
     },
   });
 
@@ -165,5 +166,9 @@ export function useServiceDocuments(params: {
     selectedEvents: eventsQuery.data ?? [],
     eventUserNamesById,
     isLoading: documentsQuery.isLoading,
+    documentsError: documentsQuery.error,
+    refetchDocuments: documentsQuery.refetch,
+    isDetailLoading: documentQuery.isLoading || linesQuery.isLoading || attachmentsQuery.isLoading,
+    detailError: documentQuery.error || linesQuery.error || attachmentsQuery.error,
   };
 }

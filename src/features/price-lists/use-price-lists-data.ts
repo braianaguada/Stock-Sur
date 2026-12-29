@@ -239,7 +239,8 @@ export function usePriceListsData({
   const updateBaseCostMutation = useMutation({
     mutationFn: async ({ baseCost, itemId }: { baseCost: number; itemId: string }) => {
       if (!currentCompany) throw new Error("Seleccioná una empresa activa");
-      const normalizedBaseCost = Math.max(0, baseCost);
+      if (!Number.isFinite(baseCost) || baseCost < 0) throw new Error("Ingresá un costo válido");
+      const normalizedBaseCost = baseCost;
 
       const { error } = await supabase.rpc("update_item_base_cost", {
         p_company_id: currentCompany.id,
@@ -341,19 +342,23 @@ export function usePriceListsData({
         throw new Error("El precio personalizado debe ser mayor o igual a 0");
       }
 
-      const { error } = await supabase
+      const { data, error } = await supabase
         .from("price_list_items")
         .update({
           final_price_override: enabled ? price : null,
           manual_price_enabled: enabled,
-          manual_price_note: null,
+          // Conservar el motivo anterior; cambiar el importe no lo borra.
           manual_price_updated_at: new Date().toISOString(),
           manual_price_updated_by: user?.id ?? null,
         })
         .eq("company_id", currentCompany.id)
         .eq("price_list_id", priceListId)
-        .eq("item_id", itemId);
+        .eq("item_id", itemId)
+        .eq("is_active", true)
+        .select("item_id")
+        .single();
       if (error) throw error;
+      if (!data) throw new Error("No se encontró el producto activo de esta lista");
     },
     onSuccess: async () => {
       await invalidatePricingQueries(queryClient);

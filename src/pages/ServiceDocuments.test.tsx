@@ -147,7 +147,7 @@ describe("ServiceDocumentsPage", () => {
     expect(screen.getByRole("button", { name: "Compartir" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Enviar al cliente" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Anular" })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cerrar ventana" }));
 
     fireEvent.click(screen.getAllByTitle("Vista previa")[0]);
     expect(screen.getByText("Vista previa del presupuesto de servicio")).toBeInTheDocument();
@@ -156,7 +156,7 @@ describe("ServiceDocumentsPage", () => {
     fireEvent.click(screen.getByText("Abrir impresión"));
     await waitFor(() => expect(window.open).toHaveBeenCalled());
 
-    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cerrar ventana" }));
     fireEvent.click(screen.getAllByTitle("Guardar PDF")[0]);
     await waitFor(() => expect(savePrintHtmlAsPdfMock).toHaveBeenCalledWith(expect.objectContaining({
       html: expect.stringContaining("Presupuesto de servicio"),
@@ -187,7 +187,7 @@ describe("ServiceDocumentsPage", () => {
     fireEvent.click(screen.getByText("Abrir impresión"));
     await waitFor(() => expect(write).toHaveBeenCalledWith(expect.stringContaining(type === "REMITO" ? "density-normal large-paper" : "density-normal readable-quote")));
 
-    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cerrar ventana" }));
     fireEvent.click(screen.getAllByTitle("Guardar PDF")[0]);
     await waitFor(() => expect(savePrintHtmlAsPdfMock).toHaveBeenCalled());
     expect(savePrintHtmlAsPdfMock.mock.lastCall?.[0].html).not.toContain("large-paper");

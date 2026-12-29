@@ -19,6 +19,7 @@ Este catálogo es el índice operativo. Los contratos normativos viven en la [Co
 | Contexto excepcional | `InfoBadge` | `components/common/VisualSystem.tsx` | No usar para fecha, moneda o documento. |
 | Importe fuera de tabla | `AmountDisplay` | `components/common/VisualSystem.tsx` | Permitido fuera de celdas tabulares. |
 | Acciones de fila | `RowActions` | `components/common/RowActions.tsx` | Una dominante, hasta dos visibles y overflow. |
+| Aviso transitorio | `useToast` | `hooks/use-toast.ts` | Variantes default, success, warning, info, loading, destructive. Una sola cola Radix. |
 | Estado de datos | `DataState` | `components/common` | Loading, empty, error y retry accionable. |
 
 ## Criterio de elección

@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { supabase } from "@/integrations/supabase/client";
 import { searchIncludes } from "@/lib/search";
 import { fetchAllPages } from "@/lib/supabase-pagination";
@@ -9,17 +10,66 @@ import type {
   SupplierCatalogVersion,
 } from "@/features/suppliers/types";
 
+const contentUnitSchema = z.enum(["UNIT", "MG", "G", "KG", "ML", "CC", "L", "M", "M2", "M3"]);
+const semanticSchema = z.object({
+  source: z.enum(["EXPLICIT_COLUMN", "PRODUCT_TEXT", "HEADER_CONTEXT", "NOT_DETECTED"]),
+  confidence: z.number().finite(),
+  evidence: z.array(z.string()),
+  warnings: z.array(z.string()),
+});
+const catalogLineSchema = z.object({
+  id: z.string(),
+  supplier_code: z.string().nullable(),
+  raw_description: z.string(),
+  cost: z.number().finite(),
+  currency: z.enum(["ARS", "USD"]),
+  tax_treatment: z.enum(["INCLUDED", "EXCLUDED", "UNKNOWN"]).catch("UNKNOWN"),
+  product_name: z.string().nullish(),
+  additional_description: z.string().nullish(),
+  presentation_raw: z.string().nullish(),
+  package_quantity: z.number().finite().nullish(),
+  content_value: z.number().finite().nullish(),
+  content_unit: contentUnitSchema.nullish().catch(null),
+  semantic_detection: semanticSchema.optional().catch(undefined),
+  matched_item_id: z.string().nullish(),
+});
+
+function readCatalogLines(rows: unknown[]): CatalogLine[] {
+  return rows.map(row => {
+    const parsed = catalogLineSchema.safeParse(row);
+    if (!parsed.success) throw new Error("El catálogo contiene una fila con precio, moneda o identidad inválidos. Revisá la versión importada.");
+    const value = parsed.data;
+    // Zod validates required fields at runtime. With the legacy non-strict
+    // TypeScript configuration, inference treats those fields as optional.
+    return {
+      ...value,
+      id: value.id!,
+      supplier_code: value.supplier_code ?? null,
+      raw_description: value.raw_description!,
+      cost: value.cost!,
+      currency: value.currency!,
+      tax_treatment: value.tax_treatment!,
+      semantic_detection: value.semantic_detection ? {
+        source: value.semantic_detection.source!,
+        confidence: value.semantic_detection.confidence!,
+        evidence: value.semantic_detection.evidence!,
+        warnings: value.semantic_detection.warnings!,
+      } : undefined,
+    };
+  });
+}
+
 export async function fetchSuppliers(params: {
   companyId: string;
   statusFilter: "active" | "inactive" | "all";
   search: string;
 }) {
-  let query = supabase.from("suppliers").select("*").eq("company_id", params.companyId).order("name");
-  if (params.statusFilter === "active") query = query.eq("is_active", true);
-  if (params.statusFilter === "inactive") query = query.eq("is_active", false);
-  const { data, error } = await query.limit(200);
-  if (error) throw error;
-  const rows = (data ?? []) as Supplier[];
+  const rows = await fetchAllPages(() => {
+    let query = supabase.from("suppliers").select("*").eq("company_id", params.companyId).order("name").order("id");
+    if (params.statusFilter === "active") query = query.eq("is_active", true);
+    if (params.statusFilter === "inactive") query = query.eq("is_active", false);
+    return query;
+  }) as Supplier[];
   if (!params.search) return rows;
   return rows.filter((supplier) =>
     searchIncludes(
@@ -70,17 +120,20 @@ export async function fetchSupplierCatalogVersions(companyId: string, supplierId
   if (docsError) throw docsError;
   const docsById = new Map((docs ?? []).map((doc) => [doc.id, doc]));
 
-  const { data: lineCounts, error: lineCountError } = await supabase
-    .from("supplier_catalog_lines")
-    .select("supplier_catalog_version_id")
-    .eq("company_id", companyId)
-    .in("supplier_catalog_version_id", versions.map((version) => version.id));
-  if (lineCountError) throw lineCountError;
+  const countMap: Record<string, number> = {};
+  // Exact count without downloading every catalog line or trusting the
+  // server's default row cap. Restrict each request to the same tenant.
+  for (let start = 0; start < versions.length; start += 8) {
+    await Promise.all(versions.slice(start, start + 8).map(async version => {
+      const { count, error } = await supabase.from("supplier_catalog_lines")
+        .select("id", { count: "exact", head: true })
+        .eq("company_id", companyId).eq("supplier_catalog_version_id", version.id);
+      if (error) throw error;
+      countMap[version.id] = count ?? 0;
+    }));
+  }
 
-  const countMap = (lineCounts ?? []).reduce<Record<string, number>>((acc, row) => {
-    acc[row.supplier_catalog_version_id] = (acc[row.supplier_catalog_version_id] ?? 0) + 1;
-    return acc;
-  }, {});
+
 
   return versions.map((version) => {
     const doc = docsById.get(version.supplier_document_id);
@@ -98,21 +151,24 @@ export async function fetchSupplierCatalogLines(params: {
   versionId: string;
   search: string;
 }) {
-  const query = supabase
+  const createQuery = () => supabase
     .from("supplier_catalog_lines")
     .select("id, supplier_code, raw_description, product_name, additional_description, presentation_raw, package_quantity, content_value, content_unit, semantic_detection, cost, currency, tax_treatment, matched_item_id")
     .eq("company_id", params.companyId)
     .eq("supplier_catalog_version_id", params.versionId)
-    .order("row_index", { ascending: true, nullsFirst: false })
-    .limit(250);
+    .order("row_index", { ascending: true, nullsFirst: false }).order("id");
 
-  const { data, error } = await query;
-  if (error) throw error;
-  const rows = (data ?? []) as CatalogLine[];
-  if (!params.search) return rows;
+  // A default preview remains bounded. Searching must examine the complete
+  // selected catalog, not filter the first 250 rows only.
+  if (!params.search) {
+    const { data, error } = await createQuery().limit(250);
+    if (error) throw error;
+    return readCatalogLines(data ?? []);
+  }
+  const rows = readCatalogLines(await fetchAllPages(createQuery));
   return rows.filter((line) =>
     searchIncludes([line.product_name, line.raw_description, line.presentation_raw, line.supplier_code].filter(Boolean).join(" "), params.search),
-  );
+  ).slice(0, 250);
 }
 
 export async function fetchSupplierReorderContext(params: {
@@ -144,7 +200,7 @@ export async function fetchSupplierReorderContext(params: {
   ]);
 
   return {
-    lines: lines as CatalogLine[],
+    lines: readCatalogLines(lines),
     stockRows: buildStockRows(items as StockItemSource[], movements as StockMovementSource[]),
   };
 }

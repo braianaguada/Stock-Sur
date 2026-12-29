@@ -1,7 +1,8 @@
-import { useDeferredValue, useEffect, useMemo, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { Archive, CheckCircle2, ClipboardList, Edit, ExternalLink, Eye, FilePlus2, Link2, PackageCheck, Plus, RotateCcw, Search, Trash2, Unlink, Wrench } from "lucide-react";
 import { AppLayout } from "@/components/AppLayout";
+import { DataState } from "@/components/common/DataState";
 import { ConfirmDeleteDialog } from "@/components/common/ConfirmDeleteDialog";
 import { CompanyAccessNotice } from "@/components/common/CompanyAccessNotice";
 import { RowActionButton, RowActions } from "@/components/common/RowActions";
@@ -101,6 +102,10 @@ export default function ServiceJobsPage() {
   const [serviceToDelete, setServiceToDelete] = useState<ServiceRow | null>(null);
   const [linkingService, setLinkingService] = useState<ServiceWithTechnicians | null>(null);
   const [remitoSearch, setRemitoSearch] = useState("");
+  const [unlinkCandidate, setUnlinkCandidate] = useState<{ documentId: string; serviceId: string; label: string } | null>(null);
+  const jobBaseline = useRef("");
+  const serviceBaseline = useRef("");
+  const [discardForm, setDiscardForm] = useState<"job" | "service" | null>(null);
   const [jobForm, setJobForm] = useState<ServiceJobForm>(DEFAULT_JOB_FORM);
   const [serviceForm, setServiceForm] = useState<ServiceForm>(DEFAULT_SERVICE_FORM);
 
@@ -110,7 +115,7 @@ export default function ServiceJobsPage() {
     jobs,
     servicesByJobId,
     linkableRemitos,
-    isLoading,
+    isLoading, isError, refetch, linkableRemitosError, refetchLinkableRemitos,
     saveJobMutation,
     archiveJobMutation,
     restoreJobMutation,
@@ -133,7 +138,7 @@ export default function ServiceJobsPage() {
     toast,
   });
 
-  const selectedJob = useMemo(() => jobs.find((job) => job.id === selectedJobId) ?? jobs[0] ?? null, [jobs, selectedJobId]);
+  const selectedJob = useMemo(() => isError || isLoading ? null : (jobs.find((job) => job.id === selectedJobId) ?? jobs[0] ?? null), [jobs, selectedJobId, isError, isLoading]);
   const selectedServices = useMemo(
     () => (selectedJob ? servicesByJobId.get(selectedJob.id) ?? [] : []),
     [selectedJob, servicesByJobId],
@@ -204,31 +209,35 @@ export default function ServiceJobsPage() {
 
   const openCreateJob = () => {
     setEditingJob(null);
+    jobBaseline.current = JSON.stringify(DEFAULT_JOB_FORM);
     setJobForm(DEFAULT_JOB_FORM);
     setJobDialogOpen(true);
   };
 
   const openEditJob = (job: ServiceJobListItem) => {
     setEditingJob(job);
-    setJobForm({
+    const nextForm: ServiceJobForm = {
       title: job.title,
       customer_id: job.customer_id ?? "",
       description: job.description ?? "",
       status: job.status,
       priority: job.priority ?? "NORMAL",
-    });
+    };
+    jobBaseline.current = JSON.stringify(nextForm);
+    setJobForm(nextForm);
     setJobDialogOpen(true);
   };
 
   const openCreateService = () => {
     setEditingService(null);
+    serviceBaseline.current = JSON.stringify(DEFAULT_SERVICE_FORM);
     setServiceForm(DEFAULT_SERVICE_FORM);
     setServiceDialogOpen(true);
   };
 
   const openEditService = (service: ServiceWithTechnicians) => {
     setEditingService(service);
-    setServiceForm({
+    const nextForm: ServiceForm = {
       title: service.title,
       description: service.description ?? "",
       scheduled_at: toDateTimeInput(service.scheduled_at),
@@ -236,10 +245,23 @@ export default function ServiceJobsPage() {
       technician_ids: service.technicianIds,
       tasks_performed: service.tasks_performed ?? "",
       notes: service.notes ?? "",
-    });
+    };
+    serviceBaseline.current = JSON.stringify(nextForm);
+    setServiceForm(nextForm);
     setServiceDialogOpen(true);
   };
 
+  const requestCloseForm = (type: "job" | "service") => {
+    if (type === "job") {
+      if (saveJobMutation.isPending) return;
+      if (jobBaseline.current !== JSON.stringify(jobForm)) setDiscardForm("job");
+      else setJobDialogOpen(false);
+    } else {
+      if (saveServiceMutation.isPending) return;
+      if (serviceBaseline.current !== JSON.stringify(serviceForm)) setDiscardForm("service");
+      else setServiceDialogOpen(false);
+    }
+  };
   const toggleTechnician = (id: string, checked: boolean) => {
     setServiceForm((current) => ({
       ...current,
@@ -258,12 +280,12 @@ export default function ServiceJobsPage() {
           actions={<Button onClick={openCreateJob}><Plus className="mr-2 h-4 w-4" /> Nuevo trabajo</Button>}
         />
 
-        <MetricGrid>
+        {!isError && !isLoading && <MetricGrid>
           <MetricCard label="Trabajos abiertos" value={operationalStats.openJobs} format="plain" helper={`${operationalStats.inProgressJobs} en curso`} icon={<Wrench className="h-5 w-5" />} />
           <MetricCard label="Servicios pendientes" value={operationalStats.pendingServices} format="plain" helper={`${operationalStats.doneServices} realizados`} tone="warning" icon={<ClipboardList className="h-5 w-5" />} />
           <MetricCard label="Trabajos finalizados" value={operationalStats.doneJobs} format="plain" tone="success" icon={<CheckCircle2 className="h-5 w-5" />} />
           <MetricCard label="Costo est. materiales" value={formatMoney(operationalStats.estimatedMaterialCost)} format="plain" tone="info" icon={<PackageCheck className="h-5 w-5" />} />
-        </MetricGrid>
+        </MetricGrid>}
 
         <FilterToolbar>
           <div className="relative w-full md:max-w-sm">
@@ -311,7 +333,7 @@ export default function ServiceJobsPage() {
               <CountBadge>{jobs.length} {jobs.length === 1 ? "registro" : "registros"}</CountBadge>
             </CardHeader>
             <CardContent>
-            {isLoading ? (
+            {isError ? <DataState variant="error" title="No pudimos cargar los trabajos" description="No se pueden confirmar los trabajos ni sus relaciones." actionLabel="Reintentar" onAction={() => { void refetch(); }} /> : isLoading ? (
               <div className="grid gap-3 py-2" aria-label="Cargando trabajos">
                 <div className="h-5 w-48 animate-pulse rounded bg-muted" />
                 <div className="h-24 animate-pulse rounded-lg border bg-muted/30" />
@@ -552,7 +574,7 @@ export default function ServiceJobsPage() {
                                   </div>
                                   <RowActions className="shrink-0">
                                     <RowActionButton label="Ver documento" tone="view" onClick={() => openDocument(remito.id)}><ExternalLink className="h-4 w-4" /></RowActionButton>
-                                    <RowActionButton label="Desvincular" tone="muted" onClick={() => unlinkMaterialRemitoMutation.mutate(remito.id)}><Unlink className="h-4 w-4" /></RowActionButton>
+                                    <RowActionButton label="Desvincular" tone="muted" onClick={() => setUnlinkCandidate({ documentId: remito.id, serviceId: service.id, label: formatNumber(remito.document_number, remito.point_of_sale) })}><Unlink className="h-4 w-4" /></RowActionButton>
                                   </RowActions>
                                 </div>
                               </div>
@@ -576,7 +598,7 @@ export default function ServiceJobsPage() {
         </div>
       </PageContainer>
 
-      <Dialog open={jobDialogOpen} onOpenChange={setJobDialogOpen}>
+      <Dialog open={jobDialogOpen} onOpenChange={open => { if (!open) requestCloseForm("job"); }}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{editingJob ? "Editar trabajo" : "Nuevo trabajo"}</DialogTitle>
@@ -600,13 +622,13 @@ export default function ServiceJobsPage() {
             <div className="space-y-1"><Label>Descripcion</Label><Textarea value={jobForm.description} onChange={(event) => setJobForm((current) => ({ ...current, description: event.target.value }))} /></div>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setJobDialogOpen(false)}>Cancelar</Button>
-            <Button onClick={() => saveJobMutation.mutate({ form: jobForm, jobId: editingJob?.id }, { onSuccess: () => setJobDialogOpen(false) })} disabled={saveJobMutation.isPending}>Guardar</Button>
+            <Button variant="outline" disabled={saveJobMutation.isPending} onClick={() => requestCloseForm("job")}>Cancelar</Button>
+            <Button onClick={() => saveJobMutation.mutate({ form: jobForm, jobId: editingJob?.id }, { onSuccess: () => setJobDialogOpen(false) })} disabled={saveJobMutation.isPending || !jobForm.title.trim()}>Guardar</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
-      <Dialog open={serviceDialogOpen} onOpenChange={setServiceDialogOpen}>
+      <Dialog open={serviceDialogOpen} onOpenChange={open => { if (!open) requestCloseForm("service"); }}>
         <DialogContent className="max-w-2xl">
           <DialogHeader>
             <DialogTitle>{editingService ? "Editar servicio" : "Agregar servicio"}</DialogTitle>
@@ -633,13 +655,13 @@ export default function ServiceJobsPage() {
             <div className="space-y-1"><Label>Notas</Label><Textarea value={serviceForm.notes} onChange={(event) => setServiceForm((current) => ({ ...current, notes: event.target.value }))} /></div>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setServiceDialogOpen(false)}>Cancelar</Button>
+            <Button variant="outline" disabled={saveServiceMutation.isPending} onClick={() => requestCloseForm("service")}>Cancelar</Button>
             <Button
               onClick={() => {
                 if (!selectedJob || selectedJobArchived) return;
                 saveServiceMutation.mutate({ form: serviceForm, serviceId: editingService?.id, jobId: selectedJob.id }, { onSuccess: () => setServiceDialogOpen(false) });
               }}
-              disabled={saveServiceMutation.isPending || !selectedJob || selectedJobArchived}
+              disabled={saveServiceMutation.isPending || !serviceForm.title.trim() || !selectedJob || selectedJobArchived}
             >
               Guardar
             </Button>
@@ -681,6 +703,8 @@ export default function ServiceJobsPage() {
         isPending={deleteServiceMutation.isPending}
         onConfirm={() => { if (serviceToDelete) deleteServiceMutation.mutate(serviceToDelete.id); setServiceToDelete(null); }}
       />
+      <ConfirmDeleteDialog open={Boolean(discardForm)} onOpenChange={open => { if (!open) setDiscardForm(null); }} title="¿Descartar cambios?" description="Los datos modificados todavía no se guardaron." confirmLabel="Descartar" cancelLabel="Seguir editando" onConfirm={() => { if (discardForm === "job") setJobDialogOpen(false); if (discardForm === "service") setServiceDialogOpen(false); setDiscardForm(null); }} />
+      <ConfirmDeleteDialog open={Boolean(unlinkCandidate)} onOpenChange={open => { if (!open && !unlinkMaterialRemitoMutation.isPending) setUnlinkCandidate(null); }} title="¿Desvincular remito del servicio?" description={`El remito ${unlinkCandidate?.label ?? ""} seguirá existiendo, sin cambiar stock, caja ni cuenta corriente. Solo se quitará su asociación al servicio.`} confirmLabel="Desvincular" isPending={unlinkMaterialRemitoMutation.isPending} onConfirm={() => { if (unlinkCandidate) unlinkMaterialRemitoMutation.mutate(unlinkCandidate, { onSuccess: () => setUnlinkCandidate(null) }); }} />
       <Dialog open={Boolean(linkingService)} onOpenChange={(open) => { if (!open) setLinkingService(null); }}>
         <DialogContent className="max-w-3xl">
           <DialogHeader>
@@ -694,7 +718,7 @@ export default function ServiceJobsPage() {
               placeholder="Buscar por numero, cliente, estado o tecnico..."
             />
             <div className="max-h-[420px] overflow-y-auto rounded-xl border">
-              {filteredLinkableRemitos.length === 0 ? (
+              {linkableRemitosError ? <DataState variant="error" title="No se pudieron cargar los remitos" actionLabel="Reintentar" onAction={() => { void refetchLinkableRemitos(); }} /> : filteredLinkableRemitos.length === 0 ? (
                 <div className="p-4 text-sm text-muted-foreground">No hay remitos compatibles para mostrar.</div>
               ) : filteredLinkableRemitos.map((remito: LinkableMaterialRemito) => {
                 const warning = linkingService ? getServiceRemitoTechnicianWarning({

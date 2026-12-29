@@ -6,10 +6,11 @@ import { periodError } from "../dashboard-period";
 
 type UseDashboardStatsOptions = {
   companyId: string | null | undefined;
+  legacyCashPermission?: boolean;
   period?: { granularity: "day" | "week" | "month"; from: string; to: string };
 };
 
-export function useDashboardStats({ companyId, period }: UseDashboardStatsOptions) {
+export function useDashboardStats({ companyId, period, legacyCashPermission = false }: UseDashboardStatsOptions) {
   const overviewQuery = useQuery({
     queryKey: queryKeys.dashboard.overview(companyId ?? null),
     enabled: Boolean(companyId),
@@ -26,9 +27,11 @@ export function useDashboardStats({ companyId, period }: UseDashboardStatsOption
     },
   });
 
+  const canViewPeriod = !!overviewQuery.data
+    && (overviewQuery.data.capabilities.cash ?? legacyCashPermission);
   const periodQuery = useQuery({
     queryKey: queryKeys.dashboard.period(companyId ?? null, period?.granularity, period?.from, period?.to),
-    enabled: Boolean(companyId && period && !periodError(period.from, period.to)),
+    enabled: Boolean(companyId && period && canViewPeriod && !periodError(period.from, period.to)),
     staleTime: 60_000,
     queryFn: async () => {
       const rpc = supabase.rpc as unknown as (name: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: Error | null }>;
@@ -49,7 +52,7 @@ export function useDashboardStats({ companyId, period }: UseDashboardStatsOption
     error: overviewQuery.error,
     hasData: overviewQuery.data !== undefined,
     dataUpdatedAt: overviewQuery.dataUpdatedAt,
-    refetch: () => Promise.all([overviewQuery.refetch(), ...(period && !periodError(period.from, period.to) ? [periodQuery.refetch()] : [])]),
+    refetch: () => Promise.all([overviewQuery.refetch(), ...(period && canViewPeriod && !periodError(period.from, period.to) ? [periodQuery.refetch()] : [])]),
     periodData: periodQuery.data,
     isPeriodLoading: periodQuery.isLoading,
     periodError: periodQuery.error,

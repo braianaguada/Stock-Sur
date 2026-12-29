@@ -10,8 +10,6 @@ import type {
   CashPendingReceiptState,
   CashSaleFormState,
   CustomerOption,
-  PaymentMethod,
-  ReceiptKind,
   RemitoOption,
 } from "../types";
 import { parseCashExpenseAmount, validateCashExpenseForm } from "../utils";
@@ -58,6 +56,14 @@ export function useCashMutations({
   const getDocumentBusinessDate = (remito?: RemitoOption | null) =>
     remito?.issue_date
       ?? (remito?.created_at ? businessDateFromTimestamp(remito.created_at) : businessDate);
+
+  const refreshAfterCommit = async () => {
+    try {
+      await refreshCash();
+    } catch {
+      toast({ title: "Cambio registrado; actualización pendiente", description: "No repitas la operación. Volvé a cargar Caja para comprobar el resultado.", variant: "destructive" });
+    }
+  };
 
   const createSaleMutation = useMutation({
     mutationFn: async (form: CashSaleFormState) => {
@@ -128,8 +134,8 @@ export function useCashMutations({
         company_id: currentCompanyId,
         business_date: businessDate,
         amount_total: derivedAmount,
-        payment_method: form.paymentMethod as PaymentMethod,
-        receipt_kind: form.receiptKind as ReceiptKind,
+        payment_method: form.paymentMethod,
+        receipt_kind: form.receiptKind,
         customer_id: form.customerId === "__none__" ? selectedRemito?.customer_id ?? null : form.customerId,
         customer_name_snapshot: selectedCustomer?.name ?? "Consumidor final",
         document_id: null,
@@ -142,7 +148,7 @@ export function useCashMutations({
       return form.receiptKind;
     },
     onSuccess: async (receiptKind) => {
-      await refreshCash();
+      await refreshAfterCommit();
       onCreateSaleSuccess();
       toast({ title: receiptKind === "REMITO_DEVOLUCION" ? "Devolucion registrada" : "Venta registrada" });
     },
@@ -188,7 +194,7 @@ export function useCashMutations({
       if (error) throw error;
     },
     onSuccess: async () => {
-      await refreshCash();
+      await refreshAfterCommit();
       onAttachReceiptSuccess();
       toast({ title: "Comprobante asociado" });
     },
@@ -207,7 +213,7 @@ export function useCashMutations({
       if (error) throw error;
     },
     onSuccess: async () => {
-      await refreshCash();
+      await refreshAfterCommit();
       toast({ title: "Venta anulada" });
     },
     onError: (error: unknown) => {
@@ -246,7 +252,7 @@ export function useCashMutations({
       if (error) throw error;
     },
     onSuccess: async () => {
-      await refreshCash();
+      await refreshAfterCommit();
       onCreateExpenseSuccess();
       toast({ title: "Gasto registrado" });
     },
@@ -268,7 +274,7 @@ export function useCashMutations({
       if (error) throw error;
     },
     onSuccess: async () => {
-      await refreshCash();
+      await refreshAfterCommit();
       toast({ title: "Gasto anulado" });
     },
     onError: (error: unknown) => {
@@ -288,7 +294,7 @@ export function useCashMutations({
       notes?: string | null;
     }) => {
       if (!currentCompanyId) throw new Error("Selecciona una empresa para operar caja");
-      if (closureError instanceof Error) throw closureError;
+      if (closureError) throw closureError;
       if (!closure) throw new Error("No se encontro el cierre del dia");
 
       const { error } = await supabase.rpc("close_cash_closure", {
@@ -302,7 +308,7 @@ export function useCashMutations({
       if (error) throw error;
     },
     onSuccess: async () => {
-      await refreshCash();
+      await refreshAfterCommit();
       toast({ title: "Caja cerrada" });
     },
     onError: (error: unknown) => {

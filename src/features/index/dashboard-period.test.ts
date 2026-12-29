@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { EMPTY_DASHBOARD } from "./dashboard-insights";
-import { buildPeriodViews, dashboardPeriod, periodError, periodPayments } from "./dashboard-period";
+import { buildPeriodViews, dashboardPeriod, periodError, periodPayments, periodSummary, legacyPeriodSummary, hasVerifiedMetrics } from "./dashboard-period";
 import { queryKeys } from "@/lib/query-keys";
 
 describe("dashboard selected period", () => {
@@ -31,6 +31,28 @@ describe("dashboard selected period", () => {
     expect(periodPayments(payload)).toEqual([{ method: "EFECTIVO", total: 150, count: 2 }]);
     expect(buildPeriodViews(dashboard, { products: {}, timeseries: {} })[0].hasActivity).toBe(false);
     expect(buildPeriodViews({ ...dashboard, capabilities: { stock: false } }, payload).map(view => view.key)).not.toContain("inventory");
+  });
+  it("requires versioned corrected data and distinguishes credit, physical cash, and known profit", () => {
+    const payload = {
+      timeseries: { metricVersion: 2, canViewCash: true, buckets: [{
+        sales: 291, salesCount: 2, collectedSales: 121, creditSales: 200, physicalCashExpected: 101,
+        cashNet: 261, adjustments: -30, netRevenue: 200, grossProfit: 40, knownNetRevenue: 100,
+        knownCost: 60, lineCount: 2, knownCostLines: 1,
+      }] },
+      products: { metricVersion: 2, totals: {} },
+    };
+    expect(hasVerifiedMetrics(payload)).toBe(true);
+    expect(hasVerifiedMetrics({ ...payload, timeseries: { ...payload.timeseries, metricVersion: 1 } })).toBe(false);
+    expect(hasVerifiedMetrics({ ...payload, timeseries: { ...payload.timeseries, canViewCash: false } })).toBe(false);
+    expect(periodSummary(payload)).toMatchObject({ sales: 291, collected: 121, credit: 200, expectedCash: 101, cashNet: 261, coverage: 50, profit: 40, margin: 40 });
+  });
+  it("legacy metrics are incomplete but do not conceal verified registered amounts", () => {
+    const payload = { products: {}, timeseries: { buckets: [{ sales: "321", salesCount: 2 }], paymentMethods: [
+      { method: "EFECTIVO_REMITO", total: 121 }, { method: "CUENTA_CORRIENTE", total: 200 },
+    ] } };
+    expect(legacyPeriodSummary(payload)).toEqual({ sales: 321, salesCount: 2, physical: 121, credit: 200, electronic: 0 });
+    expect(legacyPeriodSummary({ ...payload, timeseries: { ...payload.timeseries, paymentMethods: [] } })).toBeNull();
+    expect(legacyPeriodSummary({ ...payload, timeseries: { ...payload.timeseries, metricVersion: 2 } })).toBeNull();
   });
   it("isolates cache by company and both date bounds", () => {
     const key = queryKeys.dashboard.period("a", "day", "2026-09-01", "2026-09-30");

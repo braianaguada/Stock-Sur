@@ -141,7 +141,7 @@ export default function CustomerAccountPage() {
           </div>
         </FilterToolbar>
 
-        <MetricGrid>
+        {!statementQuery.isError && !statementQuery.isLoading ? <MetricGrid>
           <MetricCard label="Saldo total" value={summary.balance} helper={`${summary.movementsCount} movimientos en el período`} tone="info" icon={<WalletCards className="h-5 w-5" />} />
           <MetricCard
             label="Deuda vencida"
@@ -161,21 +161,19 @@ export default function CustomerAccountPage() {
             tone="success"
             icon={<CircleDollarSign className="h-5 w-5" />}
           />
-        </MetricGrid>
+        </MetricGrid> : <p role={statementQuery.isError ? "alert" : "status"} className="text-sm text-muted-foreground">{statementQuery.isError ? "No se pudo calcular el saldo." : "Calculando saldos…"}</p>}
 
         <Card className="min-w-0 border-border/70 shadow-none">
           <CardHeader className="flex flex-row items-start justify-between gap-3">
             <div><CardTitle>Movimientos de cuenta</CardTitle></div>
-            <CountBadge>{summary.movementsCount} {summary.movementsCount === 1 ? "registro" : "registros"}</CountBadge>
+            {!statementQuery.isError && !statementQuery.isLoading ? <CountBadge>{summary.movementsCount} {summary.movementsCount === 1 ? "registro" : "registros"}</CountBadge> : null}
           </CardHeader>
           <CardContent>
-            {statementQuery.isError ? <p role="alert" className="py-10 text-center text-sm text-destructive">No se pudieron cargar los movimientos. Intentá nuevamente.</p> : (
-              <DataTable columns={columns} data={pagination.pagedItems} isLoading={statementQuery.isLoading} emptyMessage="No hay movimientos para mostrar con los filtros actuales." getRowId={(row) => row.id} density="compact" />
-            )}
+            <DataTable columns={columns} data={pagination.pagedItems} isLoading={statementQuery.isLoading} emptyMessage="No hay movimientos para mostrar con los filtros actuales." errorMessage={statementQuery.isError ? "No se pudieron cargar los movimientos" : undefined} onRetry={() => void statementQuery.refetch()} getRowId={(row) => row.id} density="compact" />
           </CardContent>
         </Card>
         <DataTablePagination
-          page={pagination.safePage}
+          page={pagination.page}
           totalPages={pagination.totalPages}
           totalItems={pagination.totalItems}
           rangeStart={pagination.rangeStart}

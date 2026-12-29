@@ -16,7 +16,7 @@ describe("ItemFormDialog", () => {
     expect(section).not.toContainElement(screen.getByText("Nombre *"));
     expect(section).not.toContainElement(screen.getByText("Unidad *"));
     expect(section).not.toContainElement(screen.getByText("Proveedor"));
-    expect(screen.getByRole("button", { name: "Guardar" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Guardar ficha y continuar" })).toBeEnabled();
   });
   it("submits a duplicate with automatic code without pressing Autogenerar", () => {
     const onSubmit = vi.fn();
@@ -27,7 +27,7 @@ describe("ItemFormDialog", () => {
       onOpenChange={vi.fn()} onSubmit={onSubmit} onFormChange={vi.fn()} onGenerateSku={onGenerateSku}
       onNewAliasChange={vi.fn()} onSupplierCodeChange={vi.fn()} onAddAlias={vi.fn()} onDeleteAlias={vi.fn()} />);
     expect(screen.getByPlaceholderText("Automatico al guardar")).toHaveValue("");
-    fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Guardar ficha y continuar" }));
     expect(onSubmit).toHaveBeenCalledOnce();
     expect(onGenerateSku).not.toHaveBeenCalled();
   });

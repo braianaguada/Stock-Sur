@@ -148,6 +148,8 @@ export function useTechnicianDailyBoard({
     cards,
     services: data?.services ?? [],
     isLoading: boardQuery.isLoading,
+    isError: boardQuery.isError,
+    refetch: () => boardQuery.refetch(),
     isUpdating: updateMutation.isPending,
     updateTechnician: (update: DailyBoardUpdate, onSuccess?: () => void) => updateMutation.mutate(update, { onSuccess }),
     moveTechnician,

@@ -49,6 +49,7 @@ describe("dashboard view model", () => {
         averageTicket: 85_400,
         inventoryValue: 17_500_000,
         inventoryUnits: 1_245,
+        itemsWithStock: 73,
         slowStockValue: 640_000,
       },
       monthlySales: [{ month: "2026-07", total: 48_320_450, count: 32 }],
@@ -62,9 +63,9 @@ describe("dashboard view model", () => {
     ]);
     expect(views[0]?.series[0]?.points).toEqual([{ label: "2026-07", value: 48_320_450 }]);
     expect(views[1]?.metrics[1]).toEqual({
-      key: "inventory-units",
-      label: "Unidades en stock",
-      value: 1_245,
+      key: "inventory-items",
+      label: "Ítems con existencias",
+      value: 73,
       format: "number",
     });
     expect(views[1]?.series[0]?.points).toEqual([{ label: "Herramientas", value: 8_100_000 }]);

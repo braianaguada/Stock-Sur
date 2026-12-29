@@ -4,7 +4,6 @@ import { Badge } from "@/components/ui/badge";
 import {
   metricAccentToneClasses,
   metricIconToneClasses,
-  metricSurfaceToneClasses,
   type MetricTone,
 } from "@/components/ui/metric-tone";
 import { currency } from "@/lib/formatters";
@@ -37,8 +36,8 @@ export function PrimaryCell({
 }) {
   return (
     <div className={cn("min-w-0", className)}>
-      <div className="truncate text-sm font-medium leading-5 text-foreground">{title}</div>
-      {metadata ? <div className="truncate text-xs leading-4 text-muted-foreground">{metadata}</div> : null}
+      <div className="truncate text-sm font-medium leading-5 text-foreground" title={typeof title === "string" ? title : undefined}>{title}</div>
+      {metadata ? <div className="truncate text-xs leading-4 text-muted-foreground" title={typeof metadata === "string" ? metadata : undefined}>{metadata}</div> : null}
     </div>
   );
 }
@@ -95,23 +94,22 @@ export function MetricCard({
   return (
     <Card
       className={cn(
-        "relative h-full border-border/70 bg-gradient-to-br shadow-none before:absolute before:inset-y-4 before:left-0 before:w-0.5",
-        metricSurfaceToneClasses[tone],
+        "relative h-full border-border bg-card shadow-none before:absolute before:inset-y-3 before:left-0 before:w-0.5",
         metricAccentToneClasses[tone],
         className,
       )}
     >
-      <CardContent className="h-full p-5">
-        <div className="flex h-full min-h-[126px] items-center justify-between gap-4">
-          <div className="min-w-0 space-y-2">
-            <p className="text-xs font-semibold tracking-[0.08em] text-muted-foreground">
+      <CardContent className="h-full p-3 sm:p-3.5">
+        <div className="flex h-full min-h-[56px] items-center justify-between gap-2.5">
+          <div className="min-w-0 space-y-1.5">
+            <p className="text-xs font-medium text-muted-foreground">
               {label}
             </p>
             <AmountDisplay value={value} size="lg" format={format} />
             {helper ? <p className="text-sm leading-5 text-muted-foreground">{helper}</p> : null}
           </div>
           {icon ? (
-            <div className={cn("shrink-0 rounded-lg border p-2.5", metricIconToneClasses[tone])}>
+            <div className={cn("shrink-0 rounded-lg border p-2", metricIconToneClasses[tone])}>
               {icon}
             </div>
           ) : null}

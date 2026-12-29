@@ -79,7 +79,6 @@ export function CashSalesTab({
       cell: ({ row }) => (
         <MoneyCell
           value={Number(row.original.display_amount)}
-          size="sm"
           className={row.original.display_amount < 0 ? "text-right text-destructive" : "text-right"}
         />
       ),

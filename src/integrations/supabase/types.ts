@@ -1148,6 +1148,143 @@ export type Database = {
           },
         ]
       }
+      document_share_links: {
+        Row: {
+          id: string
+          company_id: string
+          document_id: string
+          token: string
+          enabled: boolean
+          expires_at: string | null
+          created_by: string
+          created_at: string
+          last_accessed_at: string | null
+        }
+        Insert: {
+          id?: string
+          company_id: string
+          document_id: string
+          token: string
+          enabled?: boolean
+          expires_at?: string | null
+          created_by: string
+          created_at?: string
+          last_accessed_at?: string | null
+        }
+        Update: {
+          id?: string
+          company_id?: string
+          document_id?: string
+          token?: string
+          enabled?: boolean
+          expires_at?: string | null
+          created_by?: string
+          created_at?: string
+          last_accessed_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "document_share_links_document_id_fkey"
+            columns: ["document_id"]
+            isOneToOne: false
+            referencedRelation: "documents"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "document_share_links_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      customer_account_entries: {
+        Row: {
+          id: string
+          company_id: string
+          customer_id: string
+          entry_type: Database["public"]["Enums"]["customer_account_entry_type"]
+          origin_type: Database["public"]["Enums"]["customer_account_origin_type"]
+          origin_id: string
+          document_id: string | null
+          cash_sale_id: string | null
+          amount: number
+          currency: string
+          business_date: string
+          description: string
+          notes: string | null
+          metadata: Json
+          created_by: string
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          company_id: string
+          customer_id: string
+          entry_type: Database["public"]["Enums"]["customer_account_entry_type"]
+          origin_type: Database["public"]["Enums"]["customer_account_origin_type"]
+          origin_id: string
+          document_id?: string | null
+          cash_sale_id?: string | null
+          amount: number
+          currency?: string
+          business_date?: string
+          description: string
+          notes?: string | null
+          metadata?: Json
+          created_by?: string
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          company_id?: string
+          customer_id?: string
+          entry_type?: Database["public"]["Enums"]["customer_account_entry_type"]
+          origin_type?: Database["public"]["Enums"]["customer_account_origin_type"]
+          origin_id?: string
+          document_id?: string | null
+          cash_sale_id?: string | null
+          amount?: number
+          currency?: string
+          business_date?: string
+          description?: string
+          notes?: string | null
+          metadata?: Json
+          created_by?: string
+          created_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "customer_account_entries_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "customer_account_entries_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "customers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "customer_account_entries_document_id_fkey"
+            columns: ["document_id"]
+            isOneToOne: false
+            referencedRelation: "documents"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "customer_account_entries_cash_sale_id_fkey"
+            columns: ["cash_sale_id"]
+            isOneToOne: false
+            referencedRelation: "cash_sales"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       documents: {
         Row: {
           company_id: string
@@ -1162,6 +1299,11 @@ export type Database = {
           discount_total: number
           doc_type: Database["public"]["Enums"]["document_type"]
           document_number: number | null
+          external_invoice_number: string | null
+          external_invoice_date: string | null
+          external_invoice_updated_at: string | null
+          external_invoice_updated_by: string | null
+          external_invoice_status: "ACTIVE" | "VOIDED" | null
           id: string
           internal_remito_type:
             | Database["public"]["Enums"]["internal_remito_type"]
@@ -1200,6 +1342,11 @@ export type Database = {
           discount_total?: number
           doc_type: Database["public"]["Enums"]["document_type"]
           document_number?: number | null
+          external_invoice_number?: string | null
+          external_invoice_date?: string | null
+          external_invoice_updated_at?: string | null
+          external_invoice_updated_by?: string | null
+          external_invoice_status?: "ACTIVE" | "VOIDED" | null
           id?: string
           internal_remito_type?:
             | Database["public"]["Enums"]["internal_remito_type"]
@@ -1238,6 +1385,11 @@ export type Database = {
           discount_total?: number
           doc_type?: Database["public"]["Enums"]["document_type"]
           document_number?: number | null
+          external_invoice_number?: string | null
+          external_invoice_date?: string | null
+          external_invoice_updated_at?: string | null
+          external_invoice_updated_by?: string | null
+          external_invoice_status?: "ACTIVE" | "VOIDED" | null
           id?: string
           internal_remito_type?:
             | Database["public"]["Enums"]["internal_remito_type"]
@@ -1290,6 +1442,13 @@ export type Database = {
             columns: ["service_id"]
             isOneToOne: false
             referencedRelation: "service_job_services"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "documents_technician_id_fkey"
+            columns: ["technician_id"]
+            isOneToOne: false
+            referencedRelation: "technicians"
             referencedColumns: ["id"]
           },
           {
@@ -2229,6 +2388,187 @@ export type Database = {
           },
         ]
       }
+      service_jobs: {
+        Row: {
+          id: string
+          company_id: string
+          title: string
+          description: string | null
+          status: string
+          created_by: string | null
+          created_at: string
+          updated_at: string
+          customer_id: string | null
+          priority: string | null
+          opened_at: string
+          closed_at: string | null
+          archived_at: string | null
+          archived_by: string | null
+        }
+        Insert: {
+          id?: string
+          company_id: string
+          title: string
+          description?: string | null
+          status?: string
+          created_by?: string | null
+          created_at?: string
+          updated_at?: string
+          customer_id?: string | null
+          priority?: string | null
+          opened_at?: string
+          closed_at?: string | null
+          archived_at?: string | null
+          archived_by?: string | null
+        }
+        Update: {
+          id?: string
+          company_id?: string
+          title?: string
+          description?: string | null
+          status?: string
+          created_by?: string | null
+          created_at?: string
+          updated_at?: string
+          customer_id?: string | null
+          priority?: string | null
+          opened_at?: string
+          closed_at?: string | null
+          archived_at?: string | null
+          archived_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "service_jobs_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "service_jobs_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "customers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      service_job_services: {
+        Row: {
+          id: string
+          company_id: string
+          title: string
+          description: string | null
+          status: string
+          created_by: string | null
+          created_at: string
+          updated_at: string
+          job_id: string
+          scheduled_at: string | null
+          started_at: string | null
+          finished_at: string | null
+          tasks_performed: string | null
+          notes: string | null
+        }
+        Insert: {
+          id?: string
+          company_id: string
+          title: string
+          description?: string | null
+          status?: string
+          created_by?: string | null
+          created_at?: string
+          updated_at?: string
+          job_id: string
+          scheduled_at?: string | null
+          started_at?: string | null
+          finished_at?: string | null
+          tasks_performed?: string | null
+          notes?: string | null
+        }
+        Update: {
+          id?: string
+          company_id?: string
+          title?: string
+          description?: string | null
+          status?: string
+          created_by?: string | null
+          created_at?: string
+          updated_at?: string
+          job_id?: string
+          scheduled_at?: string | null
+          started_at?: string | null
+          finished_at?: string | null
+          tasks_performed?: string | null
+          notes?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "service_job_services_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "service_job_services_job_id_fkey"
+            columns: ["job_id"]
+            isOneToOne: false
+            referencedRelation: "service_jobs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      service_job_service_technicians: {
+        Row: {
+          id: string
+          company_id: string
+          service_id: string
+          technician_id: string
+          assigned_at: string
+          created_by: string | null
+        }
+        Insert: {
+          id?: string
+          company_id: string
+          service_id: string
+          technician_id: string
+          assigned_at?: string
+          created_by?: string | null
+        }
+        Update: {
+          id?: string
+          company_id?: string
+          service_id?: string
+          technician_id?: string
+          assigned_at?: string
+          created_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "service_job_service_technicians_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "service_job_service_technicians_service_id_fkey"
+            columns: ["service_id"]
+            isOneToOne: false
+            referencedRelation: "service_job_services"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "service_job_service_technicians_technician_id_fkey"
+            columns: ["technician_id"]
+            isOneToOne: false
+            referencedRelation: "technicians"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       supplier_catalog_lines: {
         Row: {
           additional_description: string | null
@@ -2656,9 +2996,57 @@ export type Database = {
       }
     }
     Views: {
-      [_ in never]: never
+      customer_account_summary: {
+        Row: {
+          company_id: string
+          customer_id: string
+          balance: number
+          movements_count: number
+          last_movement_at: string | null
+          last_entry_type: "DEBIT" | "CREDIT" | null
+          last_origin_type: "DOCUMENT" | "CASH_SALE" | "MANUAL" | null
+          last_origin_id: string | null
+          last_amount: number | null
+        }
+        Relationships: []
+      }
+      customer_account_balances: {
+        Row: {
+          company_id: string
+          customer_id: string
+          balance: number
+          movements_count: number
+          last_movement_at: string | null
+        }
+        Relationships: []
+      }
     }
     Functions: {
+      recalculate_price_list: { Args: { p_price_list_id: string; p_actor?: string | null }; Returns: number }
+
+      register_customer_account_credit_manual: {
+        Args: { p_company_id: string; p_customer_id: string; p_amount: number; p_description?: string; p_business_date?: string; p_notes?: string | null; p_metadata?: Json };
+        Returns: Database["public"]["Tables"]["customer_account_entries"]["Row"];
+      }
+      list_customer_account_entries: {
+        Args: { p_company_id: string; p_customer_id: string; p_limit?: number };
+        Returns: Database["public"]["Tables"]["customer_account_entries"]["Row"][];
+      }
+      list_document_salespeople: { Args: { p_company_id: string }; Returns: { id: string; name: string }[] };
+      set_document_external_invoice: {
+        Args: { p_document_id: string; p_external_invoice_number: string; p_external_invoice_date?: string | null };
+        Returns: Database["public"]["Tables"]["documents"]["Row"];
+      }
+      clear_document_external_invoice: { Args: { p_document_id: string }; Returns: Database["public"]["Tables"]["documents"]["Row"] };
+      get_public_document_payload: { Args: { p_token: string }; Returns: Json };
+      create_document_share_link: {
+        Args: { p_document_id: string; p_expires_at?: string | null };
+        Returns: Database["public"]["Tables"]["document_share_links"]["Row"];
+      }
+      revoke_document_share_link: { Args: { p_token: string }; Returns: undefined };
+      list_users_with_access: { Args: Record<PropertyKey, never>; Returns: { user_id: string; email: string | null; full_name: string | null; global_roles: string[]; companies: Json }[] };
+      upsert_product_combo_with_lines: { Args: { p_company_id: string; p_combo_id?: string | null; p_name?: string | null; p_description?: string | null; p_is_active?: boolean; p_lines?: Json }; Returns: string };
+
       get_stock_overview: { Args: { p_company_id: string }; Returns: Json }
       list_stock_movements_page: {
         Args: { p_company_id: string; p_search?: string; p_page?: number; p_page_size?: number }
@@ -3305,6 +3693,8 @@ export type Database = {
     }
     Enums: {
       app_role: "admin" | "user" | "superadmin"
+      customer_account_entry_type: "DEBIT" | "CREDIT"
+      customer_account_origin_type: "DOCUMENT" | "CASH_SALE" | "MANUAL"
       cash_closure_status: "ABIERTO" | "CERRADO"
       cash_event_entity_type: "VENTA" | "GASTO" | "CIERRE"
       cash_expense_kind: "CAJA" | "CUENTA_CORRIENTE"
@@ -3471,6 +3861,8 @@ export const Constants = {
   public: {
     Enums: {
       app_role: ["admin", "user", "superadmin"],
+      customer_account_entry_type: ["DEBIT", "CREDIT"],
+      customer_account_origin_type: ["DOCUMENT", "CASH_SALE", "MANUAL"],
       cash_closure_status: ["ABIERTO", "CERRADO"],
       cash_event_entity_type: ["VENTA", "GASTO", "CIERRE"],
       cash_expense_kind: ["CAJA", "CUENTA_CORRIENTE"],

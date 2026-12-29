@@ -97,6 +97,12 @@ export type CashMovementRow =
       display_amount: number;
     });
 
+export type CashClosureCounts = {
+  countedCashTotal?: number | null;
+  countedPointTotal?: number | null;
+  countedTransferTotal?: number | null;
+};
+
 export type CashClosureRow = {
   id: string;
   business_date: string;

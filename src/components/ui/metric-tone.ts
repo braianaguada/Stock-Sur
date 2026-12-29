@@ -9,15 +9,6 @@ export const metricAccentToneClasses: Record<MetricTone, string> = {
   muted: "before:bg-slate-500/65",
 };
 
-export const metricSurfaceToneClasses: Record<MetricTone, string> = {
-  default: "from-card via-card to-[hsl(var(--panel))]/45",
-  success: "from-card via-card to-success/12",
-  warning: "from-card via-card to-warning/14",
-  danger: "from-card via-card to-destructive/12",
-  info: "from-card via-card to-info/12",
-  muted: "from-card via-card to-slate-500/10",
-};
-
 export const metricIconToneClasses: Record<MetricTone, string> = {
   default: "border-border/60 bg-background/80 text-primary",
   success: "border-success/18 bg-success/10 text-success",

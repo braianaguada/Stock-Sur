@@ -98,7 +98,7 @@ export default function SuppliersPage() {
     goToPurchaseOrders,
     isCatalogLoading,
     isHistoryLoading,
-    isLoading,
+    isLoading, suppliersError, retrySuppliers, catalogError, retryCatalog,
     isReorderSuggestionsLoading,
     lastDiagnostics,
     lineQuantities,
@@ -213,6 +213,8 @@ export default function SuppliersPage() {
         <SuppliersTable
           suppliers={pagination.pagedItems}
           isLoading={isLoading}
+          errorMessage={suppliersError ? "No se pudieron cargar los proveedores." : undefined}
+          onRetry={retrySuppliers}
           onOpenCatalog={openCatalog}
           onOpenEdit={openEdit}
           onDelete={setSupplierToDelete}
@@ -275,6 +277,8 @@ export default function SuppliersPage() {
             catalogSearch={catalogSearch}
             onCatalogSearchChange={setCatalogSearch}
             isCatalogLoading={isCatalogLoading}
+            catalogError={catalogError}
+            retryCatalog={retryCatalog}
             activeCatalogLines={activeCatalogLines}
             lineQuantities={lineQuantities}
             onLineQuantityChange={onUpdateLineQuantity}

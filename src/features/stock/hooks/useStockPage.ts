@@ -248,7 +248,7 @@ export function useStockPage({ movementsEnabled = false, movementsPage = 1, move
         throw new Error("El item seleccionado ya no esta disponible. Recarga Stock e intenta de nuevo");
       }
 
-      const quantity = parseFloat(form.quantity);
+      const quantity = Number(form.quantity.trim().replace(",", "."));
       if (Number.isNaN(quantity) || !Number.isFinite(quantity) || quantity <= 0) {
         throw new Error("La cantidad debe ser mayor a 0");
       }
@@ -334,13 +334,7 @@ export function useStockPage({ movementsEnabled = false, movementsPage = 1, move
     handleItemSearchChange,
     handleSelectedItemChange,
     submitMovement: () => {
-      if (form.type === "ADJUSTMENT" && form.adjustment_direction === "REMOVE") {
-        const confirmed = window.confirm(
-          "Vas a registrar un ajuste negativo. Verificá el item y la cantidad antes de continuar.",
-        );
-        if (!confirmed) return;
-      }
-      saveMutation.mutate();
+      if (!saveMutation.isPending) saveMutation.mutate();
     },
   };
 }

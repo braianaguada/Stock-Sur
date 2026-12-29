@@ -51,4 +51,15 @@ describe("BasePricesTable", () => {
     await user.click(screen.getByRole("button", { name: "Guardar" }));
     expect(onSaveDraftValue).toHaveBeenCalledWith("item-1", 125);
   });
+
+  it("keeps the editor and entered value when saving fails", async () => {
+    const user = userEvent.setup();
+    const handler = vi.fn().mockRejectedValue(new Error("network"));
+    render(<TooltipProvider><BasePricesTable rows={[row]} isSaving={false} pageSize={10} columnVisibility={{}} renderUserName={() => ""} onSaveDraftValue={handler}/></TooltipProvider>);
+    await user.click(screen.getByRole("button", { name: "Cambiar costo base" }));
+    await user.type(screen.getByLabelText("Nuevo costo"), "125");
+    await user.click(screen.getByRole("button", { name: "Guardar" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("No se confirmó");
+    expect(screen.getByLabelText("Nuevo costo")).toHaveValue(125);
+  });
 });

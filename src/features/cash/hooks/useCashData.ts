@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { businessDateFromTimestamp, formatDocumentNumber } from "@/lib/formatters";
+import { formatDocumentNumber } from "@/lib/formatters";
 import { queryKeys } from "@/lib/query-keys";
 import type {
   CashClosureHistoryRow,
@@ -17,6 +17,8 @@ import type {
   RemitoOption,
   SituationFilter,
 } from "../types";
+import { fetchAllCashRows } from "../lib/fetchAllCashRows";
+import { cashDocumentDateFilter } from "../lib/cashBusinessDateFilter";
 import { buildCashSummary, getClosureSituationWithClosure } from "../utils";
 
 type UseCashDataParams = {
@@ -41,15 +43,13 @@ export function useCashData({
     queryKey: queryKeys.cash.customers(currentCompanyId),
     enabled: Boolean(currentCompanyId),
     queryFn: async () => {
-      const { data, error } = await supabase
+      return fetchAllCashRows<CustomerOption>((from, to) => supabase
         .from("customers")
-        .select("id, name, cuit")
+        .select("id, name, cuit", { count: "exact" })
         .eq("company_id", currentCompanyId!)
         .order("name")
-        .limit(200);
-
-      if (error) throw error;
-      return (data ?? []) as CustomerOption[];
+        .order("id", { ascending: true })
+        .range(from, to).overrideTypes<CustomerOption[], { merge: false }>());
     },
   });
 
@@ -57,16 +57,14 @@ export function useCashData({
     queryKey: queryKeys.cash.sales(currentCompanyId, businessDate),
     enabled: Boolean(currentCompanyId),
     queryFn: async () => {
-      const { data, error } = await supabase
+      return fetchAllCashRows<CashSaleRow>((from, to) => supabase
         .from("cash_sales")
-        .select("id, business_date, sold_at, amount_total, payment_method, receipt_kind, status, document_id, closure_id, receipt_reference, customer_name_snapshot, notes")
+        .select("id, business_date, sold_at, amount_total, payment_method, receipt_kind, status, document_id, closure_id, receipt_reference, customer_name_snapshot, notes", { count: "exact" })
         .eq("company_id", currentCompanyId!)
         .eq("business_date", businessDate)
         .order("sold_at", { ascending: false })
-        .limit(1000);
-
-      if (error) throw error;
-      return (data ?? []) as CashSaleRow[];
+        .order("id", { ascending: true })
+        .range(from, to).overrideTypes<CashSaleRow[], { merge: false }>());
     },
   });
 
@@ -74,16 +72,14 @@ export function useCashData({
     queryKey: queryKeys.cash.expenses(currentCompanyId, businessDate),
     enabled: Boolean(currentCompanyId),
     queryFn: async () => {
-      const { data, error } = await supabase
+      return fetchAllCashRows<CashExpenseRow>((from, to) => supabase
         .from("cash_expenses")
-        .select("id, company_id, business_date, spent_at, expense_kind, category, amount_total, description, has_receipt, receipt_reference, notes, closure_id, created_by, created_at, updated_at, cancelled_at, cancelled_by")
+        .select("id, company_id, business_date, spent_at, expense_kind, category, amount_total, description, has_receipt, receipt_reference, notes, closure_id, created_by, created_at, updated_at, cancelled_at, cancelled_by", { count: "exact" })
         .eq("company_id", currentCompanyId!)
         .eq("business_date", businessDate)
         .order("spent_at", { ascending: false })
-        .limit(1000);
-
-      if (error) throw error;
-      return (data ?? []) as CashExpenseRow[];
+        .order("id", { ascending: true })
+        .range(from, to).overrideTypes<CashExpenseRow[], { merge: false }>());
     },
   });
 
@@ -91,16 +87,14 @@ export function useCashData({
     queryKey: queryKeys.cash.adjustments(currentCompanyId, businessDate),
     enabled: Boolean(currentCompanyId),
     queryFn: async () => {
-      const { data, error } = await supabase
+      return fetchAllCashRows<CashAdjustmentRow>((from, to) => supabase
         .from("cash_adjustments")
-        .select("id, company_id, business_date, occurred_at, document_id, adjustment_kind, payment_method, amount_total, signed_amount, customer_id, customer_name_snapshot, closure_id, notes, cancelled_at, cancelled_by, created_by, created_at, updated_at")
+        .select("id, company_id, business_date, occurred_at, document_id, adjustment_kind, payment_method, amount_total, signed_amount, customer_id, customer_name_snapshot, closure_id, notes, cancelled_at, cancelled_by, created_by, created_at, updated_at", { count: "exact" })
         .eq("company_id", currentCompanyId!)
         .eq("business_date", businessDate)
         .order("occurred_at", { ascending: false })
-        .limit(1000);
-
-      if (error) throw error;
-      return (data ?? []) as CashAdjustmentRow[];
+        .order("id", { ascending: true })
+        .range(from, to).overrideTypes<CashAdjustmentRow[], { merge: false }>());
     },
   });
 
@@ -108,15 +102,14 @@ export function useCashData({
     queryKey: queryKeys.cash.sales(currentCompanyId, "all-references"),
     enabled: Boolean(currentCompanyId),
     queryFn: async () => {
-      const { data, error } = await supabase
+      return fetchAllCashRows((from, to) => supabase
         .from("cash_sales")
-        .select("id, status, document_id, receipt_kind, receipt_reference")
+        .select("id, status, document_id, receipt_kind, receipt_reference", { count: "exact" })
         .eq("company_id", currentCompanyId!)
+        .neq("status", "ANULADA")
         .order("sold_at", { ascending: false })
-        .limit(5000);
-
-      if (error) throw error;
-      return data ?? [];
+        .order("id", { ascending: true })
+        .range(from, to));
     },
   });
 
@@ -124,15 +117,14 @@ export function useCashData({
     queryKey: queryKeys.cash.adjustments(currentCompanyId, "all-references"),
     enabled: Boolean(currentCompanyId),
     queryFn: async () => {
-      const { data, error } = await supabase
+      return fetchAllCashRows((from, to) => supabase
         .from("cash_adjustments")
-        .select("id, document_id, cancelled_at")
+        .select("id, document_id, cancelled_at", { count: "exact" })
         .eq("company_id", currentCompanyId!)
+        .is("cancelled_at", null)
         .order("occurred_at", { ascending: false })
-        .limit(5000);
-
-      if (error) throw error;
-      return data ?? [];
+        .order("id", { ascending: true })
+        .range(from, to));
     },
   });
 
@@ -140,21 +132,16 @@ export function useCashData({
     queryKey: queryKeys.cash.remitos(currentCompanyId, businessDate),
     enabled: Boolean(currentCompanyId),
     queryFn: async () => {
-      const { data, error } = await supabase
+      return fetchAllCashRows<RemitoOption>((from, to) => supabase
         .from("documents")
-        .select("id, doc_type, customer_id, customer_name, point_of_sale, document_number, issue_date, created_at, status, total, origin_document_id, source_document_number_snapshot, technician_id, external_invoice_number, external_invoice_status, customers(id, company_id, name, cuit, email, phone, is_occasional, customer_fiscal_profiles(*))")
+        .select("id, doc_type, customer_id, customer_name, point_of_sale, document_number, issue_date, created_at, status, total, origin_document_id, source_document_number_snapshot, technician_id, external_invoice_number, external_invoice_status, customers(id, company_id, name, cuit, email, phone, is_occasional, customer_fiscal_profiles(*))", { count: "exact" })
         .eq("company_id", currentCompanyId!)
         .eq("doc_type", "REMITO")
         .eq("status", "EMITIDO")
+        .or(cashDocumentDateFilter(businessDate))
         .order("document_number", { ascending: false })
-        .limit(500);
-
-      if (error) throw error;
-      return ((data ?? []) as RemitoOption[]).filter((remito) => {
-        const issueDateMatches = remito.issue_date === businessDate;
-        const createdDateMatches = businessDateFromTimestamp(remito.created_at) === businessDate;
-        return issueDateMatches || createdDateMatches;
-      });
+        .order("id", { ascending: true })
+        .range(from, to).overrideTypes<RemitoOption[], { merge: false }>());
     },
   });
 
@@ -162,21 +149,16 @@ export function useCashData({
     queryKey: queryKeys.cash.remitos(currentCompanyId, `${businessDate}:returns`),
     enabled: Boolean(currentCompanyId),
     queryFn: async () => {
-      const { data, error } = await supabase
+      return fetchAllCashRows<RemitoOption>((from, to) => supabase
         .from("documents")
-        .select("id, doc_type, customer_id, customer_name, point_of_sale, document_number, issue_date, created_at, status, total, origin_document_id, source_document_number_snapshot, technician_id, external_invoice_number, external_invoice_status, technicians(name)")
+        .select("id, doc_type, customer_id, customer_name, point_of_sale, document_number, issue_date, created_at, status, total, origin_document_id, source_document_number_snapshot, technician_id, external_invoice_number, external_invoice_status, technicians(name)", { count: "exact" })
         .eq("company_id", currentCompanyId!)
         .eq("doc_type", "REMITO_DEVOLUCION")
         .eq("status", "EMITIDO")
+        .or(cashDocumentDateFilter(businessDate))
         .order("document_number", { ascending: false })
-        .limit(500);
-
-      if (error) throw error;
-      return ((data ?? []) as RemitoOption[]).filter((remito) => {
-        const issueDateMatches = remito.issue_date === businessDate;
-        const createdDateMatches = businessDateFromTimestamp(remito.created_at) === businessDate;
-        return issueDateMatches || createdDateMatches;
-      });
+        .order("id", { ascending: true })
+        .range(from, to).overrideTypes<RemitoOption[], { merge: false }>());
     },
   });
 
@@ -185,6 +167,16 @@ export function useCashData({
     enabled: Boolean(currentCompanyId),
     retry: false,
     queryFn: async () => {
+      // Read a closed snapshot directly. The open-day RPC refreshes totals,
+      // but must never rewrite an already closed journal.
+      const { data: existing, error: readError } = await supabase
+        .from("cash_closures")
+        .select("*")
+        .eq("company_id", currentCompanyId!)
+        .eq("business_date", businessDate)
+        .maybeSingle();
+      if (readError) throw readError;
+      if (existing?.status === "CERRADO") return existing as CashClosureRow;
       const { data, error } = await supabase.rpc("get_or_create_cash_closure", {
         p_business_date: businessDate,
         p_company_id: currentCompanyId!,
@@ -255,15 +247,13 @@ export function useCashData({
     queryKey: queryKeys.cash.closuresHistory(currentCompanyId),
     enabled: Boolean(currentCompanyId),
     queryFn: async () => {
-      const { data, error } = await supabase
+      return fetchAllCashRows<CashClosureHistoryRow>((from, to) => supabase
         .from("cash_closures")
-        .select("id, business_date, status, expected_cash_remito_total, expected_cash_facturable_total, expected_services_remito_total, expected_sales_total, expected_cash_to_render, expected_cash_expenses_total, expected_account_expenses_total, expected_point_sales_total, expected_transfer_sales_total, expected_account_sales_total, counted_cash_total, counted_point_total, counted_transfer_total, cash_difference, point_difference, transfer_difference, notes, closed_at")
+        .select("id, business_date, status, expected_cash_remito_total, expected_cash_facturable_total, expected_services_remito_total, expected_sales_total, expected_cash_to_render, expected_cash_expenses_total, expected_account_expenses_total, expected_point_sales_total, expected_transfer_sales_total, expected_account_sales_total, counted_cash_total, counted_point_total, counted_transfer_total, cash_difference, point_difference, transfer_difference, notes, closed_at", { count: "exact" })
         .eq("company_id", currentCompanyId!)
         .order("business_date", { ascending: false })
-        .limit(30);
-
-      if (error) throw error;
-      return (data ?? []) as CashClosureHistoryRow[];
+        .order("id", { ascending: true })
+        .range(from, to).overrideTypes<CashClosureHistoryRow[], { merge: false }>());
     },
   });
 
@@ -272,15 +262,14 @@ export function useCashData({
     enabled: Boolean(selectedClosureId && currentCompanyId),
     queryFn: async () => {
       if (!selectedClosureId) return [];
-      const { data, error } = await supabase
+      return fetchAllCashRows<CashSaleRow>((from, to) => supabase
         .from("cash_sales")
-        .select("id, sold_at, business_date, amount_total, payment_method, receipt_kind, status, document_id, closure_id, receipt_reference, customer_name_snapshot, notes")
+        .select("id, sold_at, business_date, amount_total, payment_method, receipt_kind, status, document_id, closure_id, receipt_reference, customer_name_snapshot, notes", { count: "exact" })
         .eq("company_id", currentCompanyId!)
         .eq("closure_id", selectedClosureId)
-        .order("sold_at", { ascending: true });
-
-      if (error) throw error;
-      return (data ?? []) as CashSaleRow[];
+        .order("sold_at", { ascending: true })
+        .order("id", { ascending: true })
+        .range(from, to).overrideTypes<CashSaleRow[], { merge: false }>());
     },
   });
 
@@ -289,15 +278,14 @@ export function useCashData({
     enabled: Boolean(selectedClosureId && currentCompanyId),
     queryFn: async () => {
       if (!selectedClosureId) return [];
-      const { data, error } = await supabase
+      return fetchAllCashRows<CashAdjustmentRow>((from, to) => supabase
         .from("cash_adjustments")
-        .select("id, company_id, business_date, occurred_at, document_id, adjustment_kind, payment_method, amount_total, signed_amount, customer_id, customer_name_snapshot, closure_id, notes, cancelled_at, cancelled_by, created_by, created_at, updated_at")
+        .select("id, company_id, business_date, occurred_at, document_id, adjustment_kind, payment_method, amount_total, signed_amount, customer_id, customer_name_snapshot, closure_id, notes, cancelled_at, cancelled_by, created_by, created_at, updated_at", { count: "exact" })
         .eq("company_id", currentCompanyId!)
         .eq("closure_id", selectedClosureId)
-        .order("occurred_at", { ascending: true });
-
-      if (error) throw error;
-      return (data ?? []) as CashAdjustmentRow[];
+        .order("occurred_at", { ascending: true })
+        .order("id", { ascending: true })
+        .range(from, to).overrideTypes<CashAdjustmentRow[], { merge: false }>());
     },
   });
 
@@ -311,15 +299,7 @@ export function useCashData({
     () => new Map(closuresHistory.map((closure) => [closure.id, closure])),
     [closuresHistory],
   );
-  const closuresByBusinessDate = useMemo(
-    () => new Map(closuresHistory.map((closure) => [closure.business_date, closure])),
-    [closuresHistory],
-  );
-  const closureHistoryForDate = useMemo(
-    () => closuresByBusinessDate.get(businessDate) ?? null,
-    [closuresByBusinessDate, businessDate],
-  );
-  const effectiveClosure = closureHistoryForDate ?? closureQuery.data ?? null;
+  const effectiveClosure = closureQuery.data ?? null;
   const hasClosedClosureForDay = effectiveClosure?.status === "CERRADO";
   const summary = useMemo(() => {
     if (!effectiveClosure) {
@@ -494,13 +474,9 @@ export function useCashData({
     [selectedClosureAdjustmentsQuery.data, selectedClosurePreview, selectedClosureSalesForPreview],
   );
 
-  const refreshCash = async () => {
-    if (effectiveClosure?.status === "ABIERTO") {
-      await supabase.rpc("recalculate_cash_closure_totals", {
-        p_closure_id: effectiveClosure.id,
-      });
-    }
-
+  const refreshCash = async (): Promise<void> => {
+    // Refetching the closure already recalculates an open day server-side.
+    // Never recalculate based on a stale, pre-mutation closure object.
     await Promise.all([
       qc.refetchQueries({ queryKey: queryKeys.cash.sales(currentCompanyId, businessDate) }),
       qc.refetchQueries({ queryKey: queryKeys.cash.adjustments(currentCompanyId, businessDate) }),
@@ -511,8 +487,25 @@ export function useCashData({
       qc.refetchQueries({ queryKey: queryKeys.cash.remitos(currentCompanyId, businessDate) }),
       qc.refetchQueries({ queryKey: queryKeys.cash.remitos(currentCompanyId, `${businessDate}:returns`) }),
       qc.refetchQueries({ queryKey: queryKeys.cash.closuresHistory(currentCompanyId) }),
+      qc.invalidateQueries({ queryKey: ["cash-totals", currentCompanyId ?? "no-company"] }),
+      qc.invalidateQueries({ queryKey: ["dashboard-overview", currentCompanyId ?? "no-company"] }),
+      qc.invalidateQueries({ queryKey: ["dashboard", "period", currentCompanyId ?? "no-company"] }),
     ]);
+    const essentialKeys = [
+      queryKeys.cash.sales(currentCompanyId, businessDate),
+      queryKeys.cash.adjustments(currentCompanyId, businessDate),
+      queryKeys.cash.expenses(currentCompanyId, businessDate),
+      queryKeys.cash.closure(currentCompanyId, businessDate),
+    ];
+    const failed = essentialKeys.map((key) => qc.getQueryState(key)?.error).find(Boolean);
+    if (failed) throw failed;
   };
+
+  const retryCashData = () => Promise.all([
+    customersQuery.refetch(), salesQuery.refetch(), expensesQuery.refetch(), adjustmentsQuery.refetch(),
+    allSalesReferencesQuery.refetch(), allAdjustmentReferencesQuery.refetch(), remitosQuery.refetch(), returnsQuery.refetch(),
+    closureQuery.refetch(), closuresHistoryQuery.refetch(),
+  ]);
 
   return {
     customers: customersQuery.data ?? [],
@@ -525,6 +518,14 @@ export function useCashData({
     closureError: closureQuery.error,
     salesLoading: salesQuery.isLoading || adjustmentsQuery.isLoading,
     expensesLoading: expensesQuery.isLoading,
+    cashDataLoading: [customersQuery, salesQuery, expensesQuery, adjustmentsQuery, allSalesReferencesQuery, allAdjustmentReferencesQuery, remitosQuery, returnsQuery, closureQuery].some((query) => query.isLoading),
+    cashDataFetching: [salesQuery, expensesQuery, adjustmentsQuery, closureQuery].some((query) => query.isFetching),
+    customersError: customersQuery.error,
+    historyError: closuresHistoryQuery.error,
+    historyLoading: closuresHistoryQuery.isLoading,
+    previewError: selectedClosureSalesQuery.error ?? selectedClosureAdjustmentsQuery.error,
+    previewLoading: selectedClosureSalesQuery.isLoading || selectedClosureAdjustmentsQuery.isLoading,
+    retryCashData,
     salesError: salesQuery.error ?? adjustmentsQuery.error ?? allSalesReferencesQuery.error ?? allAdjustmentReferencesQuery.error,
     expensesError: expensesQuery.error,
     remitosError: remitosQuery.error ?? returnsQuery.error,

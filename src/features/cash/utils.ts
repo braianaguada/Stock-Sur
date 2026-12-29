@@ -327,12 +327,12 @@ export function buildCashClosurePrintHtml({
 
           <div class="cards">
             <div class="card">
-              <strong>Efectivo real</strong>
-              <div class="manual-box"></div>
+              <strong>Efectivo registrado</strong>
+              ${closure.counted_cash_total == null ? '<div class="manual-box"></div>' : `<div class="big">${currency.format(Number(closure.counted_cash_total))}</div>`}
             </div>
             <div class="card">
               <strong>Diferencia</strong>
-              <div class="manual-box"></div>
+              ${closure.cash_difference == null ? '<div class="manual-box"></div>' : `<div class="big">${currency.format(Number(closure.cash_difference))}</div>`}
             </div>
             <div class="note">
               <strong style="display:block;font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:#64748b;margin-bottom:4px">Notas</strong>

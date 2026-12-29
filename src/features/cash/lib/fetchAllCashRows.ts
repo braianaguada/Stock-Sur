@@ -21,6 +21,7 @@ export async function fetchAllCashRows<T extends { id: string }>(
 
   const rows: T[] = [];
   const rowIds = new Set<string>();
+  let initialCount: number | null = null;
 
   while (true) {
     const from = rows.length;
@@ -30,6 +31,9 @@ export async function fetchAllCashRows<T extends { id: string }>(
     if (count === null) {
       throw new Error("No se pudo verificar la cantidad completa de movimientos de Caja.");
     }
+
+    if (initialCount === null) initialCount = count;
+    else if (initialCount !== count) throw new Error("Los movimientos de Caja cambiaron durante la consulta. Volvé a intentarlo.");
 
     const page = data ?? [];
     if (page.length === 0) {

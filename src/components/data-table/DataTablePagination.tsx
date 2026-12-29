@@ -1,3 +1,4 @@
+import { useId } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -34,19 +35,20 @@ export function DataTablePagination({
   onPageSizeChange,
   itemLabel = "registros",
 }: DataTablePaginationProps) {
+  const pageSizeId = useId();
   return (
-    <div className="flex flex-col gap-3 rounded-[calc(var(--radius)+0.15rem)] border border-border/65 bg-card/90 px-4 py-3 shadow-[var(--shadow-xs)] md:flex-row md:items-center md:justify-between">
+    <div className="flex flex-col gap-2 border-t bg-card px-3 py-2.5 md:flex-row md:items-center md:justify-between">
       <p className="text-sm text-muted-foreground">
         Mostrando {rangeStart}-{rangeEnd} de {totalItems} {itemLabel}
       </p>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
         {pageSize !== undefined && pageSizeOptions && onPageSizeChange ? (
           <div className="flex items-center gap-2">
-            <Label htmlFor="data-table-page-size" className="text-sm text-muted-foreground">
+            <Label htmlFor={pageSizeId} className="text-sm text-muted-foreground">
               Por página
             </Label>
             <Select value={String(pageSize)} onValueChange={(value) => onPageSizeChange(Number(value))}>
-              <SelectTrigger id="data-table-page-size" className="w-[96px]">
+              <SelectTrigger id={pageSizeId} className="w-[96px]">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>

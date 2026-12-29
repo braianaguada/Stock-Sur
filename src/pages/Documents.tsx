@@ -179,6 +179,11 @@ export default function DocumentsPage() {
     items,
     priceLists,
     availableItems,
+    itemAliases,
+    itemAliasesError,
+    refetchItemAliases,
+    stockError,
+    refetchStock,
     priceByItem,
     priceListItemByItemId,
     documents,
@@ -359,6 +364,7 @@ export default function DocumentsPage() {
     draftForm,
     totalDraft,
     editingDocId,
+    editorOpen: dialogOpen,
     priceByItem,
     priceListItemByItemId,
     priceRoundingConfig,
@@ -824,7 +830,8 @@ export default function DocumentsPage() {
           eyebrow="Presupuestos y remitos"
           title="Documentos"
           actions={(
-            <>              <Button variant="outline" onClick={() => openCreateDialog("PRESUPUESTO")} disabled={!canCreateDocumentDraft(roles)}>
+            <>
+              <Button variant="outline" onClick={() => openCreateDialog("PRESUPUESTO")} disabled={!canCreateDocumentDraft(roles)}>
                 <Plus className="mr-2 h-4 w-4" /> Presupuesto
               </Button>
               <Button onClick={() => openCreateDialog("REMITO")} disabled={!canCreateDocumentDraft(roles)}>
@@ -1018,6 +1025,11 @@ export default function DocumentsPage() {
             serviceOptions={serviceOptions}
             priceLists={priceLists}
             availableItems={availableItems}
+            itemAliases={itemAliases}
+            itemAliasesError={itemAliasesError}
+            onRetryAliases={() => void refetchItemAliases()}
+            stockError={stockError}
+            onRetryStock={() => void refetchStock()}
             combos={combos}
             onAddItem={onAddItem}
             onAddCombo={onAddCombo}

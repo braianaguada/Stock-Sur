@@ -93,13 +93,19 @@ describe("server document pagination", () => {
   });
   it("loads stock, items and pricing only when the document editor opens", () => {
     renderData();
-    for (const prefix of ["documents-items", "documents-item-stock", "documents-price-lists", "product-combos"]) {
+    for (const prefix of ["documents-items", "documents-item-aliases", "documents-item-stock", "documents-price-lists", "product-combos"]) {
       expect(query(prefix).enabled).toBe(false);
     }
     state.queries = []; renderData({ editorOpen: true });
-    for (const prefix of ["documents-items", "documents-item-stock", "documents-price-lists", "product-combos"]) {
+    for (const prefix of ["documents-items", "documents-item-aliases", "documents-item-stock", "documents-price-lists", "product-combos"]) {
       expect(query(prefix).enabled).toBe(true);
     }
+  });
+  it("fetches complete server stock aggregates instead of raw history", async () => {
+    state.rpc.mockResolvedValueOnce({ data: [{ item_id: "i", total: -2.5 }, { item_id: "j", total: 0 }], error: null });
+    renderData({ editorOpen: true });
+    expect(await query("documents-item-stock").queryFn()).toEqual(new Map([["i", -2.5], ["j", 0]]));
+    expect(state.rpc).toHaveBeenCalledWith("get_stock_overview", { p_company_id: "company-a" });
   });
   it("checks cash only for visible and independently selected documents, deduplicated", async () => {
     state.results.set(JSON.stringify(listKey()), { data: { rows: [{ id: "b" }, { id: "a" }], total: 3000, page: 1 } });

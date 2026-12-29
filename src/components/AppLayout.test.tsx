@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -28,7 +28,7 @@ vi.mock("@/contexts/AuthContext", () => ({
 
 vi.mock("@/features/index/hooks/useDashboardStats", () => ({
   useDashboardStats: () => ({
-    dashboard: { actions: [] },
+    dashboard: { actions: [], capabilities: { cash: true, stock: true, customers: true } },
     error: null,
     isLoading: false,
     isFetching: false,
@@ -85,26 +85,51 @@ describe("AppLayout", () => {
     renderLayout();
 
     expect(screen.getAllByText("Empresa Demo").length).toBeGreaterThan(0);
-    expect(screen.getByText(/Gesti/)).toBeInTheDocument();
+    expect(screen.getAllByRole("banner")).toHaveLength(1);
+    const desktop = screen.getByRole("navigation", { name: "Navegación de escritorio" });
+    expect(within(desktop).getByRole("link", { name: "Ítems" })).toHaveAttribute("aria-current", "page");
+    expect(within(desktop).getByRole("link", { name: "Técnicos" })).toHaveAttribute("href", "/technicians");
     expect(screen.getByText("admin@stocksur.test")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Cerrar sesi/ })).toBeInTheDocument();
     expect(screen.getByRole("combobox")).toBeInTheDocument();
     expect(screen.getByText("contenido demo")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Alertas operativas: sin pendientes" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Alertas operativas: sin pendientes visibles" })).toBeInTheDocument();
 
     const navigation = screen.getByRole("navigation", { name: /Navegación principal/i });
     expect(navigation).not.toHaveClass("overflow-x-auto");
     expect(screen.getByText("contenido demo").parentElement).toHaveClass("px-4", "sm:px-6");
 
     fireEvent.click(screen.getByRole("button", { name: /Abrir módulos/i }));
-    expect(screen.getByRole("link", { name: "Items" })).toHaveAttribute("aria-current", "page");
-    expect(screen.getByRole("link", { name: "Tecnicos" })).toHaveAttribute("href", "/technicians");
+    expect(screen.getByRole("link", { name: "Ítems" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("link", { name: "Técnicos" })).toHaveAttribute("href", "/technicians");
     expect(screen.getByRole("link", { name: "Rendiciones" })).toHaveAttribute("href", "/settlements");
     expect(screen.getByRole("link", { name: /Configuraci/ })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Usuarios" })).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Comercial" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Inventario" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Finanzas" })).toBeInTheDocument();
+  });
+
+  it("opens module search with Ctrl+K, matches accents and keeps current permissions", async () => {
+    renderLayout();
+    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+    const search = await screen.findByRole("textbox", { name: "Buscar módulos" });
+    await waitFor(() => expect(search).toHaveFocus());
+    fireEvent.change(search, { target: { value: "tecnicos" } });
+    expect(within(screen.getByRole("dialog")).getByRole("link", { name: "Técnicos" })).toHaveAttribute("href", "/technicians");
+    expect(within(screen.getByRole("dialog")).queryByRole("link", { name: "Usuarios" })).not.toBeInTheDocument();
+    fireEvent.keyDown(search, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("restores the desktop module-search button focus on close", async () => {
+    renderLayout();
+    const button = screen.getByRole("button", { name: "Todos los módulos" });
+    button.focus();
+    fireEvent.click(button);
+    const search = await screen.findByRole("textbox", { name: "Buscar módulos" });
+    fireEvent.keyDown(search, { key: "Escape" });
+    await waitFor(() => expect(button).toHaveFocus());
   });
 
   it("updates the active navigation state for the current route", () => {

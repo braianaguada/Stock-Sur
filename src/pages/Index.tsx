@@ -1,12 +1,12 @@
 import { useMemo, useState } from "react";
-import { AlertTriangle, BrainCircuit, RefreshCw, Sparkles } from "lucide-react";
+import { AlertTriangle, ArrowRight, Banknote, Boxes, BrainCircuit, FileText, RefreshCw, Sparkles } from "lucide-react";
 import { AppLayout } from "@/components/AppLayout";
 import { CompanyAccessNotice } from "@/components/common/CompanyAccessNotice";
-import { InfoBadge, StatusBadge } from "@/components/common/VisualSystem";
+import { MetricCard, MetricGrid, StatusBadge } from "@/components/common/VisualSystem";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { dashboardPeriod, periodError as validatePeriod, buildPeriodViews, periodPayments, type PeriodPreset } from "@/features/index/dashboard-period";
+import { dashboardPeriod, periodError as validatePeriod, buildPeriodViews, periodPayments, periodSummary, hasVerifiedMetrics, legacyPeriodSummary, type PeriodPreset } from "@/features/index/dashboard-period";
 import { Card, CardContent } from "@/components/ui/card";
 import { PageContainer, PageHeader } from "@/components/ui/page";
 import { useAuth } from "@/contexts/AuthContext";
@@ -17,8 +17,10 @@ import { DashboardPeriodInsights } from "@/features/index/components/DashboardPe
 import { DashboardLoading } from "@/features/index/components/DashboardLoading";
 import { DashboardOperationalPulse } from "@/features/index/components/DashboardOperationalPulse";
 import { OperationalAttention } from "@/features/index/components/OperationalAttention";
-import type { DashboardInsights } from "@/features/index/dashboard-insights";
+import { usableDashboardActions, type DashboardInsights } from "@/features/index/dashboard-insights";
 import { useDashboardAiSummary } from "@/features/index/hooks/useDashboardAiSummary";
+import { Link } from "react-router-dom";
+import { formatBusinessDate, formatMoney } from "@/lib/formatters";
 import { useDashboardStats } from "@/features/index/hooks/useDashboardStats";
 
 const updatedAt = new Intl.DateTimeFormat("es-AR", { hour: "2-digit", minute: "2-digit" });
@@ -33,9 +35,8 @@ export function DashboardAiInsight({ companyName, dashboard }: { companyName: st
           <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-primary/10 text-primary"><BrainCircuit className="h-5 w-5" aria-hidden="true" /></span>
           <div className="min-w-0 flex-1">
             <h2 id="dashboard-ai-title" className="font-semibold">Resumen automático</h2>
-            <p className="mt-1 text-sm leading-6 text-muted-foreground">{summary.data?.summary ?? "Generá un resumen de los datos actuales."}</p>
-            <p className="mt-1 text-xs text-muted-foreground">Datos actuales, sin filtro de fechas.</p>
-            {summary.data?.fallback ? <p className="mt-2 text-xs text-warning">Se utilizó la lectura local porque el servicio de IA no estaba disponible.</p> : null}
+            <p className="mt-1 text-sm leading-6 text-muted-foreground">{summary.data?.summary ?? "Generá una lectura local de los pendientes visibles."}</p>
+            <p className="mt-1 text-xs text-muted-foreground">Datos actuales. No se envía información a un servicio de IA externo.</p>
           </div>
         </div>
         <Button type="button" variant="outline" className="w-full shrink-0 justify-center rounded-full sm:w-auto lg:ml-auto lg:self-center" disabled={summary.isPending} onClick={() => summary.mutate({ companyName, dashboard })}>
@@ -49,77 +50,133 @@ export function DashboardAiInsight({ companyName, dashboard }: { companyName: st
 
 export default function Dashboard() {
   const { settings } = useCompanyBrand();
-  const { currentCompany } = useAuth();
+  const { currentCompany, companyPermissionCodes } = useAuth();
+  const [view, setView] = useState("operations");
   const [periodPreset, setPeriodPreset] = useState<PeriodPreset>("month");
   const [customFrom, setCustomFrom] = useState(() => dashboardPeriod("month", "", "").from);
   const [customTo, setCustomTo] = useState(() => dashboardPeriod("month", "", "").to);
+  const today = dashboardPeriod("day", "", "");
   const period = useMemo(() => dashboardPeriod(periodPreset, customFrom, customTo), [periodPreset, customFrom, customTo]);
-  const validationError = validatePeriod(period.from, period.to);
-  const { dashboard, isLoading, isFetching, error, hasData, dataUpdatedAt, refetch, periodData, isPeriodLoading, periodError, isPeriodFetching } = useDashboardStats({ companyId: currentCompany?.id, period: validationError ? undefined : period });
-  const periodReady = !validationError && !periodError && !isPeriodLoading && !!periodData;
-  const heroViews = buildPeriodViews(dashboard, periodReady ? periodData : undefined);
+  const selected = view === "operations" ? today : period;
+  const validationError = validatePeriod(selected.from, selected.to);
+  const { dashboard, isLoading, isFetching, error, hasData, dataUpdatedAt, refetch, periodData, isPeriodLoading, periodError, isPeriodFetching } = useDashboardStats({ companyId: currentCompany?.id, legacyCashPermission: companyPermissionCodes.includes("cash.view"), period: validationError ? undefined : selected });
+  const canViewCash = dashboard.capabilities.cash ?? companyPermissionCodes.includes("cash.view");
+  const verified = canViewCash && !validationError && !periodError && !isPeriodLoading && hasVerifiedMetrics(periodData);
+  const summary = verified && periodData ? periodSummary(periodData) : null;
+  const legacy = canViewCash && !validationError && !periodError && !isPeriodLoading ? legacyPeriodSummary(periodData) : null;
+  const actions = usableDashboardActions(dashboard);
+  const inventoryViews = buildPeriodViews(dashboard);
+  const visibleDashboard = { ...dashboard, capabilities: { ...dashboard.capabilities, cash: canViewCash, customers: dashboard.capabilities.customers ?? companyPermissionCodes.includes("customers.view") }, actions };
+  const shortcuts = [
+    { title: "Caja diaria", href: "/cash", permission: "cash.view", icon: Banknote },
+    { title: "Documentos", href: "/documents", permission: "documents.view", icon: FileText },
+    { title: "Inventario", href: "/items", permission: "stock.view", icon: Boxes },
+    { title: "Listas de precios", href: "/price-lists", permission: "price_lists.view", icon: FileText },
+    { title: "Presupuestos de servicio", href: "/services/documents", permission: "documents.view", icon: FileText },
+  ].filter(item => companyPermissionCodes.includes(item.permission));
+  const dateLabel = selected.from === selected.to ? formatBusinessDate(selected.from) : `${formatBusinessDate(selected.from)} – ${formatBusinessDate(selected.to)}`;
 
   return (
     <AppLayout>
       <PageContainer archetype="analytical" className="page-shell">
-        {!currentCompany ? <CompanyAccessNotice description="Tu cuenta todavía no tiene una empresa activa." /> : null}
-
-        {currentCompany ? (
+        {!currentCompany ? <CompanyAccessNotice description="Tu cuenta todavía no tiene una empresa activa." /> : (
           <>
             <PageHeader
-              eyebrow="Inicio · análisis comercial"
-              title="Dashboard"
-              variant="analytical"
+              title="Inicio"
+              variant="workspace"
+              description={view === "operations" ? `Centro de operaciones · ${formatBusinessDate(today.from)}` : "Análisis del negocio por período"}
+              tabs={[{ label: "Operaciones", value: "operations" }, { label: "Análisis", value: "analysis" }]}
+              activeTab={view}
+              onTabChange={setView}
               meta={(
-                <>
-                  {dataUpdatedAt ? <InfoBadge>Actualizado {updatedAt.format(dataUpdatedAt)}</InfoBadge> : null}
+                <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                  {dataUpdatedAt ? <span>Actualizado {updatedAt.format(dataUpdatedAt)}</span> : null}
                   {isFetching && !isLoading ? <StatusBadge tone="info" announce><RefreshCw className="mr-1 h-3 w-3 animate-spin" />Actualizando</StatusBadge> : null}
-                </>
+                </div>
               )}
-              actions={<Button type="button" variant="outline" size="sm" onClick={() => void refetch()} disabled={isFetching}><RefreshCw className="mr-2 h-4 w-4" />Actualizar</Button>}
+              actions={<Button type="button" variant="outline" size="sm" onClick={() => void refetch()} disabled={isFetching || isPeriodFetching}><RefreshCw className="mr-2 h-4 w-4" />Actualizar</Button>}
             />
 
-            <section className="mb-5 space-y-3 rounded-xl border border-border/70 p-4" aria-label="Período del análisis">
-              <div><h2 className="font-semibold">Período del análisis</h2></div>
-              <div className="flex flex-wrap gap-2">
-                {([["day", "Hoy"], ["week", "Esta semana"], ["month", "Este mes"], ["previous-month", "Mes anterior"], ["custom", "Personalizado"]] as const).map(([preset, label]) => <Button key={preset} type="button" size="sm" aria-pressed={periodPreset === preset} variant={periodPreset === preset ? "default" : "outline"} onClick={() => setPeriodPreset(preset)}>{label}</Button>)}
-              </div>
-              {periodPreset === "custom" ? <div className="flex flex-wrap gap-3">
-                <div className="space-y-1"><Label htmlFor="dashboard-from">Desde</Label><Input id="dashboard-from" type="date" value={customFrom} onChange={event => setCustomFrom(event.target.value)} /></div>
-                <div className="space-y-1"><Label htmlFor="dashboard-to">Hasta</Label><Input id="dashboard-to" type="date" value={customTo} onChange={event => setCustomTo(event.target.value)} /></div>
-              </div> : null}
-              {validationError ? <p role="alert" className="text-sm text-destructive">{validationError}</p> : null}
-              {periodError ? <div role="alert" className="text-sm text-destructive">No pudimos cargar el período: {periodError.message} <Button variant="outline" size="sm" onClick={() => void refetch()}>Reintentar</Button></div> : null}
-              {isPeriodFetching ? <p role="status" className="text-sm text-muted-foreground">Actualizando período…</p> : null}
-            </section>
-
             {error ? (
-              <div className="flex flex-col gap-3 rounded-2xl border border-destructive/20 bg-destructive/[.04] p-4 sm:flex-row sm:items-center" role="alert">
+              <div className="flex flex-col gap-3 rounded-xl border border-destructive/20 bg-destructive/[.04] p-4 sm:flex-row sm:items-center" role="alert">
                 <AlertTriangle className="h-5 w-5 shrink-0 text-destructive" aria-hidden="true" />
-                <div className="flex-1"><p className="font-medium">No pudimos actualizar el panel</p><p className="text-sm text-muted-foreground">{hasData ? "Conservamos la última información disponible; podés volver a intentar." : "No mostramos valores hasta poder verificar la información de la empresa."}</p></div>
+                <div className="flex-1"><p className="font-medium">No pudimos actualizar el panel</p><p className="text-sm text-muted-foreground">{hasData ? "La información general puede estar desactualizada; podés volver a intentar." : "No mostramos valores hasta poder verificar la información de la empresa."}</p></div>
                 <Button type="button" variant="outline" size="sm" onClick={() => void refetch()}>Reintentar</Button>
               </div>
             ) : null}
 
-            {isLoading ? <DashboardLoading /> : error && !hasData ? null : (
-              <>
-                <div className="grid gap-5 xl:grid-cols-12">
-                  <div className="min-w-0 xl:col-span-8">{heroViews.length ? <DashboardHero key={currentCompany.id} dashboard={dashboard} periodViews={heroViews} /> : null}{!periodReady ? <p role="status" className="p-5 text-sm text-muted-foreground">{isPeriodLoading ? "Cargando indicadores del período…" : "Seleccioná un período válido con datos verificados para ver los indicadores."}</p> : null}</div>
-                  <div className="min-w-0 xl:col-span-4"><OperationalAttention actions={dashboard.actions} /></div>
-                </div>
-                <div className="mt-5 grid gap-5 xl:grid-cols-12">
-                  <div className="min-w-0 xl:col-span-8"><DashboardOperationalPulse dashboard={dashboard} /></div>
-                  <div className="min-w-0 xl:col-span-4">{periodReady ? <DashboardHighlights dashboard={dashboard} periodMethods={periodPayments(periodData)} /> : null}</div>
-                </div>
-                <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
-                  <div><h2 className="text-lg font-semibold">Ventas</h2></div>
-                </div>
-                {periodReady ? <DashboardPeriodInsights data={periodData} loading={false} /> : null}
-                <DashboardAiInsight key={currentCompany.id} companyName={settings.app_name} dashboard={dashboard} />
-              </>
+            {isLoading ? <DashboardLoading /> : !hasData ? null : (
+              <div className="space-y-4">
+                {view === "analysis" && canViewCash ? (
+                  <section className="space-y-3 rounded-xl border p-4" aria-label="Período del análisis">
+                    <h2 className="font-medium text-sm">Período del análisis</h2>
+                    <div className="flex flex-wrap gap-2">
+                      {([["day", "Hoy"], ["week", "Esta semana"], ["month", "Este mes"], ["previous-month", "Mes anterior"], ["custom", "Personalizado"]] as const).map(([preset, label]) => <Button key={preset} type="button" size="sm" aria-pressed={periodPreset === preset} variant={periodPreset === preset ? "default" : "outline"} onClick={() => setPeriodPreset(preset)}>{label}</Button>)}
+                    </div>
+                    {periodPreset === "custom" ? <div className="grid gap-3 sm:grid-cols-2">
+                      <div className="space-y-1"><Label htmlFor="dashboard-from">Desde</Label><Input id="dashboard-from" type="date" value={customFrom} onChange={event => setCustomFrom(event.target.value)} /></div>
+                      <div className="space-y-1"><Label htmlFor="dashboard-to">Hasta</Label><Input id="dashboard-to" type="date" value={customTo} onChange={event => setCustomTo(event.target.value)} /></div>
+                    </div> : <p className="text-xs text-muted-foreground">{dateLabel}</p>}
+                  </section>
+                ) : null}
+
+                {validationError ? <p role="alert" className="text-sm text-destructive">{validationError}</p> : null}
+                {canViewCash ? <>
+                  {periodError ? <div role="alert" className="flex flex-wrap items-center gap-3 rounded-xl border border-destructive/20 p-4 text-sm text-destructive">No pudimos cargar los indicadores del período. <Button variant="outline" size="sm" onClick={() => void refetch()}>Reintentar</Button></div> : null}
+                  {isPeriodFetching ? <p role="status" className="text-sm text-muted-foreground">Actualizando período…</p> : null}
+                  {!summary && !legacy && !periodError && !validationError && !isPeriodLoading && !isPeriodFetching ? <p role="status" className="rounded-xl border p-4 text-sm text-muted-foreground">Indicadores no disponibles: requieren la versión de cálculo actualizada.</p> : null}
+                  {summary ? <section className="space-y-3" aria-label={view === "operations" ? "Resumen de hoy" : "Resumen del período"}>
+                    <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-base font-semibold">{view === "operations" ? "Resumen de hoy" : "Movimientos del período"}</h2><span className="text-xs text-muted-foreground">{dateLabel} · ARS</span></div>
+                    <MetricGrid columns={4}>
+                      <MetricCard label="Ventas y ajustes" value={summary.sales} helper={`${summary.salesCount} operaciones; ajustes ${formatMoney(summary.adjustments)}`} />
+                      <MetricCard label="Ventas con cobro registrado" value={summary.collected} helper="Excluye cuenta corriente y servicios/remito" />
+                      <MetricCard label="Efectivo esperado" value={summary.expectedCash} helper="Efectivo ingresado menos gastos de caja" tone={summary.expectedCash < 0 ? "danger" : "default"} />
+                      <MetricCard label="Cuenta corriente" value={summary.credit} helper="Ventas registradas a crédito" />
+                    </MetricGrid>
+                  </section> : null}
+                  {legacy ? <section className="space-y-3" aria-label="Resumen de movimientos legacy">
+                    <p role="status" className="rounded-xl border p-3 text-sm text-muted-foreground">Cálculo anterior: estos importes no incluyen ajustes de devolución ni deducción de gastos. Efectivo esperado y rentabilidad requieren actualizar los indicadores de base.</p>
+                    <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-base font-semibold">Ventas registradas</h2><span className="text-xs text-muted-foreground">{dateLabel} · ARS</span></div>
+                    <MetricGrid columns={4}>
+                      <MetricCard label="Ventas antes de ajustes" value={legacy.sales} helper={`${legacy.salesCount} operaciones registradas`} />
+                      <MetricCard label="Efectivo registrado" value={legacy.physical} helper="Antes de gastos; no es efectivo esperado" />
+                      <MetricCard label="Medios electrónicos" value={legacy.electronic} helper="Point, transferencias y tarjetas" />
+                      <MetricCard label="Cuenta corriente" value={legacy.credit} helper="Ventas registradas a crédito" />
+                    </MetricGrid>
+                  </section> : null}
+                </> : <p className="text-sm text-muted-foreground">Los datos financieros requieren permiso de Caja y cálculo disponible.</p>}
+
+                {view === "operations" ? <>
+                  {shortcuts.length > 0 ? <section aria-label="Accesos rápidos" className="space-y-3">
+                    <h2 className="text-base font-semibold">Accesos rápidos</h2>
+                    <div className="flex flex-wrap gap-2">{shortcuts.map(item => <Button asChild variant="outline" key={item.href}><Link to={item.href}><item.icon className="mr-2 h-4 w-4" aria-hidden="true" />{item.title}<ArrowRight className="ml-2 h-4 w-4" aria-hidden="true" /></Link></Button>)}</div>
+                  </section> : null}
+                  <div className="grid gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+                    <OperationalAttention actions={actions} limited={dashboard.capabilities.cash === undefined} stale={Boolean(error)} />
+                    {(summary || legacy) && periodData ? <DashboardHighlights dashboard={dashboard} periodMethods={periodPayments(periodData)} legacy={Boolean(legacy)} /> : null}
+                  </div>
+                  <DashboardAiInsight key={currentCompany.id + dataUpdatedAt} companyName={settings.app_name} dashboard={visibleDashboard} />
+                </> : <>
+                  {summary && periodData ? <>
+                    <DashboardPeriodInsights data={periodData} loading={false} />
+                    <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+                      <DashboardHighlights dashboard={dashboard} periodMethods={periodPayments(periodData)} />
+                      <Card className="p-4 shadow-none">
+                        <h2 className="font-semibold">Resultado de movimientos</h2>
+                        <p className="mt-1 text-xs text-muted-foreground">Incluye ventas a crédito, ajustes y todos los gastos. No es el efectivo disponible.</p>
+                        <p className="mt-4 break-words text-2xl font-semibold tabular-nums">{formatMoney(summary.cashNet)}</p>
+                        <Button asChild variant="outline" className="mt-4"><Link to="/cash-totals">Consultar Totales de Caja<ArrowRight className="ml-2 h-4 w-4" /></Link></Button>
+                      </Card>
+                    </div>
+                  </> : null}
+                  {legacy && periodData ? <DashboardHighlights dashboard={dashboard} periodMethods={periodPayments(periodData)} legacy /> : null}
+                  {inventoryViews.length > 0 ? <DashboardHero key={currentCompany.id} dashboard={dashboard} periodViews={inventoryViews} /> : null}
+                  <DashboardOperationalPulse dashboard={visibleDashboard} />
+                </>}
+              </div>
             )}
           </>
-        ) : null}
+        )}
       </PageContainer>
     </AppLayout>
   );

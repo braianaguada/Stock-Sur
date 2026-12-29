@@ -5,7 +5,9 @@ import { serviceDb } from "../db";
 import type { ServiceCustomer, ServiceDocument, ServiceDocumentAttachment, ServiceDocumentLine } from "../types";
 
 type PublicPayload =
-  | { status: "not_found" | "revoked" | "expired" }
+  | { status: "not_found" }
+  | { status: "revoked" }
+  | { status: "expired" }
   | {
       status: "ok";
       document: ServiceDocument;
