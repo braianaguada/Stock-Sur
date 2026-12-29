@@ -40,4 +40,13 @@ describe("ItemFormDialog", () => {
     expect(onSubmit).toHaveBeenCalledOnce();
     expect(onGenerateSku).not.toHaveBeenCalled();
   });
+  it("shows the retained existing SKU when an edit leaves it blank", () => {
+    const item = { id: "i", sku: "1234", name: "Producto", supplier: null, brand: null, model: null, attributes: null, unit: "un", category: null, demand_profile: "LOW" as const, demand_monthly_estimate: null, is_active: true };
+    render(<ItemFormDialog companyId="company-1" aliasSupplierId="" onAliasSupplierChange={vi.fn()}
+      open editingItem={item} form={{ ...createItemForm(item), sku: "" }} aliases={[]} newAlias="" isSupplierCode={false} isSaving={false}
+      onOpenChange={vi.fn()} onSubmit={vi.fn()} onFormChange={vi.fn()} onGenerateSku={vi.fn()}
+      onNewAliasChange={vi.fn()} onSupplierCodeChange={vi.fn()} onAddAlias={vi.fn()} onDeleteAlias={vi.fn()} />);
+    expect(screen.getByLabelText("Vista previa en comprobantes")).toHaveTextContent("SKU: 1234");
+  });
+
 });

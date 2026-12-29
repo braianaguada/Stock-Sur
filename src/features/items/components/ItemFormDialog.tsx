@@ -106,7 +106,7 @@ export function ItemFormDialog({
           <div className="flex min-w-0 gap-2">
             <Input id="item-sku" className="min-w-0" value={form.sku}
               onChange={(event) => onFormChange({ ...form, sku: event.target.value })}
-              placeholder="Automático al guardar" inputMode="numeric" />
+              placeholder={editingItem?.sku || "Automático al guardar"} inputMode="numeric" />
             {!editingItem && <Button type="button" variant="outline" className="hidden shrink-0 sm:inline-flex" onClick={onGenerateSku}>Autogenerar</Button>}
           </div>
           {!editingItem && form.sku && <Button type="button" variant="link" className="h-auto min-h-0 px-0 sm:hidden" onClick={onGenerateSku}>Usar automático</Button>}
@@ -170,7 +170,7 @@ export function ItemFormDialog({
         <section aria-label="Vista previa en comprobantes" className="rounded-md border bg-muted/30 p-3 space-y-1">
           <p className="text-xs font-semibold text-muted-foreground">Así se verá al agregarlo a un presupuesto o remito</p>
           <p className="text-sm font-medium break-words">{form.name.trim() ? buildItemDisplayName(form) : "Completá el nombre del producto"}</p>
-          <p className="text-xs text-muted-foreground break-words">SKU: {form.sku || "Automático al guardar"} · Unidad: {form.unit}</p>
+          <p className="text-xs text-muted-foreground break-words">SKU: {form.sku || editingItem?.sku || "Automático al guardar"} · Unidad: {form.unit}</p>
           {editingItem ? <p className="text-xs text-muted-foreground">Los comprobantes ya guardados conservan sus datos.</p> : null}
         </section>
         {isDuplicating ? <p role="status" className="text-xs rounded-md border p-3 text-muted-foreground">Se copia la ficha. El nuevo código, stock, costo, precios y alias son independientes; no se copian del producto original.</p> : null}
