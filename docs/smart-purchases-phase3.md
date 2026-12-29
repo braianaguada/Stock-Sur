@@ -1,0 +1,9 @@
+# Compras inteligentes: factura y costo documentado (fase 3)
+- Factura y recepciones físicas se concilian sin duplicar stock. Original privado PDF/foto, dedupe SHA y referencia normalizada. Reutilizar original si se recibió la factura directamente.
+- Conciliación por renglón recibido, moneda y tipo de cambio confirmados. Neto de mercadería, IVA recuperable separado, gastos de la factura y gastos externos acreditados; no se duplica un gasto externo ya aplicado a otra factura.
+- Distribución manual o proporcional en centavos, total exacto; sólo confirmar cuando coincide con importes documentados.
+- Original de lote/movimiento no se reescribe. La nueva revisión append-only presenta costo neto y costo puesto; unidades ya consumidas no vuelven al stock. Valor disponible utiliza costos efectivos de los lotes; faltantes de costo permanecen desconocidos.
+- Correcciones mantienen mismo original e identidad con motivo y revision esperada. No modificar Caja/CC ni ventas históricas; pagar y devolver son acciones separadas.
+- Actualizar costo base desde la última partida confirmada es explícito, usa mercancía neta (sin duplicar flete), protege contra factura anterior o cambio concurrente, listas auto recalculadas y particulares preservados.
+- Preflight SQL real de staging con 070 en rollback: 500m desconocidos se valuaron con factura y gastos, FIFO y revisiones, dedupe de gastos y tenant/permission PASS. UI en Chromium synthetic: PDF upload, allocation, F5, retry same UUID/lost response, 1 invoice, 1 explicit base update, 0 direct stock/cash writes.
+- Limitación: factura parcial de una misma partida no se reparte por inferencia; confirmar renglones completos o resolver recepción/conciliación primero. Un gasto compartido entre varias facturas necesita distribución explícita posterior y no puede duplicarse.

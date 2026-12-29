@@ -37,6 +37,7 @@ import {
   type SupplierPurchaseOrder,
   type SupplierPurchaseOrderLine,
 } from "@/features/purchase-orders/types";
+import { PurchaseCostPanel } from "@/features/purchase-orders/PurchaseCostPanel";
 import { PurchaseIntakePanel } from "@/features/purchase-orders/PurchaseIntakePanel";
 import { fetchSuppliers } from "@/features/suppliers/queries";
 import { PurchaseReceiptPanel } from "@/features/purchase-orders/PurchaseReceiptPanel";
@@ -75,8 +76,9 @@ export default function PurchaseOrders() {
 
   const companyId = currentCompany?.id ?? null;
   const direct = searchParams.get("intake") === "direct" && canReceive;
+  const costs = searchParams.get("intake") === "costs" && hasPermission("suppliers.view") && hasPermission("stock.view");
   const directSupplier = searchParams.get("supplier") ?? "";
-  const activeSuppliers = useQuery({queryKey:["purchase-intake-suppliers",companyId], enabled:Boolean(companyId&&direct), queryFn:()=>fetchSuppliers({companyId:companyId!,statusFilter:"active",search:""})});
+  const activeSuppliers = useQuery({queryKey:["purchase-intake-suppliers",companyId], enabled:Boolean(companyId&&(direct||costs)), queryFn:()=>fetchSuppliers({companyId:companyId!,statusFilter:"active",search:""})});
   const supplierForDirect = activeSuppliers.data?.find(s=>s.id===directSupplier);
   const ordersQuery = useSupplierPurchaseOrders(companyId);
   const orders = useMemo(() => ordersQuery.data ?? [], [ordersQuery.data]);
@@ -237,7 +239,7 @@ export default function PurchaseOrders() {
         <PageHeader
           eyebrow="Compras"
           title="Órdenes de compra"
-          actions={<div className="flex flex-wrap gap-2"><Button disabled={!canEdit} onClick={() => navigate("/purchase-orders/new")}>Nueva orden de compra</Button>{canReceive&&<Button variant="outline" onClick={()=>setSearchParams({intake:"direct"})}>Cargar compra directa</Button>}<Button variant="outline" onClick={() => navigate("/suppliers")}><ShoppingCart className="mr-2 h-4 w-4" /> Armar desde catálogos</Button></div>}
+          actions={<div className="flex flex-wrap gap-2"><Button disabled={!canEdit} onClick={() => navigate("/purchase-orders/new")}>Nueva orden de compra</Button>{canReceive&&<Button variant="outline" onClick={()=>setSearchParams({intake:"direct"})}>Cargar compra directa</Button>}{hasPermission("suppliers.view")&&hasPermission("stock.view")&&<Button variant="outline" onClick={()=>setSearchParams({intake:"costs"})}>Facturas y costos</Button>}<Button variant="outline" onClick={() => navigate("/suppliers")}><ShoppingCart className="mr-2 h-4 w-4" /> Armar desde catálogos</Button></div>}
         />
         <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
           {([{ label: "Borradores", states: ["DRAFT"], filter: "DRAFT" }, { label: "Por recibir", states: ["SENT"], filter: "SENT" }, { label: "Recepción parcial", states: ["PARTIAL"], filter: "PARTIAL" }, { label: "Recibidas", states: ["COMPLETE"], filter: "COMPLETE" }] as const).map(metric => <button type="button" key={metric.filter} disabled={metric.filter !== "DRAFT" && !receiptSchemaAvailable} aria-pressed={status === metric.filter} className={`rounded-xl border bg-card px-4 py-3 text-left hover:bg-muted/40 ${status === metric.filter ? "border-primary bg-primary/5" : ""}`} onClick={() => setStatus(status === metric.filter ? "ALL" : metric.filter)}><span className="block text-xs text-muted-foreground">{metric.label}</span><span className="mt-1 block text-xl font-semibold tabular-nums">{ordersQuery.isError || ordersQuery.isLoading || (metric.filter !== "DRAFT" && !receiptSchemaAvailable) ? "—" : orders.filter(order => metric.states.some(state => state === displayStatus(order))).length}</span></button>)}
@@ -309,12 +311,13 @@ export default function PurchaseOrders() {
           {selected.status === "SENT" && !linesQuery.isError && !linesQuery.isLoading && !receiptDetailAvailable && <p role="status" className="rounded-lg border bg-muted/50 p-3 text-sm text-muted-foreground">No hay datos de recepción vinculada disponibles. No se informan cantidades recibidas ni se permite registrar ingresos hasta que esté habilitado el esquema.</p>}
         </div> : null}
       </EntityDialog>
-      <EntityDialog open={direct} onOpenChange={open=>{if(!open)requestExit(()=>setSearchParams({}));}} mobileFullScreen busy={intakeRisk.busy} contentClassName="sm:max-w-[980px]" title="Compra directa" description="Ingresá productos desde un comprobante, incluso si no existe una orden." footer={<Button variant="outline" disabled={intakeRisk.busy} onClick={()=>requestExit(()=>setSearchParams({}))}>Cerrar</Button>}>
+      <EntityDialog open={direct||costs} onOpenChange={open=>{if(!open)requestExit(()=>setSearchParams({}));}} mobileFullScreen busy={intakeRisk.busy} contentClassName="sm:max-w-[980px]" title={costs?"Facturas y costos":"Compra directa"} description={costs?"Conciliá una factura con recepciones y gastos reales, sin ingresar mercadería otra vez.":"Ingresá productos desde un comprobante, incluso si no existe una orden."} footer={<Button variant="outline" disabled={intakeRisk.busy} onClick={()=>requestExit(()=>setSearchParams({}))}>Cerrar</Button>}>
         <div className="space-y-3">
-          <div className="space-y-1"><label htmlFor="direct-supplier" className="text-sm font-medium">Proveedor</label><Select value={directSupplier||undefined} disabled={intakeRisk.busy||intakeRisk.dirty||activeSuppliers.isLoading||activeSuppliers.isError} onValueChange={id=>setSearchParams({intake:"direct",supplier:id})}><SelectTrigger id="direct-supplier"><SelectValue placeholder="Seleccioná un proveedor activo"/></SelectTrigger><SelectContent>{activeSuppliers.data?.map(s=><SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}</SelectContent></Select></div>
+          <div className="space-y-1"><label htmlFor="direct-supplier" className="text-sm font-medium">Proveedor</label><Select value={directSupplier||undefined} disabled={intakeRisk.busy||intakeRisk.dirty||activeSuppliers.isLoading||activeSuppliers.isError} onValueChange={id=>setSearchParams({intake:costs?"costs":"direct",supplier:id})}><SelectTrigger id="direct-supplier"><SelectValue placeholder="Seleccioná un proveedor activo"/></SelectTrigger><SelectContent>{activeSuppliers.data?.map(s=><SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}</SelectContent></Select></div>
           {activeSuppliers.isError&&<div role="alert" className="text-sm">No se pudieron cargar los proveedores. <Button variant="outline" onClick={()=>void activeSuppliers.refetch()}>Reintentar</Button></div>}
           {!activeSuppliers.isLoading&&!activeSuppliers.isError&&!activeSuppliers.data?.length&&<p className="text-sm text-muted-foreground">Primero registrá un proveedor activo.</p>}
-          {companyId&&supplierForDirect&&<PurchaseIntakePanel key={`direct:${companyId}:${supplierForDirect.id}`} companyId={companyId} supplierId={supplierForDirect.id} orderId={null} canEdit={canReceive} onRisk={setIntakeRisk} startOpen/>}
+          {companyId&&supplierForDirect&&costs&&user&&<PurchaseCostPanel key={`costs:${companyId}:${supplierForDirect.id}:${user.id}`} companyId={companyId} supplierId={supplierForDirect.id} userId={user.id} canEdit={canReceive} canPrice={canReceive&&hasPermission("price_lists.edit")} onRisk={setIntakeRisk}/>}
+          {companyId&&supplierForDirect&&direct&&<PurchaseIntakePanel key={`direct:${companyId}:${supplierForDirect.id}`} companyId={companyId} supplierId={supplierForDirect.id} orderId={null} canEdit={canReceive} onRisk={setIntakeRisk} startOpen/>}
         </div>
       </EntityDialog>
       <UnsavedChangesDialog open={pendingExit !== null} onOpenChange={open => { if (!open) setPendingExit(null); }} onDiscard={() => { const action = pendingExit; setPendingExit(null); action?.(); }} />

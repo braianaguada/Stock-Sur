@@ -14,9 +14,9 @@ type PurchaseCostPoint = {
 export function analyzePurchaseCosts(lots: StockCostLot[]) {
   const totals = summarizeStockCostLots(lots);
   const points: PurchaseCostPoint[] = lots
-    .filter(lot => lot.kind === "PURCHASE" && lot.received_quantity > 0 && lot.unit_cost_ars !== null)
+    .filter(lot => (lot.kind === "PURCHASE" || !!lot.valuation_revision) && lot.received_quantity > 0 && lot.unit_cost_ars !== null)
     .map(lot => ({ id: lot.id, date: lot.acquired_at, supplier: lot.supplier,
-      unitCost: lot.unit_cost_ars!, received: lot.received_quantity }))
+      unitCost: lot.net_unit_cost_ars??lot.unit_cost_ars!, received: lot.received_quantity }))
     .sort((a, b) => Date.parse(a.date) - Date.parse(b.date) || a.id.localeCompare(b.id));
   const latest = points.at(-1) ?? null;
   const previous = points.at(-2) ?? null;

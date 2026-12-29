@@ -12,7 +12,7 @@ export function StockPurchaseValuation({companyId}:{companyId:string}) {
  }});
  const v=query.data;
  return <section className="space-y-3 rounded-lg border bg-card p-3 sm:p-4" aria-label="Valuación de inventario">
-  <div><h3 className="font-semibold">Valuación real del stock</h3><p className="text-xs text-muted-foreground">ARS netos · partidas con costo registrado, no precio de reposición.</p></div>
+  <div><h3 className="font-semibold">Valuación real del stock</h3><p className="text-xs text-muted-foreground">ARS netos · partidas con costo registrado y gastos conciliados, no precio de reposición.</p></div>
   {query.isLoading?<DataState variant="loading" title="Consultando valuación"/>:query.isError||!v?<DataState variant="error" title="No se pudo verificar la valuación" description="No se muestran importes estimados." actionLabel="Reintentar" onAction={()=>void query.refetch()}/>:<>
    <MetricGrid columns={4}>
     <MetricCard label="Capital con costo registrado" value={v.known_items>0?v.known_value:"Sin costo confirmado"} helper={`${v.known_items} ítems con valor conocido`}/>
