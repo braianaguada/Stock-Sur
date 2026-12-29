@@ -88,6 +88,11 @@ function buildReport(overrides: Partial<Parameters<typeof buildMaterialControlRe
 }
 
 describe("buildMaterialControlReport", () => {
+  it("does not count draft or annulled material documents as actual movements", () => {
+    const report = buildReport({documents:[...documents,{...documents[0],id:"draft",status:"BORRADOR"},{...documents[0],id:"cancelled",status:"ANULADO"}]});
+    expect(report.movements).toHaveLength(2);
+    expect(report.totals.remitos).toBe(1);
+  });
   it("counts REMITO as Entrega and REMITO_DEVOLUCION as Devolucion", () => {
     const report = buildReport();
 

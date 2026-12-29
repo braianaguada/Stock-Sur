@@ -45,6 +45,7 @@ Contrato: list 40px cabecera / 48px fila mínima; ledger mismo estilo, 40px comp
 | service-preview-lines | src/features/services/components/ServiceDocumentPreviewDialog.tsx | preview | Cabecera negra → familia documental clara; títulos, subtítulos y precios condicionales intactos (patch modal). |
 | jobs-list | src/pages/ServiceJobs.tsx | list | Tabla/las tarjetas con nombre truncado → cabecera y tarjetas comunes, texto completo. |
 | technicians-list | src/pages/Technicians.tsx | list | Ancho fijo → cards con todos datos y acciones. |
+| work-material-reconciliation | src/features/service-jobs/components/WorkMaterialsPanel.tsx | ledger | Conciliación por retiro y línea; cantidades, estados y acciones; tarjetas móviles equivalentes. |
 | technician-materials | src/pages/Technicians.tsx | ledger | Densidad propia → ledger compacto. |
 | technician-control-summary | src/pages/Technicians.tsx | ledger | Cabecera desigual → ledger compacto, vacío. |
 | technician-control-movements | src/pages/Technicians.tsx | ledger | Estilo/labels propios → ledger compacto y labels humanos. |

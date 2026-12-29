@@ -1,9 +1,10 @@
+import { WorkMaterialsPanel } from "@/features/service-jobs/components/WorkMaterialsPanel";
 import { ClearableSearchInput } from "@/components/common/ClearableSearchInput";
 import { TableEmptyState } from "@/components/common/TableEmptyState";
 import { isOneOf, tablePreferenceScope, useScopedTablePreference } from "@/hooks/useScopedTablePreference";
-import { ExternalLink, Eye, PackageCheck, Pencil, Plus, Power, Printer, Trash2, UserRound } from "lucide-react";
+import { ExternalLink, Eye, Pencil, Plus, Power, Printer, Trash2, UserRound } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import type { ColumnDef } from "@tanstack/react-table";
 import { AppLayout } from "@/components/AppLayout";
 import { DataState } from "@/components/common/DataState";
@@ -68,13 +69,11 @@ function MaterialRowsTable({ rows }: { rows: MaterialSummaryRow[] }) {
             <TableHead className="text-right">Valor entregado</TableHead>
             <TableHead className="text-right">Valor devuelto</TableHead>
             <TableHead className="text-right">Valor neto</TableHead>
-            <TableHead className="text-right">Costo neto</TableHead>
-            <TableHead className="text-right">Margen estimado</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
           {rows.length === 0 ? (
-            <EmptyTableRow colSpan={10}>No hay materiales para el período filtrado.</EmptyTableRow>
+            <EmptyTableRow colSpan={8}>No hay materiales para el período filtrado.</EmptyTableRow>
           ) : rows.map((row) => (
             <TableRow key={row.key}>
               <TableCell className="font-medium">{row.product}</TableCell>
@@ -85,8 +84,6 @@ function MaterialRowsTable({ rows }: { rows: MaterialSummaryRow[] }) {
               <TableCell className="text-right"><AmountDisplay value={row.deliveredValue} size="sm" /></TableCell>
               <TableCell className="text-right"><AmountDisplay value={row.returnedValue} size="sm" /></TableCell>
               <TableCell className="text-right"><AmountDisplay value={row.netValue} size="sm" /></TableCell>
-              <TableCell className="text-right"><AmountDisplay value={row.netCost} size="sm" /></TableCell>
-              <TableCell className="text-right"><AmountDisplay value={row.grossMargin} size="sm" /></TableCell>
             </TableRow>
           ))}
         </TableBody>
@@ -96,11 +93,15 @@ function MaterialRowsTable({ rows }: { rows: MaterialSummaryRow[] }) {
 }
 
 export default function TechniciansPage() {
-  const { currentCompany, user } = useAuth();
+  const { currentCompany, user, companyRoleCodes, companyPermissionCodes } = useAuth();
+  const canReadMaterials = companyRoleCodes?.includes("admin") || (companyPermissionCodes?.includes("customers.view") && companyPermissionCodes?.includes("documents.view"));
   const preferences = tablePreferenceScope("technicians", currentCompany?.id, user?.id);
   const { toast } = useToast();
   const navigate = useNavigate();
-  const [activeTab, setActiveTab] = useState("daily");
+  const [params, setParams] = useSearchParams();
+  const tabFromUrl=params.get("tab");
+  const activeTab=MAIN_TABS.some(t=>t.value===tabFromUrl) ? tabFromUrl! : "daily";
+  const setActiveTab=(tab:string)=>{const next=new URLSearchParams(params);next.set("tab",tab);setParams(next,{replace:true});};
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useScopedTablePreference<number>(preferences, "page-size", 20, isOneOf([20, 50, 100]));
   const [technicianToDelete, setTechnicianToDelete] = useState<Technician | null>(null);
@@ -251,6 +252,7 @@ export default function TechniciansPage() {
           }
         />
 
+        {activeTab === "materials" && currentCompany && canReadMaterials && <WorkMaterialsPanel key={currentCompany.id} companyId={currentCompany.id} technicians={materialControl.technicians} readonly />}
         {activeTab === "daily" ? (
           <TechnicianDailyBoard
             companyId={currentCompany?.id}
@@ -362,16 +364,10 @@ export default function TechniciansPage() {
               <div className="w-full md:min-w-[260px] md:flex-1"><ClearableSearchInput aria-label="Buscar movimientos de materiales" value={controlState.search} onValueChange={(search) => setControlState((current) => ({ ...current, search }))} placeholder="Buscar remito, factura, cliente o material…" /></div>
             </FilterToolbar>
 
-            <p className="text-sm text-muted-foreground">El balance es la diferencia entre entregas y devoluciones registradas; no acredita consumo real.</p>
-            <MetricCard
-              label="Margen bruto estimado"
-              value={materialControl.report.totals.grossMargin}
-              icon={<PackageCheck className="h-6 w-6" />}
-            />
+            <p className="text-sm text-muted-foreground">Actividad emitida del período seleccionado. No representa existencias a cargo ni acredita consumo real; consultá el saldo histórico arriba.</p>
             <MetricGrid>
-              <MetricCard label="Valor comercial" value={materialControl.report.totals.commercialBalance} tone="info" />
-              <MetricCard label="Costo estimado" value={materialControl.report.totals.costNetValue} tone="warning" />
-              <MetricCard label="Balance de materiales" value={materialControl.report.totals.materialBalance} />
+              <MetricCard label="Valor documentos" value={materialControl.report.totals.commercialBalance} tone="info" />
+              <MetricCard label="Valor neto materiales del período" value={materialControl.report.totals.materialBalance} />
               <MetricCard label="Remitos" value={materialControl.report.totals.remitos} format="plain" />
             </MetricGrid>
             <MetricGrid columns={3}>
@@ -395,18 +391,16 @@ export default function TechniciansPage() {
                       <TableHead>Técnico</TableHead>
                       <TableHead className="text-right">Remitos</TableHead>
                       <TableHead className="text-right">Devoluciones</TableHead>
-                      <TableHead className="text-right">Valor comercial</TableHead>
-                      <TableHead className="text-right">Costo estimado</TableHead>
-                      <TableHead className="text-right">Margen bruto estimado</TableHead>
-                      <TableHead className="text-right">Balance de materiales</TableHead>
+                      <TableHead className="text-right">Valor documentos</TableHead>
+                      <TableHead className="text-right">Valor neto materiales del período</TableHead>
                       <TableHead className="text-right">Clientes</TableHead>
                       <TableHead className="text-right">Trabajos</TableHead>
                       <TableHead className="text-right">Acciones</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {materialControl.isLoading ? <EmptyTableRow colSpan={10}>Cargando control de materiales...</EmptyTableRow> : null}
-                    {!materialControl.isLoading && materialControl.report.technicianSummaries.length === 0 ? <EmptyTableRow colSpan={10}>No hay movimientos para el período filtrado.</EmptyTableRow> : null}
+                    {materialControl.isLoading ? <EmptyTableRow colSpan={8}>Cargando control de materiales...</EmptyTableRow> : null}
+                    {!materialControl.isLoading && materialControl.report.technicianSummaries.length === 0 ? <EmptyTableRow colSpan={8}>No hay movimientos para el período filtrado.</EmptyTableRow> : null}
                     {materialControl.report.technicianSummaries.map((summary) => (
                       <TableRow key={summary.technicianId}>
                         <TableCell className="font-medium">
@@ -419,8 +413,6 @@ export default function TechniciansPage() {
                         <TableCell className="text-right tabular-nums">{summary.remitos}</TableCell>
                         <TableCell className="text-right tabular-nums">{summary.devoluciones}</TableCell>
                         <TableCell className="text-right"><AmountDisplay value={summary.commercialBalance} size="sm" /></TableCell>
-                        <TableCell className="text-right"><AmountDisplay value={summary.costNetValue} size="sm" /></TableCell>
-                        <TableCell className="text-right"><AmountDisplay value={summary.grossMargin} size="sm" className="font-bold" /></TableCell>
                         <TableCell className="text-right"><AmountDisplay value={summary.materialBalance} size="sm" className="font-bold" /></TableCell>
                         <TableCell className="text-right tabular-nums">{summary.clients}</TableCell>
                         <TableCell className="text-right tabular-nums">{summary.jobs}</TableCell>
@@ -452,14 +444,12 @@ export default function TechniciansPage() {
                       <TableHead>Cliente / empresa</TableHead>
                       <TableHead>Trabajo / servicio</TableHead>
                       <TableHead className="text-right">Ítems</TableHead>
-                      <TableHead className="text-right">Valor comercial</TableHead>
-                      <TableHead className="text-right">Costo estimado</TableHead>
-                      <TableHead className="text-right">Margen bruto estimado</TableHead>
+                      <TableHead className="text-right">Valor documentos</TableHead>
                       <TableHead className="text-right">Acciones</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {materialControl.report.movements.length === 0 ? <EmptyTableRow colSpan={11}>No hay movimientos detallados para mostrar.</EmptyTableRow> : null}
+                    {materialControl.report.movements.length === 0 ? <EmptyTableRow colSpan={9}>No hay movimientos detallados para mostrar.</EmptyTableRow> : null}
                     {materialControl.report.movements.map((movement) => (
                       <TableRow key={movement.id}>
                         <TableCell>{formatBusinessDate(movement.date)}</TableCell>
@@ -491,8 +481,6 @@ export default function TechniciansPage() {
                           <AmountDisplay value={movement.commercialTotal} size="sm" />
                           <div className="text-xs text-muted-foreground">Materiales: <AmountDisplay value={movement.materialValue} size="sm" className="inline" /></div>
                         </TableCell>
-                        <TableCell className="text-right"><AmountDisplay value={movement.estimatedCost} size="sm" /></TableCell>
-                        <TableCell className="text-right"><AmountDisplay value={movement.grossMargin} size="sm" /></TableCell>
                         <TableCell className="text-right">
                           <RowActions>
                             <RowActionButton label="Ver documento" tone="view" onClick={() => openDocument(movement.documentId)}>
@@ -528,10 +516,8 @@ export default function TechniciansPage() {
                 </div>
               </header>
               <div className="print-summary-grid">
-                <div><span>Valor comercial</span><strong><AmountDisplay value={materialControl.report.totals.commercialBalance} size="sm" /></strong></div>
-                <div><span>Costo estimado</span><strong><AmountDisplay value={materialControl.report.totals.costNetValue} size="sm" /></strong></div>
-                <div><span>Margen bruto estimado</span><strong><AmountDisplay value={materialControl.report.totals.grossMargin} size="sm" /></strong></div>
-                <div><span>Balance de materiales</span><strong><AmountDisplay value={materialControl.report.totals.materialBalance} size="sm" /></strong></div>
+                <div><span>Valor documentos</span><strong><AmountDisplay value={materialControl.report.totals.commercialBalance} size="sm" /></strong></div>
+                <div><span>Valor neto materiales del período</span><strong><AmountDisplay value={materialControl.report.totals.materialBalance} size="sm" /></strong></div>
                 <div><span>Remitos</span><strong>{materialControl.report.totals.remitos}</strong></div>
                 <div><span>Devoluciones</span><strong>{materialControl.report.totals.devoluciones}</strong></div>
                 <div><span>Clientes</span><strong>{materialControl.report.totals.clients}</strong></div>
@@ -547,14 +533,12 @@ export default function TechniciansPage() {
                     <th>Cliente / empresa</th>
                     <th>Trabajo / servicio</th>
                     <th>Items</th>
-                    <th>Valor comercial</th>
-                    <th>Costo estimado</th>
-                    <th>Margen bruto estimado</th>
+                    <th>Valor documentos</th>
                   </tr>
                 </thead>
                 <tbody>
                   {materialControl.report.movements.length === 0 ? (
-                    <tr><td colSpan={10}>No hay movimientos detallados para el periodo filtrado.</td></tr>
+                    <tr><td colSpan={8}>No hay movimientos detallados para el periodo filtrado.</td></tr>
                   ) : materialControl.report.movements.map((movement) => (
                     <tr key={`print-${movement.id}`}>
                       <td>{formatBusinessDate(movement.date)}</td>
@@ -565,8 +549,6 @@ export default function TechniciansPage() {
                       <td>{movement.serviceLabel ? `${movement.jobLabel} / ${movement.serviceLabel}` : "Sin trabajo vinculado"}</td>
                       <td>{movement.items}</td>
                       <td><AmountDisplay value={movement.commercialTotal} size="sm" /></td>
-                      <td><AmountDisplay value={movement.estimatedCost} size="sm" /></td>
-                      <td><AmountDisplay value={movement.grossMargin} size="sm" /></td>
                     </tr>
                   ))}
                 </tbody>
@@ -613,20 +595,14 @@ export default function TechniciansPage() {
           {selectedSummary ? (
             <div className="grid gap-4">
               <MetricGrid columns={3}>
-                <MetricCard label="Valor comercial entregado" value={selectedSummary.commercialDeliveredTotal} tone="info" />
-                <MetricCard label="Valor comercial devuelto" value={selectedSummary.commercialReturnedTotal} tone="success" />
-                <MetricCard label="Balance comercial" value={selectedSummary.commercialBalance} />
-              </MetricGrid>
-              <MetricGrid columns={3}>
-                <MetricCard label="Costo estimado entregado" value={selectedSummary.costDeliveredValue} tone="info" />
-                <MetricCard label="Costo estimado devuelto" value={selectedSummary.costReturnedValue} tone="success" />
-                <MetricCard label="Costo neto estimado" value={selectedSummary.costNetValue} />
+                <MetricCard label="Valor documentos entregado" value={selectedSummary.commercialDeliveredTotal} tone="info" />
+                <MetricCard label="Valor documentos devuelto" value={selectedSummary.commercialReturnedTotal} tone="success" />
+                <MetricCard label="Valor neto de documentos" value={selectedSummary.commercialBalance} />
               </MetricGrid>
               <MetricGrid columns={4}>
-                <MetricCard label="Margen bruto estimado" value={selectedSummary.grossMargin} />
                 <MetricCard label="Materiales entregados" value={selectedSummary.materialDeliveredValue} tone="info" />
                 <MetricCard label="Materiales devueltos" value={selectedSummary.materialReturnedValue} tone="success" />
-                <MetricCard label="Balance de materiales" value={selectedSummary.materialBalance} />
+                <MetricCard label="Valor neto materiales del período" value={selectedSummary.materialBalance} />
               </MetricGrid>
               <div className="grid gap-3 md:grid-cols-3">
                 <Card className="border-border/70 p-4 shadow-none"><p className="text-xs font-semibold text-muted-foreground">Clientes atendidos</p><p className="mt-1 text-2xl font-bold">{selectedSummary.clients}</p></Card>
@@ -649,9 +625,7 @@ export default function TechniciansPage() {
                           <TableHead>Cliente</TableHead>
                           <TableHead>Trabajo / servicio</TableHead>
                           <TableHead className="text-right">Ítems</TableHead>
-                          <TableHead className="text-right">Valor comercial</TableHead>
-                          <TableHead className="text-right">Costo estimado</TableHead>
-                          <TableHead className="text-right">Margen bruto estimado</TableHead>
+                          <TableHead className="text-right">Valor documentos</TableHead>
                           <TableHead className="text-right">Acciones</TableHead>
                         </TableRow>
                       </TableHeader>
@@ -671,8 +645,6 @@ export default function TechniciansPage() {
                               <AmountDisplay value={movement.commercialTotal} size="sm" />
                               <div className="text-xs text-muted-foreground">Materiales: <AmountDisplay value={movement.materialValue} size="sm" className="inline" /></div>
                             </TableCell>
-                            <TableCell className="text-right"><AmountDisplay value={movement.estimatedCost} size="sm" /></TableCell>
-                            <TableCell className="text-right"><AmountDisplay value={movement.grossMargin} size="sm" /></TableCell>
                             <TableCell className="text-right">
                               <Button size="sm" variant="outline" onClick={() => openDocument(movement.documentId)}>Ver documento</Button>
                             </TableCell>

@@ -208,7 +208,7 @@ describe("TechniciansPage", () => {
 
     await openFirstMaterialControl();
 
-    expect(screen.getAllByText("Balance de materiales").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Valor neto materiales del período").length).toBeGreaterThan(0);
     expect(screen.getByDisplayValue("2026-05-01")).toBeInTheDocument();
     expect(screen.getByDisplayValue("2026-05-31")).toBeInTheDocument();
     expect(screen.getAllByText("Movimientos por técnico").length).toBeGreaterThan(0);

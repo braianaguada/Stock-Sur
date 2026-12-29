@@ -7,7 +7,7 @@ import { serviceDb } from "@/features/services/db";
 import { getServiceJobDeleteState } from "../lib/serviceJobLifecycle";
 import { getServiceJobOperationalFields } from "../lib/operationalSummary";
 import { buildServiceRemitoDraftPayload, isLinkableRemitoForService } from "../lib/serviceRemitos";
-import { buildServiceJobPayload, buildServicePayload, buildTechnicianAssignments } from "../lib/serviceJobForm";
+import { buildServiceJobPayload, buildServicePayload } from "../lib/serviceJobForm";
 import type {
   LinkableMaterialRemito,
   ServiceForm,
@@ -312,25 +312,11 @@ export function useServiceJobs(params: {
     mutationFn: async (payload: { form: ServiceForm; serviceId?: string | null; jobId: string }) => {
       if (!companyId) throw new Error("Selecciona una empresa antes de guardar servicios");
       const body = buildServicePayload(payload.form, companyId, payload.jobId, userId);
-      let serviceId = payload.serviceId ?? null;
-
-      if (serviceId) {
-        const { error } = await serviceDb.from("service_job_services").update(body).eq("id", serviceId).eq("company_id", companyId).eq("job_id", payload.jobId).select("id").single();
-        if (error) throw error;
-      } else {
-        const { data, error } = await serviceDb.from("service_job_services").insert(body).select("id").single();
-        if (error) throw error;
-        serviceId = (data as { id: string }).id;
-      }
-
-      const { error: deleteError } = await serviceDb.from("service_job_service_technicians").delete().eq("service_id", serviceId).eq("company_id", companyId);
-      if (deleteError) throw deleteError;
-
-      const assignments = buildTechnicianAssignments(payload.form.technician_ids, companyId, serviceId, userId);
-      if (assignments.length > 0) {
-        const { error: insertError } = await serviceDb.from("service_job_service_technicians").insert(assignments);
-        if (insertError) throw insertError;
-      }
+      const { error } = await serviceDb.rpc("save_work_service", {
+        p_company_id: companyId, p_job_id: payload.jobId, p_service_id: payload.serviceId ?? null,
+        p_form: body, p_technicians: Array.from(new Set(payload.form.technician_ids)),
+      });
+      if (error) throw error;
     },
     onSuccess: async () => {
       await invalidate();
