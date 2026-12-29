@@ -8,20 +8,11 @@ import { DataState } from "@/components/common/DataState";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Dialog, DialogActionGrid, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { DOC_LABEL, INTERNAL_REMITO_LABEL, STATUS_LABEL } from "@/features/documents/constants";
+import { DOC_LABEL, DOCUMENT_STATUS_TONE, INTERNAL_REMITO_LABEL, STATUS_LABEL } from "@/features/documents/constants";
 import { canDuplicateDocumentType } from "@/features/documents/lib/duplicate";
 import type { DocRow, DocStatus } from "@/features/documents/types";
 import { formatNumber, resolveDocumentRecipient } from "@/features/documents/utils";
 import { formatBusinessDate } from "@/lib/formatters";
-
-const STATUS_TONE: Record<DocStatus, "muted" | "info" | "success" | "danger"> = {
-  BORRADOR: "muted",
-  ENVIADO: "info",
-  APROBADO: "success",
-  RECHAZADO: "danger",
-  EMITIDO: "success",
-  ANULADO: "danger",
-};
 
 function documentRowHighlight(doc: DocRow, registeredInCash: boolean): string {
   if (doc.status === "ANULADO" || doc.status === "RECHAZADO") {
@@ -238,7 +229,7 @@ export function DocumentsDataTable({
       header: () => "Estado",
       cell: ({ row }) => (
         <div className="flex flex-wrap items-center gap-1">
-          <StatusBadge tone={STATUS_TONE[row.original.status]}>
+          <StatusBadge tone={DOCUMENT_STATUS_TONE[row.original.status]}>
             {STATUS_LABEL[row.original.status]}
           </StatusBadge>
           {row.original.doc_type === "REMITO" && row.original.status === "EMITIDO" && cashRegisteredDocumentIds.has(row.original.id) ? (
@@ -320,7 +311,7 @@ export function DocumentsDataTable({
             <Card key={doc.id} className={`stock-table-card space-y-3 ${documentRowHighlight(doc, cashRegisteredDocumentIds.has(doc.id))}`}>
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0"><p className="font-mono text-sm font-semibold">{formatNumber(doc.document_number, doc.point_of_sale)}</p><p className="text-xs font-medium text-muted-foreground">{doc.doc_type === "REMITO_DEVOLUCION" ? "Devolución" : DOC_LABEL[doc.doc_type]}</p><p className="break-words text-sm text-muted-foreground">{recipient.primaryName}</p></div>
-                <StatusBadge tone={STATUS_TONE[doc.status]}>{STATUS_LABEL[doc.status]}</StatusBadge>
+                <StatusBadge tone={DOCUMENT_STATUS_TONE[doc.status]}>{STATUS_LABEL[doc.status]}</StatusBadge>
               </div>
               {doc.doc_type === "REMITO" && doc.status === "EMITIDO" && cashRegisteredDocumentIds.has(doc.id) ? (
                 <StatusBadge tone="success">Registrado en Caja</StatusBadge>

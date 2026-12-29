@@ -30,7 +30,7 @@ import { BasePricesTable } from "@/features/price-lists/components/BasePricesTab
 import { PriceListCreateDialog } from "@/features/price-lists/components/PriceListCreateDialog";
 import { PriceListDetailDialog } from "@/features/price-lists/components/PriceListDetailDialog";
 import { ServerQuickPriceConsultation } from "@/features/price-lists/components/ServerQuickPriceConsultation";
-import { DEFAULT_PRICE_LIST_FORM, PRICE_LIST_STATUS_LABEL } from "@/features/price-lists/constants";
+import { DEFAULT_PRICE_LIST_FORM, PRICE_LIST_STATUS_LABEL, PRICE_LIST_STATUS_TONE } from "@/features/price-lists/constants";
 import { resolveConsultListIdForQuery } from "@/features/price-lists/lib/consultation";
 import { resolvePriceListsNavigation, type PersistedPriceListsNavigation } from "@/features/price-lists/lib/navigation";
 import type { PriceListFormState, PriceListSummary } from "@/features/price-lists/types";
@@ -394,7 +394,7 @@ export default function PriceListsPage() {
     { accessorKey: "total_items_count", header: "Productos", meta: { className: "text-right", cellClassName: "text-right tabular-nums" } },
     { accessorKey: "pending_items_count", header: "Pendientes", meta: { className: "text-right", cellClassName: "text-right tabular-nums" } },
     { accessorKey: "last_recalculated_at", header: "Último recálculo", cell: ({ row }) => <span className="text-muted-foreground">{formatDateTime(row.original.last_recalculated_at)}</span> },
-    { accessorKey: "status", header: "Estado", cell: ({ row }) => <StatusBadge tone={row.original.status === "UPDATED" ? "success" : "warning"}>{PRICE_LIST_STATUS_LABEL[row.original.status]}</StatusBadge> },
+    { accessorKey: "status", header: "Estado", cell: ({ row }) => <StatusBadge tone={PRICE_LIST_STATUS_TONE[row.original.status]}>{PRICE_LIST_STATUS_LABEL[row.original.status]}</StatusBadge> },
     { id: "actions", header: "Acciones", cell: ({ row }) => <RowActions><RowActionButton label="Ver lista" tone="view" data-ux-control="prices.list" onClick={() => openListDetail(row.original.id)}><Eye className="h-4 w-4" /></RowActionButton>{canEditPrices && <RowActionButton label="Recalcular" tone="edit" data-ux-control="prices.recalculate" disabled={recalculateMutation.isPending} onClick={() => setRecalculateTarget({ id: row.original.id, name: row.original.name, pending: row.original.pending_items_count })}><RefreshCcw className="h-4 w-4" /></RowActionButton>}</RowActions> },
   ];
 

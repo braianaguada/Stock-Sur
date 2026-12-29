@@ -30,7 +30,7 @@ export function ListFilterDialog({ open, onOpenChange, count, children, onApply,
 }
 
 export function FilterChip({ label, onRemove }: { label: string; onRemove: () => void }) {
-  return <button type="button" onClick={onRemove} aria-label={`Quitar filtro: ${label}`} className="filter-chip inline-flex min-h-11 max-w-full items-center gap-1.5 rounded-md px-2 text-xs font-medium text-foreground hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:min-h-7">
+  return <button type="button" onClick={onRemove} aria-label={`Quitar filtro: ${label}`} data-ui-filter-chip className="filter-chip inline-flex min-h-11 max-w-full flex-wrap items-center gap-1.5 rounded-[7px] px-2 text-xs font-semibold leading-4 text-foreground hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:min-h-8">
     <span className="min-w-0 break-words">{label}</span><X className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
   </button>;
 }

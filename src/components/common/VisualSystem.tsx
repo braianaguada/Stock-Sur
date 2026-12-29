@@ -150,36 +150,15 @@ export function StatusBadge({
   announce?: boolean;
   className?: string;
 }) {
-  const badgeToneClassName: Record<MetricTone, string> = {
-    default: "",
-    success: "border-success/18 bg-success/10 text-success",
-    warning: "border-warning/18 bg-warning/12 text-warning",
-    danger: "border-destructive/18 bg-destructive/12 text-destructive",
-    info: "border-primary/15 bg-primary/8 text-primary",
-    muted: "border-border/70 bg-muted/60 text-muted-foreground",
-  };
-
-  return (
-    <Badge
-      variant="outline"
-      role={announce ? "status" : undefined}
-      className={cn(
-        "min-h-6 w-fit max-w-full whitespace-normal break-words px-2 py-0.5 text-xs font-semibold normal-case leading-4 tracking-normal",
-        badgeToneClassName[tone],
-        className,
-      )}
-    >
-      {children}
-    </Badge>
-  );
+  return <Badge tone={tone} kind="status" role={announce ? "status" : undefined} className={className}>{children}</Badge>;
 }
 
 export function CountBadge({ children, className }: { children: ReactNode; className?: string }) {
-  return <StatusBadge tone="muted" className={className}>{children}</StatusBadge>;
+  return <Badge tone="muted" kind="count" className={className}>{children}</Badge>;
 }
 
 export function InfoBadge({ children, className }: { children: ReactNode; className?: string }) {
-  return <StatusBadge tone="info" className={className}>{children}</StatusBadge>;
+  return <Badge tone="info" kind="info" className={className}>{children}</Badge>;
 }
 
 export function HealthBadge({
@@ -198,5 +177,5 @@ export function HealthBadge({
 }
 
 export function CategoryBadge({ children, className }: { children: ReactNode; className?: string }) {
-  return <StatusBadge tone="info" className={className}>{children}</StatusBadge>;
+  return <Badge tone="category" kind="category" className={className}>{children}</Badge>;
 }

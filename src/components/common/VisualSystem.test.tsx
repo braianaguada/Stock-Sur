@@ -110,7 +110,9 @@ describe("visual system components", () => {
       </div>,
     );
 
-    expect(screen.getByText("Remito")).toHaveClass("border-primary/15", "bg-primary/8");
+    expect(screen.getByText("Remito")).toHaveClass("ui-pill");
+    expect(screen.getByText("Remito")).toHaveAttribute("data-ui-pill", "category");
+    expect(screen.getByText("Remito")).toHaveAttribute("data-pill-tone", "category");
     expect(screen.getByText("$ 1.250,50")).toHaveClass("text-right", "tabular-nums");
   });
 
@@ -123,9 +125,10 @@ describe("visual system components", () => {
       </>,
     );
 
-    expect(screen.getByText("Enviado")).toHaveClass("text-primary", "normal-case", "tracking-normal");
-    expect(screen.getByText("Salida")).toHaveClass("text-primary");
-    expect(screen.getByText("Sin stock")).toHaveClass("text-destructive");
+    expect(screen.getByText("Enviado")).toHaveClass("ui-pill");
+    expect(screen.getByText("Enviado")).toHaveAttribute("data-pill-tone", "info");
+    expect(screen.getByText("Salida")).toHaveAttribute("data-pill-tone", "category");
+    expect(screen.getByText("Sin stock")).toHaveAttribute("data-pill-tone", "danger");
   });
 
   it("preserves the boolean health shorthand", () => {
@@ -136,7 +139,7 @@ describe("visual system components", () => {
       </>,
     );
 
-    expect(screen.getByText("Disponible")).toHaveClass("text-success");
-    expect(screen.getByText("Atención")).toHaveClass("text-warning");
+    expect(screen.getByText("Disponible")).toHaveAttribute("data-pill-tone", "success");
+    expect(screen.getByText("Atención")).toHaveAttribute("data-pill-tone", "warning");
   });
 });

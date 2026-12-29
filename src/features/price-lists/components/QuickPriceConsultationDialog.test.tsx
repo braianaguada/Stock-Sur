@@ -65,7 +65,7 @@ describe("QuickPriceConsultationDialog", () => {
     expect(screen.getByText("Correa distribución")).toBeInTheDocument();
     expect(screen.getByText("$175,00")).toBeInTheDocument();
     expect(screen.getByText("Personalizado")).toBeInTheDocument();
-    expect(screen.getByText("Recalcular")).toBeInTheDocument();
+    expect(screen.getByText("Pendiente")).toHaveAttribute("data-pill-tone", "warning");
   });
 
   it("distinguishes a failed list request from an empty catalogue", () => {

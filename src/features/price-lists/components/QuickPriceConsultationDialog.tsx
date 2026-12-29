@@ -132,11 +132,11 @@ export function QuickPriceConsultationDialog({
                           {product.sku || "Sin código"}{product.brand ? ` · ${product.brand}` : ""}{product.model ? ` · ${product.model}` : ""}{product.unit ? ` · ${product.unit}` : ""}
                         </p>
                       </div>
-                      <div className="flex flex-wrap items-center gap-2 sm:justify-end">
-                        <span className="text-xs text-muted-foreground">Stock</span><StockBadge total={stockByItemId.get(product.item_id)} />
-                        {product.needs_recalculation ? <StatusBadge tone="warning">Recalcular</StatusBadge> : null}
+                      <div className="col-span-2 flex flex-wrap items-center gap-2 sm:col-span-1 sm:justify-end">
+                        <span className="text-xs text-muted-foreground">Stock</span><StockBadge total={stockByItemId.get(product.item_id)} unit={product.unit} />
+                        {product.needs_recalculation ? <StatusBadge tone="warning">Pendiente</StatusBadge> : null}
                       </div>
-                      <div className="min-w-0 text-right sm:min-w-32">
+                      <div className="col-span-2 min-w-0 text-right sm:col-span-1 sm:min-w-32">
                         <p className="break-words tabular-nums text-lg font-semibold">${formatMoney(operationalPrice.price)}</p>
                         <p className="text-xs text-muted-foreground">
                           {operationalPrice.source === "PRODUCT_OVERRIDE" ? "Personalizado" : "Precio de lista"}

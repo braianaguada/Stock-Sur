@@ -228,19 +228,18 @@ describe("CashPage visual architecture", () => {
 
     expect(screen.getByRole("heading", { name: "Caja" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /nueva venta/i })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /ver historial/i })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Historial" })).toBeInTheDocument();
     expect(screen.getByLabelText(/fecha operativa/i)).toBeInTheDocument();
   });
 
-  it("keeps Pendientes and Historial out of the primary tabs", () => {
+  it("keeps Historial in the primary tabs and Pendientes as a filter", () => {
     render(<MemoryRouter><CashPage /></MemoryRouter>);
 
     expect(screen.getByRole("tab", { name: "Movimientos" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Gastos" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Cierre" })).toBeInTheDocument();
     expect(screen.queryByRole("tab", { name: "Pendientes" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("tab", { name: "Historial" })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /ver historial/i })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Historial" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /revisar pendientes/i })).not.toBeInTheDocument();
     expect(screen.getAllByRole("tablist")).toHaveLength(1);
   });
@@ -249,7 +248,10 @@ describe("CashPage visual architecture", () => {
     const user = userEvent.setup();
     render(<MemoryRouter><CashPage /></MemoryRouter>);
 
-    expect(screen.getByRole("button", { name: "Registrar venta" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Registrar venta" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", {name:"Nueva venta"}));
+    expect(screen.getByRole("dialog",{name:"Registrar venta"})).toBeInTheDocument();
+    await user.click(within(screen.getByRole("dialog")).getByRole("button",{name:"Cancelar"}));
 
     await user.click(screen.getByRole("tab", { name: "Gastos" }));
 
@@ -258,18 +260,34 @@ describe("CashPage visual architecture", () => {
     expect(screen.queryByRole("button", { name: "Registrar venta" })).not.toBeInTheDocument();
   });
 
-  it("opens the improved history view as a secondary surface", async () => {
+  it("filters visible movement totals without changing the all-day summary and exposes contextual finance links", async () => {
+    const user = userEvent.setup();
+    render(<MemoryRouter><CashPage /></MemoryRouter>);
+    expect(screen.getByText(/1 visibles de 1 movimientos/)).toBeInTheDocument();
+    expect(screen.getByTitle(/2.100,00/)).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Buscar"),"no coincide");
+    expect(screen.getByText(/0 visibles de 1 movimientos/)).toBeInTheDocument();
+    expect(screen.getByTitle(/2.100,00/)).toBeInTheDocument();
+    expect(screen.getByText("No hay movimientos con estos filtros")).toBeInTheDocument();
+    expect(screen.getByRole("link",{name:/Totales:/})).toHaveAttribute("href","/cash-totals");
+    expect(screen.getByRole("link",{name:/Rendiciones:/})).toHaveAttribute("href","/settlements");
+    await user.click(screen.getByRole("button",{name:"Limpiar filtros"}));
+    expect(screen.getByText("Cliente ficticio")).toBeInTheDocument();
+  });
+
+  it("opens the improved history view as a read-only tab", async () => {
     const user = userEvent.setup();
     render(<MemoryRouter><CashPage /></MemoryRouter>);
 
-    await user.click(screen.getByRole("button", { name: /ver historial/i }));
+    await user.click(screen.getByRole("tab", { name: "Historial" }));
 
     expect(screen.getByText("Historial de cierres")).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Panorama de la jornada" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("tablist")).not.toBeInTheDocument();
+    expect(screen.getByRole("tablist")).toBeInTheDocument();
     expect(screen.getByText("Total ventas")).toBeInTheDocument();
-    expect(screen.getByText("Efectivo")).toBeInTheDocument();
-    expect(screen.getAllByText("Gastos").length).toBeGreaterThan(0);
+    expect(screen.getByText("Efectivo esperado")).toBeInTheDocument();
+    expect(screen.getByRole("tab",{name:"Gastos"})).toBeInTheDocument();
+    expect(screen.queryByRole("button",{name:"Nueva venta"})).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /ver resumen/i })).toBeInTheDocument();
   });
 });
@@ -297,6 +315,13 @@ describe("Cash date links", () => {
     await user.click(screen.getByRole("tab", {name:"Gastos"}));
     expect(screen.queryByRole("button", {name:"Registrar gasto"})).not.toBeInTheDocument();
     expect(screen.queryByRole("button", {name:"Anular gasto"})).not.toBeInTheDocument();
+    expect(mutation.mutate).not.toHaveBeenCalled();
+  });
+  it("opens history directly after reload without showing operational controls",()=>{
+    render(<MemoryRouter initialEntries={["/cash?date=2026-05-15&tab=history"]}><CashPage /></MemoryRouter>);
+    expect(screen.getByRole("tab",{name:"Historial"})).toHaveAttribute("aria-selected","true");
+    expect(screen.getByText("Historial de cierres")).toBeInTheDocument();
+    expect(screen.queryByRole("button",{name:"Nueva venta"})).not.toBeInTheDocument();
     expect(mutation.mutate).not.toHaveBeenCalled();
   });
   it("rejects invalid calendar dates and falls back to today", () => {

@@ -8,6 +8,10 @@ export const SERVICE_STATUS_LABEL: Record<ServiceDocumentStatus, string> = {
   CANCELLED: "Anulado",
 };
 
+export const SERVICE_STATUS_TONE = {
+  DRAFT: "muted", SENT: "info", APPROVED: "success", REJECTED: "danger", CANCELLED: "muted",
+} as const satisfies Record<ServiceDocumentStatus, "muted" | "info" | "success" | "danger">;
+
 export const DEFAULT_SERVICE_TEXTS = {
   intro_text:
     "De acuerdo a lo solicitado, detallamos a continuacion nuestra propuesta de servicios.",

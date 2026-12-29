@@ -7,7 +7,7 @@ import { EntityDialog } from "@/components/common/EntityDialog";
 import { UnsavedChangesDialog } from "@/components/common/UnsavedChangesDialog";
 import { useNavigationRisk } from "@/hooks/use-navigation-risk";
 import { useDialogDiscardGuard } from "@/hooks/use-dialog-discard-guard";
-import { MoneyCell, StatusBadge } from "@/components/common/VisualSystem";
+import { CategoryBadge, MoneyCell, StatusBadge } from "@/components/common/VisualSystem";
 import { DataTablePagination } from "@/components/data-table/DataTablePagination";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -22,7 +22,7 @@ import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { AlertTriangle, ChevronDown, CircleDollarSign, RefreshCcw, Trash2 } from "lucide-react";
 import { PriceListProductsTable } from "@/features/price-lists/components/PriceListProductsTable";
-import { PRICE_LIST_STATUS_LABEL } from "@/features/price-lists/constants";
+import { PRICE_LIST_STATUS_LABEL, PRICE_LIST_STATUS_TONE } from "@/features/price-lists/constants";
 import type { PriceListFormState, PriceListHistoryRow, PriceListProductRow, PriceListSummary } from "@/features/price-lists/types";
 import { formatDateTime } from "@/features/price-lists/utils";
 import type { PriceRoundingConfig } from "@/features/pricing/rounding";
@@ -231,7 +231,7 @@ export function PriceListDetailDialog({
                 <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border/60 bg-[hsl(var(--panel))]/42 px-3 py-2 text-xs">
                   <div className="flex flex-wrap items-center gap-1.5">
                     {renderPricingSummary(selectedList)}
-                    <StatusBadge tone={selectedList.status === "UPDATED" ? "success" : "danger"}>
+                    <StatusBadge tone={PRICE_LIST_STATUS_TONE[selectedList.status]}>
                       {PRICE_LIST_STATUS_LABEL[selectedList.status]}
                     </StatusBadge>
                   </div>
@@ -399,7 +399,7 @@ export function PriceListDetailDialog({
       <EntityDialog open={Boolean(overrideRow)} onOpenChange={next => { if (!next) overrideGuard.requestClose(); }} title={overrideEditing ? "Precio personalizado" : "Detalle de precio"} description={overrideRow ? `${overrideRow.name} · ${overrideRow.sku ?? "Sin SKU"} · ${selectedList?.name ?? ""}` : undefined} busy={overrideBusy} focusHeading contentClassName="sm:max-w-lg"
         footer={<><Button type="button" variant="outline" disabled={overrideBusy} onClick={overrideGuard.requestClose}>{overrideEditing ? "Cancelar" : "Cerrar"}</Button>{overrideEditing ? <Button data-ux-control="prices.override" type="button" disabled={overrideBusy || !canEdit || (overrideEnabled && parsedOverride === null)} onClick={() => void saveOverride()}>{overrideBusy ? "Guardando…" : "Guardar"}</Button> : canEdit ? <Button onClick={() => setOverrideEditing(true)}>Precio personalizado</Button> : null}</>}>
         {overrideRow && <div className="space-y-4">
-          <div className="grid grid-cols-2 gap-3 rounded-md border bg-muted/20 p-3"><div><p className="text-xs text-muted-foreground">Precio operativo actual</p><MoneyCell value={selectedPrice?.price ?? overrideRow.calculated_price} className="text-left text-base"/></div><div><p className="text-xs text-muted-foreground">Precio por fórmula</p><MoneyCell value={overrideRow.calculated_price} className="text-left"/></div><div><p className="text-xs text-muted-foreground">Margen bruto actual</p><p className="text-sm tabular-nums">{margin == null ? "Sin datos" : margin.toLocaleString("es-AR", { maximumFractionDigits: 1 }) + "%"}</p></div><div><p className="text-xs text-muted-foreground">Origen del precio</p><StatusBadge tone={overrideRow.manual_price_enabled ? "info" : "muted"}>{overrideRow.manual_price_enabled ? "Personalizado" : "Fórmula"}</StatusBadge></div></div>
+          <div className="grid grid-cols-2 gap-3 rounded-md border bg-muted/20 p-3"><div><p className="text-xs text-muted-foreground">Precio operativo actual</p><MoneyCell value={selectedPrice?.price ?? overrideRow.calculated_price} className="text-left text-base"/></div><div><p className="text-xs text-muted-foreground">Precio por fórmula</p><MoneyCell value={overrideRow.calculated_price} className="text-left"/></div><div><p className="text-xs text-muted-foreground">Margen bruto actual</p><p className="text-sm tabular-nums">{margin == null ? "Sin datos" : margin.toLocaleString("es-AR", { maximumFractionDigits: 1 }) + "%"}</p></div><div><p className="text-xs text-muted-foreground">Origen del precio</p><CategoryBadge>{overrideRow.manual_price_enabled ? "Personalizado" : "Fórmula"}</CategoryBadge></div></div>
           {overrideEditing ? <><label className="flex items-center gap-2 text-sm"><Checkbox checked={overrideEnabled} disabled={overrideBusy} onCheckedChange={checked => setOverrideEnabled(checked === true)} /><span>Usar precio personalizado</span></label>
           <div className="space-y-2"><Label htmlFor="override-price">Precio particular</Label><Input type="number" min={0} step="any" id="override-price" value={overridePrice} disabled={!overrideEnabled || overrideBusy} onChange={event => setOverridePrice(event.target.value)}/>{overrideEnabled && parsedOverride === null && <p className="text-xs text-destructive">Ingresá un precio válido, mayor o igual a 0.</p>}</div>
           {!overrideEnabled && <p className="text-sm text-muted-foreground">Se usará el precio por fórmula de la lista cuando guardes.</p>}{overrideError && <p role="alert" className="text-sm text-destructive">No se confirmó el precio. Conservamos los cambios ingresados.</p>}</> : <dl className="grid grid-cols-2 gap-3 rounded-md border p-3">{[["Costo base",overrideRow.base_cost.toLocaleString("es-AR",{style:"currency",currency:"ARS"})],["Marca",overrideRow.brand],["Modelo",overrideRow.model],["Categoría",overrideRow.category],["Unidad",overrideRow.unit],["Estado",overrideRow.needs_recalculation ? "Pendiente de recálculo" : "Actualizado"]].map(([label,value]) => <div key={label}><dt className="text-xs text-muted-foreground">{label}</dt><dd className="break-words text-sm">{value || "—"}</dd></div>)}{overrideRow.attributes && <div className="col-span-2"><dt className="text-xs text-muted-foreground">Atributos</dt><dd className="break-words text-sm">{overrideRow.attributes}</dd></div>}</dl>}

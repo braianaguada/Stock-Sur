@@ -1,3 +1,10 @@
+### Rediseños de píldoras, Resumen de Stock y Caja (staging)
+
+- Sistema visual compartido: estados semánticos con tamaño y contraste consistentes; categorías y cantidades separados. Ítems, Stock y Precios conservan saldo con signo y precisión, distinguiendo cero de dato ausente.
+- Stock > Resumen: productos únicos por mayor prioridad, alertas negativas incluso sin salidas, filtro independiente sin señal, búsqueda y acceso a detalles. La navegación a Movimientos usa la búsqueda por SKU existente, que puede incluir otras coincidencias textuales. No modifica saldos ni realiza compras automáticas.
+- Caja: jornada con filtros y totales antes de paginar, alta de venta y gastos dedicada, detalle, historial y cierre. Los cierres guardados muestran importes al corte y distinguen movimientos posteriores; consultar fechas por el enlace histórico no crea un cierre ni dispara un cierre automático. Se preservan reglas contables, permisos, exportación y comprobantes existentes.
+- Sin migraciones ni cambios a integración fiscal o producción. Pruebas automatizadas y visuales en navegador con datos ficticios; falta QA de operador autenticado con sus propios permisos y datos en staging. Ningún comprobante real emitido.
+
 ### Renovación operativa y visual de Stock Sur (staging)
 
 - Interfaz clara y compacta: una cabecera, navegación agrupada, búsqueda de módulos (Ctrl/Cmd+K), diálogos y notificaciones consistentes, recuperación de carga, contraste y controles accesibles.

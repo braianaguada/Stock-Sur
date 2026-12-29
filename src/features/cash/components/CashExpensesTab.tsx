@@ -1,11 +1,11 @@
 import { useNavigationRisk } from "@/hooks/use-navigation-risk";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
-import { Ban, Plus, ReceiptText } from "lucide-react";
+import { Ban, NotebookText, Plus, ReceiptText } from "lucide-react";
 import { DataTable } from "@/components/data-table/DataTable";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { AmountDisplay, CountBadge, MoneyCell, PrimaryCell, StatusBadge } from "@/components/common/VisualSystem";
+import { AmountDisplay, MetricCard, MoneyCell, PrimaryCell, StatusBadge } from "@/components/common/VisualSystem";
 import { RowActionButton, RowActions } from "@/components/common/RowActions";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -14,17 +14,25 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { EntityDialog } from "@/components/common/EntityDialog";
 import { ConfirmDeleteDialog } from "@/components/common/ConfirmDeleteDialog";
-import { formatBusinessDate, formatTime } from "@/lib/formatters";
+import { formatBusinessDate, formatMoney } from "@/lib/formatters";
 import {
   CASH_EXPENSE_CATEGORIES,
   CASH_EXPENSE_CATEGORY_LABEL,
   CASH_EXPENSE_KIND_LABEL,
 } from "../constants";
 import type { CashExpenseCategory, CashExpenseFormState, CashExpenseKind, CashExpenseRow } from "../types";
+import { ExpenseFilterBar } from "./CashViewFilters";
+import { EMPTY_EXPENSE_FILTERS, filterCashExpenses, formatCashTime } from "../lib/view-filters";
+import { usePaginationSlice } from "@/hooks/use-pagination-slice";
+import { DataTablePagination } from "@/components/data-table/DataTablePagination";
 import { buildCashExpenseSummary, parseCashExpenseAmount, validateCashExpenseForm } from "../utils";
 
 type CashExpensesTabProps = {
   readOnly?: boolean;
+  showCreateButton?: boolean;
+  expectedCash?: number;
+  cashBeforeExpenses?: number;
+  closureCut?: string;
   expenses: CashExpenseRow[];
   expensesLoading: boolean;
   open: boolean;
@@ -42,7 +50,7 @@ type CashExpensesTabProps = {
 };
 
 export function CashExpensesTab({
-  readOnly = false,
+  readOnly = false, showCreateButton = true, expectedCash, cashBeforeExpenses, closureCut,
   expenses,
   expensesLoading,
   open,
@@ -59,8 +67,16 @@ export function CashExpensesTab({
   hasClosedClosureForDay,
 }: CashExpensesTabProps) {
   const summary = buildCashExpenseSummary(expenses);
+  const [filters,setFilters] = useState(EMPTY_EXPENSE_FILTERS);
+  const [page,setPage] = useState(1);
+  const [detail,setDetail] = useState<CashExpenseRow | null>(null);
+  const visible = filterCashExpenses(expenses,filters);
+  const visibleSummary = buildCashExpenseSummary(visible);
+  const pagination = usePaginationSlice({items:visible,page,pageSize:10});
+  const currentDetail = detail ? expenses.find(expense => expense.id === detail.id) ?? null : null;
   const [discardOpen, setDiscardOpen] = useState(false);
   const [attempted, setAttempted] = useState(false);
+  useEffect(()=>{if(!open)setAttempted(false)},[open]);
   const dirty = !!(form.description || form.amount || form.notes || form.receiptReference ||
     form.hasReceipt || form.category !== "OTROS" || form.expenseKind !== "CAJA");
   useNavigationRisk({ dirty: open && dirty, busy: open && createPending, protectReload: true });
@@ -80,7 +96,7 @@ export function CashExpensesTab({
     {
       accessorKey: "spent_at",
       header: () => "Hora",
-      cell: ({ row }) => <span className="font-mono text-xs">{formatTime(row.original.spent_at)}</span>,
+      cell: ({ row }) => <span className="whitespace-nowrap font-mono text-xs">{formatCashTime(row.original.spent_at)}</span>,
     },
     {
       accessorKey: "category",
@@ -101,8 +117,8 @@ export function CashExpensesTab({
       accessorKey: "expense_kind",
       header: () => "Medio",
       cell: ({ row }) => (
-        <StatusBadge tone={row.original.cancelled_at ? "danger" : row.original.expense_kind === "CAJA" ? "warning" : "muted"}>
-          {row.original.cancelled_at ? "Anulado" : CASH_EXPENSE_KIND_LABEL[row.original.expense_kind]}
+        <StatusBadge tone={"muted"}>
+          {CASH_EXPENSE_KIND_LABEL[row.original.expense_kind]}
         </StatusBadge>
       ),
     },
@@ -118,19 +134,21 @@ export function CashExpensesTab({
       header: () => <div className="text-right">Monto</div>,
       cell: ({ row }) => <MoneyCell value={Number(row.original.amount_total)} className={row.original.cancelled_at ? "text-muted-foreground line-through" : undefined} />,
     },
+    {id:"status",header:"Estado",cell:({row})=><StatusBadge tone={row.original.cancelled_at?"muted":"success"}>{row.original.cancelled_at?"Anulado":"Registrado"}</StatusBadge>},
     {
       id: "actions",
       header: () => <div className="text-right">Acciones</div>,
-      cell: ({ row }) => readOnly || row.original.cancelled_at ? null : (
+      cell: ({ row }) => (
         <RowActions>
-          <RowActionButton
+          <RowActionButton label="Ver detalle" tone="view" onClick={()=>setDetail(row.original)}><NotebookText className="h-4 w-4"/></RowActionButton>
+          {!readOnly && !row.original.cancelled_at && canCancelExpense(row.original) && <RowActionButton
             label="Anular gasto"
             tone="danger"
             onClick={() => onCancelExpense(row.original.id)}
             disabled={cancelPending || !canCancelExpense(row.original)}
           >
             <Ban className="h-4 w-4" />
-          </RowActionButton>
+          </RowActionButton>}
         </RowActions>
       ),
     },
@@ -144,6 +162,7 @@ export function CashExpensesTab({
     <div className="space-y-4">
       <EntityDialog
         open={open}
+        mobileFullScreen busy={createPending}
         onOpenChange={(next) => next ? onOpenChange(true) : requestClose()}
         title="Registrar gasto"
         description={`Fecha operativa: ${formatBusinessDate(form.businessDate)}. Los gastos de efectivo reducen el importe a rendir.`}
@@ -281,45 +300,28 @@ export function CashExpensesTab({
         onConfirm={() => { onDiscard(); setAttempted(false); onOpenChange(false); }}
       />
 
+      <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+        <MetricCard label="Total gastos de la jornada" value={summary.total} helper={`${expenses.length} registros incluyendo anulados`}/>
+        <MetricCard label="Gastos en efectivo" value={summary.cash} tone="danger" helper="Reducen efectivo a rendir"/>
+        <MetricCard label="Gastos fuera de caja" value={summary.nonCash} helper="No reducen efectivo a rendir"/>
+        {expectedCash!=null&&<MetricCard label={closureCut?"Efectivo al corte":"Efectivo esperado"} value={expectedCash} tone="success" helper={closureCut?`Corte ${closureCut}`:"Neto después de gastos"}/>}
+      </div>
       <Card className="min-w-0 border-border/70 shadow-none">
-        <CardHeader className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
-          <div>
-            <CardTitle>Gastos del día</CardTitle>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <CountBadge>{expenses.length} {expenses.length === 1 ? "gasto" : "gastos"}</CountBadge>
-            <StatusBadge tone={hasClosedClosureForDay ? "success" : "warning"}>
-            {hasClosedClosureForDay ? "Caja cerrada" : "Caja abierta"}
-            </StatusBadge>
-            {!readOnly && <Button data-ux-control="cash.new-expense" onClick={() => { setAttempted(false); onOpenChange(true); }} disabled={expensesLoading || !canCreateExpense || hasClosedClosureForDay || createPending}>
-              <Plus className="mr-2 h-4 w-4" /> Registrar gasto
-            </Button>}
-          </div>
+        <CardHeader className="flex flex-wrap gap-2 pb-3"><div><CardTitle>Gastos del día</CardTitle><p className="text-xs text-muted-foreground">{visible.length} visibles de {expenses.length} gastos · Neto visible: {formatMoney(visibleSummary.total)} (sin anulados ni efecto de paginación).</p></div>
+          {showCreateButton&&!readOnly&&<Button data-ux-control="cash.new-expense" onClick={()=>{setAttempted(false);onOpenChange(true);}} disabled={expensesLoading||!canCreateExpense||hasClosedClosureForDay||createPending}><Plus className="mr-2 size-4"/>Registrar gasto</Button>}
         </CardHeader>
-        <CardContent>
-          <div className="mb-4 grid gap-3 border-b pb-4 sm:grid-cols-3">
-            <div>
-              <p className="text-xs font-medium text-muted-foreground">Total egresos</p>
-              <AmountDisplay value={summary.total} size="sm" className="mt-1" />
-            </div>
-            <div>
-              <p className="text-xs font-medium text-muted-foreground">Gastos efectivo</p>
-              <AmountDisplay value={summary.cash} size="sm" className="mt-1 text-destructive" />
-            </div>
-            <div>
-              <p className="text-xs font-medium text-muted-foreground">Gastos fuera de caja</p>
-              <AmountDisplay value={summary.nonCash} size="sm" className="mt-1" />
-            </div>
-          </div>
-          <DataTable tableId="cash-expenses-list" pattern="list" mobile={{primary:"description",labels:{"spent_at":"Hora","category":"Categoría","expense_kind":"Medio","receipt":"Comprobante","amount_total":"Monto"}}}
-            columns={columns}
-            data={expenses}
-            isLoading={expensesLoading}
-            loadingMessage="Cargando gastos..."
-            emptyMessage="Todavía no hay gastos cargados para esta fecha."
-          />
+        <ExpenseFilterBar filters={filters} onChange={f=>{setFilters(f);setPage(1);}}/>
+        <CardContent className="p-0">
+          <DataTable tableId="cash-expenses-list" pattern="list" mobile={{primary:"description",labels:{"spent_at":"Hora","category":"Categoría","expense_kind":"Medio","receipt":"Comprobante","amount_total":"Monto",status:"Estado"}}} columns={columns} data={pagination.pagedItems} isLoading={expensesLoading} loadingMessage="Cargando gastos..." emptyMessage={expenses.length?"No hay gastos con estos filtros.":"Todavía no hay gastos cargados para esta fecha."}/>
+          {visible.length>0&&<DataTablePagination page={pagination.page} totalPages={pagination.totalPages} totalItems={visible.length} rangeStart={pagination.rangeStart} rangeEnd={pagination.rangeEnd} onPageChange={setPage} itemLabel="gastos"/>}
         </CardContent>
       </Card>
+      {cashBeforeExpenses!=null&&expectedCash!=null&&!closureCut&&<Card className="p-4 shadow-none"><h3 className="font-semibold">Impacto en efectivo</h3><dl className="divide-y text-sm">{[["Ingresos en efectivo",cashBeforeExpenses],["Gastos en efectivo",-summary.cash],["Efectivo esperado",expectedCash]].map(([label,value])=><div key={label} className="flex flex-wrap items-center justify-between gap-2 py-2"><dt>{label}</dt><dd className="font-semibold tabular-nums">{formatMoney(Number(value))}</dd></div>)}</dl></Card>}
+      {currentDetail&&<EntityDialog open onOpenChange={next=>{if(!next)setDetail(null)}} title="Detalle del gasto" description={`${formatBusinessDate(currentDetail.business_date)} · ${formatCashTime(currentDetail.spent_at)}`} mobileFullScreen focusHeading footer={<><Button variant="outline" onClick={()=>setDetail(null)}>Volver a gastos</Button>{!readOnly&&!currentDetail.cancelled_at&&canCancelExpense(currentDetail)&&<Button variant="outline" className="text-destructive" disabled={cancelPending} onClick={()=>{setDetail(null);onCancelExpense(currentDetail.id);}}>Anular gasto</Button>}</>}>
+        <div className="space-y-3"><div className="rounded-lg border p-4"><div className="flex flex-wrap items-center justify-between gap-2"><strong>{currentDetail.description}</strong><StatusBadge tone={currentDetail.cancelled_at?"muted":"success"}>{currentDetail.cancelled_at?"Anulado":"Registrado"}</StatusBadge></div><AmountDisplay value={Number(currentDetail.amount_total)} size="lg" allowHorizontalScroll/></div>
+          <dl className="divide-y rounded-lg border px-3 text-sm">{[["Categoría",CASH_EXPENSE_CATEGORY_LABEL[currentDetail.category]],["Medio",CASH_EXPENSE_KIND_LABEL[currentDetail.expense_kind]],["Comprobante",currentDetail.has_receipt?currentDetail.receipt_reference??"Sí":"No"],["Observaciones",currentDetail.notes??"Sin observaciones"]].map(([label,value])=><div key={label} className="flex flex-wrap justify-between gap-3 py-2"><dt className="text-muted-foreground">{label}</dt><dd className="break-words font-medium">{value}</dd></div>)}</dl>
+        </div>
+      </EntityDialog>}
     </div>
   );
 }

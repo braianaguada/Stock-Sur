@@ -2,6 +2,7 @@ import type { StockInsight } from "./insights";
 import type { StockRow } from "./types";
 
 const actions: Record<StockInsight["kind"], string> = {
+  STOCK_NEGATIVE: "Verificar movimientos",
   STOCKOUT: "Reponer",
   LOW_COVERAGE: "Revisar reposición",
   DEMAND_SPIKE: "Revisar demanda",

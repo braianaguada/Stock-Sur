@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { Copy, Download } from "lucide-react";
+import { ChevronDown, Copy, Download } from "lucide-react";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogTrigger } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { getErrorMessage } from "@/lib/errors";
@@ -8,7 +9,7 @@ import { dailyReportHtml, dailyReportTsv, loadDailyReport } from "../daily-repor
 type SaveHandle = { createWritable: () => Promise<{ write: (blob: Blob) => Promise<void>; close: () => Promise<void>; abort: () => Promise<void> }> };
 type PickerWindow = Window & { showSaveFilePicker?: (options: { suggestedName: string; types: { description: string; accept: Record<string, string[]> }[] }) => Promise<SaveHandle> };
 
-export function CashDailyExport({ companyId, date }: { companyId: string; date: string }) {
+export function CashDailyExport({ companyId, date, compact = false }: { companyId: string; date: string; compact?: boolean }) {
   const [busy, setBusy] = useState(false);
   const { toast } = useToast();
   const context = useRef({ companyId, date });
@@ -56,8 +57,12 @@ export function CashDailyExport({ companyId, date }: { companyId: string; date: 
       toast({ title: "No se pudo exportar Caja", description: getErrorMessage(error, "Intenta nuevamente."), variant: "destructive" });
     } finally { if (mounted.current) setBusy(false); }
   };
-  return <>
+  const choices = <>
     <Button type="button" variant="outline" disabled={busy} onClick={() => void exportReport("copy")}><Copy className="mr-2 h-4 w-4" />Copiar para Excel</Button>
     <Button type="button" variant="outline" disabled={busy} onClick={() => void exportReport("file")}><Download className="mr-2 h-4 w-4" />{busy ? "Preparando…" : "Excel del día"}</Button>
   </>;
+  if (!compact) return choices;
+  return <Dialog><DialogTrigger asChild><Button type="button" variant="outline" disabled={busy}>Excel del día <ChevronDown className="ml-2 size-4"/></Button></DialogTrigger>
+    <DialogContent className="sm:max-w-sm"><DialogHeader><DialogTitle>Exportar Caja</DialogTitle><DialogDescription>Jornada completa, sin depender de los filtros ni de la página.</DialogDescription></DialogHeader><div className="grid gap-2">{choices}</div></DialogContent>
+  </Dialog>;
 }

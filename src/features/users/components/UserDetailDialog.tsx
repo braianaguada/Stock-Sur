@@ -106,7 +106,7 @@ export function UserDetailDialog(props: {
                         <div className="min-w-0 space-y-1">
                           <div className="flex flex-wrap items-center gap-2">
                             <p className="font-semibold">{company.companyName}</p>
-                            <StatusBadge tone={company.status === "ACTIVE" ? "success" : "danger"}>
+                            <StatusBadge tone={company.status === "ACTIVE" ? "success" : "muted"}>
                               {company.status === "ACTIVE" ? "Membresia activa" : "Membresia inactiva"}
                             </StatusBadge>
                           </div>

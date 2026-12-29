@@ -13,3 +13,5 @@ export const PRICE_LIST_STATUS_LABEL: Record<"PENDING" | "UPDATED", string> = {
   UPDATED: "Actualizada",
 };
 
+
+export const PRICE_LIST_STATUS_TONE = { PENDING: "warning", UPDATED: "success" } as const;

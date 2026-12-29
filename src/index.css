@@ -278,6 +278,58 @@
   .filter-strip :is(input:not([type="checkbox"]), button[role="combobox"], button:not([role="checkbox"])),
   .page-actions > :is(button, a[role="button"]) { min-height: 2.75rem; }
   .filter-strip > * { min-width: 0; max-width: 100%; }
+  /* Global read-only pills. Semantic status colors are independent of company brand. */
+  .ui-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-start;
+    min-height: 24px;
+    max-width: 100%;
+    width: fit-content;
+    flex-shrink: 0;
+    gap: 4px;
+    padding: 3px 8px;
+    border: 1px solid var(--pill-border, #e1e5e8);
+    border-radius: 7px;
+    background: var(--pill-background, #f2f4f6);
+    color: var(--pill-color, #596574);
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0;
+    line-height: 16px;
+    text-transform: none;
+    white-space: normal;
+    word-break: normal;
+    overflow-wrap: anywhere;
+    vertical-align: middle;
+  }
+  .ui-pill[data-ui-pill="status"][data-pill-wrap="false"] {
+    white-space: nowrap;
+    overflow-wrap: normal;
+    max-width: none;
+  }
+  .ui-pill[data-pill-wrap="true"] { white-space: normal; overflow-wrap: anywhere; max-width: 100%; }
+  .ui-pill[data-pill-tone="success"] { --pill-color: #176443; --pill-background: #eaf5ee; --pill-border: #cbe5d3; }
+  .ui-pill[data-pill-tone="warning"] { --pill-color: #875a08; --pill-background: #fff6e3; --pill-border: #eee0b6; }
+  .ui-pill[data-pill-tone="danger"] { --pill-color: #a92e46; --pill-background: #fceef1; --pill-border: #f1cdd5; }
+  .ui-pill[data-pill-tone="info"] { --pill-color: #314bb0; --pill-background: #edf1ff; --pill-border: #d9e1fa; }
+  .ui-pill[data-pill-tone="category"] { --pill-color: #536071; --pill-background: #ffffff; --pill-border: #dee3e8; }
+  .ui-pill[data-ui-pill="count"] { border-color: transparent; background: transparent; font-variant-numeric: tabular-nums; }
+  .dark .ui-pill { --pill-color: #c3cbd5; --pill-background: #28323b; --pill-border: #53616b; }
+  .dark .ui-pill[data-pill-tone="success"] { --pill-color: #b6e8c8; --pill-background: #19392b; --pill-border: #39664a; }
+  .dark .ui-pill[data-pill-tone="warning"] { --pill-color: #ffe0a1; --pill-background: #493917; --pill-border: #80652c; }
+  .dark .ui-pill[data-pill-tone="danger"] { --pill-color: #ffc2cd; --pill-background: #491f2b; --pill-border: #804356; }
+  .dark .ui-pill[data-pill-tone="info"] { --pill-color: #ccd9ff; --pill-background: #263864; --pill-border: #50649b; }
+  .dark .ui-pill[data-pill-tone="category"] { --pill-color: #d9e1eb; --pill-background: #273038; --pill-border: #57616d; }
+  /* Stock balance is a number plus an independently readable state. */
+  .stock-existence { display: inline-grid; grid-template-columns: minmax(3ch, 1fr) auto; align-items: center; gap: 8px; width: 100%; min-width: min-content; }
+  .stock-existence[data-state-visible="false"] { display: inline-flex; width: auto; }
+  .stock-existence .stock-existence-amount { white-space: nowrap; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 20px; text-align: right; }
+  .stock-existence .stock-existence-amount[data-stock-negative="true"] { color: #a92e46; }
+  .dark .stock-existence .stock-existence-amount[data-stock-negative="true"] { color: #ffc2cd; }
+  .stock-existence .stock-existence-amount[data-stock-missing="true"] { color: hsl(var(--muted-foreground)); }
+  .stock-existence[data-state-visible="true"] > .ui-pill { min-width: 80px; justify-self: start; }
+  .stock-table-card .stock-existence .stock-existence-amount { text-align: left; }
   .filter-chip { border: 1px solid hsl(var(--border)); background: hsl(var(--card)); }
   @media (min-width: 768px) {
     .filter-strip :is(input:not([type="checkbox"]), button[role="combobox"], button:not([role="checkbox"])),
@@ -325,10 +377,6 @@
   .domain-selection {
     border-color: hsl(var(--domain-accent) / 0.24);
     background-color: hsl(var(--domain-accent) / 0.09);
-  }
-
-  .status-chip {
-    @apply inline-flex items-center rounded-full border px-2.5 py-1 text-[11px] font-semibold tracking-[0.08em];
   }
 
   .route-transition {

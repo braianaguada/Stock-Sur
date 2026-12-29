@@ -3,7 +3,7 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { Eye, Pencil, Trash2 } from "lucide-react";
 import { RowActionButton, RowActions } from "@/components/common/RowActions";
 import { DataTable } from "@/components/data-table/DataTable";
-import { PrimaryCell, StatusBadge } from "@/components/common/VisualSystem";
+import { CategoryBadge, PrimaryCell, StatusBadge } from "@/components/common/VisualSystem";
 import type { Customer } from "@/features/customers/types";
 import { canUseCustomerForInvoiceA } from "@/features/customers/fiscal";
 
@@ -63,9 +63,7 @@ export function CustomersDataTable({
       accessorKey: "is_occasional",
       header: () => "Tipo",
       cell: ({ row }) => (
-        <StatusBadge tone={row.original.is_occasional ? "muted" : "success"}>
-          {row.original.is_occasional ? "Sistema legacy" : "Registrado"}
-        </StatusBadge>
+        <CategoryBadge>{row.original.is_occasional ? "Sistema legacy" : "Registrado"}</CategoryBadge>
       ),
     },
     {

@@ -73,10 +73,10 @@ function formatMoney(value: number | string | null | undefined) {
 function JobStatusBadge({ status }: { status: ServiceJobListItem["status"] }) {
   const tone = {
     OPEN: "info",
-    IN_PROGRESS: "warning",
-    ON_HOLD: "muted",
+    IN_PROGRESS: "info",
+    ON_HOLD: "warning",
     DONE: "success",
-    CANCELLED: "danger",
+    CANCELLED: "muted",
   } as const satisfies Record<ServiceJobListItem["status"], "info" | "warning" | "muted" | "success" | "danger">;
   const statusTone = tone[status];
   return <StatusBadge tone={statusTone}>{JOB_STATUS_LABEL[status]}</StatusBadge>;
@@ -535,7 +535,7 @@ export default function ServiceJobsPage() {
                           <div className="font-semibold">{service.title}</div>
                           <div className="text-xs text-muted-foreground">{service.scheduled_at ? formatDateTime(service.scheduled_at) : "Sin fecha programada"}</div>
                         </div>
-                        <StatusBadge tone={service.status === "DONE" ? "success" : service.status === "CANCELLED" ? "danger" : service.status === "IN_PROGRESS" ? "warning" : "info"}>{SERVICE_STATUS_LABEL[service.status]}</StatusBadge>
+                        <StatusBadge tone={service.status === "DONE" ? "success" : service.status === "CANCELLED" ? "muted" : "info"}>{SERVICE_STATUS_LABEL[service.status]}</StatusBadge>
                       </div>
                       <p className="mt-2 text-sm text-muted-foreground">{service.description || "Sin descripcion."}</p>
                       <p className="mt-2 text-xs text-muted-foreground">Tecnicos: {service.technicianNames.join(", ") || "sin asignar"}</p>

@@ -2,7 +2,8 @@ import { useId, useState, useEffect } from "react";
 import { ConfirmDeleteDialog } from "@/components/common/ConfirmDeleteDialog";
 import { parsePriceDraft } from "@/features/price-lists/utils";
 import { normalizeSaleUnit } from "@/lib/stock-quantity";
-import { StatusBadge } from "@/components/common/VisualSystem";
+import { StockExistence } from "@/components/common/StockExistence";
+import { formatStockBalance } from "@/lib/stock-existence";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -17,9 +18,8 @@ import { EntityFormActions } from "@/components/common/EntityFormActions";
 import { UnsavedChangesDialog } from "@/components/common/UnsavedChangesDialog";
 import { useDialogDiscardGuard } from "@/hooks/use-dialog-discard-guard";
 import { buildItemDisplayMeta } from "@/lib/item-display";
-import { formatStockQuantity } from "@/lib/stock-quantity";
 import { cn } from "@/lib/utils";
-import { Package, Search } from "lucide-react";
+import { Search } from "lucide-react";
 import type { MovementType, SearchableItem, StockMovementForm } from "@/features/stock/types";
 
 type StockMovementDialogProps = {
@@ -37,12 +37,6 @@ type StockMovementDialogProps = {
   onItemSearchChange: (value: string) => void;
   onSelectedItemChange: (item: SearchableItem | null) => void;
 };
-
-function stockTone(stock: number) {
-  if (stock <= 0) return "danger";
-  if (stock <= 5) return "warning";
-  return "success";
-}
 
 export function StockMovementDialog({
   open,
@@ -62,7 +56,6 @@ export function StockMovementDialog({
   const formId = useId();
   const guard = useDialogDiscardGuard({ open, snapshot: JSON.stringify(form), busy: isSaving, onClose: () => onOpenChange(false) });
   const selectedStock = selectedItem ? stockByItemId.get(selectedItem.id) : undefined;
-  const selectedTone = selectedStock === undefined ? null : stockTone(selectedStock);
   const hasSearch = itemSearch.trim().length > 0;
   const [confirmRemove, setConfirmRemove] = useState(false);
   const quantity = parsePriceDraft(form.quantity);
@@ -110,7 +103,6 @@ export function StockMovementDialog({
                 ) : (
                   availableItems.map((item) => {
                     const itemStock = stockByItemId.get(item.id);
-                    const tone = itemStock === undefined ? null : stockTone(itemStock);
 
                     return (
                       <button
@@ -122,7 +114,7 @@ export function StockMovementDialog({
                           onItemSearchChange("");
                         }}
                         className={cn(
-                          "flex w-full items-center justify-between gap-3 px-3 py-2.5 text-left text-sm transition-colors hover:bg-muted/80",
+                          "flex w-full flex-wrap items-center justify-between gap-3 px-3 py-2.5 text-left text-sm transition-colors hover:bg-muted/80",
                           selectedItem?.id === item.id && "bg-primary/10",
                         )}
                       >
@@ -135,16 +127,14 @@ export function StockMovementDialog({
                             attributes: item.attributes,
                           })}</span>
                         </span>
-                        <StatusBadge tone={tone ?? "muted"} className="shrink-0 tabular-nums">
-                          {itemStock === undefined ? "Stock no disponible" : formatStockQuantity(itemStock, item.unit)}
-                        </StatusBadge>
+                        <StockExistence total={itemStock} unit={item.unit} low={itemStock !== undefined && itemStock > 0 && itemStock <= 5} withTooltip={false} className="w-auto shrink-0" />
                       </button>
                     );
                   })
                 )}
               </div>
             ) : selectedItem ? (
-              <div className="flex items-start justify-between gap-3 border-t border-border/70 bg-muted/30 px-3 py-2.5">
+              <div className="flex flex-wrap items-start justify-between gap-3 border-t border-border/70 bg-muted/30 px-3 py-2.5">
                 <div className="min-w-0">
                   <p className="text-xs text-muted-foreground">Producto seleccionado</p>
                   <p className="break-words text-sm font-semibold text-foreground">{selectedItem.name}</p><p className="break-words text-xs text-muted-foreground">{buildItemDisplayMeta({
@@ -155,12 +145,7 @@ export function StockMovementDialog({
                     })}
                   </p>
                 </div>
-                <StatusBadge tone={selectedTone ?? "muted"} className="flex items-center gap-1.5 tabular-nums">
-                  <Package className="h-4 w-4" />
-                  {selectedStock === undefined
-                    ? "Stock no disponible"
-                    : formatStockQuantity(selectedStock, selectedItem.unit)}
-                </StatusBadge>
+                <StockExistence total={selectedStock} unit={selectedItem.unit} low={selectedStock !== undefined && selectedStock > 0 && selectedStock <= 5} withTooltip={false} className="w-auto shrink-0" />
               </div>
             ) : (
               <p className="border-t border-border/70 px-3 py-2.5 text-sm text-muted-foreground">
@@ -229,7 +214,7 @@ export function StockMovementDialog({
 
         {estimatedStock !== null && selectedItem && <div className="rounded-lg border p-3 text-sm">
           <p className="text-muted-foreground">Existencia estimada después del movimiento</p>
-          <p className="font-semibold tabular-nums">{formatStockQuantity(selectedStock ?? 0, selectedItem.unit)} → {formatStockQuantity(estimatedStock, selectedItem.unit)} {selectedItem.unit}</p>
+          <p className="font-semibold tabular-nums">{formatStockBalance(selectedStock)} → {formatStockBalance(estimatedStock)} {selectedItem.unit}</p>
           {estimatedStock < 0 && <p role="alert" className="text-destructive">El resultado estimado queda negativo. Verificá la cantidad.</p>}
           <p className="text-xs text-muted-foreground">La existencia puede variar si otro operador registra movimientos.</p>
         </div>}

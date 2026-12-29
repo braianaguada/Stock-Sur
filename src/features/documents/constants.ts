@@ -15,6 +15,10 @@ export const STATUS_LABEL: Record<DocStatus, string> = {
   ANULADO: "Anulado",
 };
 
+export const DOCUMENT_STATUS_TONE = {
+  BORRADOR: "muted", ENVIADO: "info", APROBADO: "success", RECHAZADO: "danger", EMITIDO: "success", ANULADO: "muted",
+} as const satisfies Record<DocStatus, "muted" | "info" | "success" | "danger">;
+
 export const CUSTOMER_KIND_LABEL: Record<CustomerKind, string> = {
   GENERAL: "Cliente general",
   INTERNO: "Personal / tecnico interno",
