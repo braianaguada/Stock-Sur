@@ -3045,6 +3045,7 @@ export type Database = {
       customer_workspace_page: { Args: { p_company_id: string; p_search?: string; p_state?: string; p_page?: number; p_page_size?: number }; Returns: Json };
       customer_workspace_archive: { Args: { p_company_id: string; p_customer_id: string; p_archive: boolean }; Returns: undefined };
       customer_account_statement_page: { Args: { p_company_id: string; p_customer_id?: string | null; p_from?: string | null; p_to?: string | null; p_status?: string; p_search?: string; p_page?: number; p_page_size?: number }; Returns: Json };
+      ux_analytics_can_manage: { Args: { p_company_id: string }; Returns: boolean };
       ux_analytics_state: { Args: { p_company_id: string }; Returns: Json };
       ux_analytics_set_enabled: { Args: { p_company_id: string; p_enabled: boolean }; Returns: Json };
       ux_analytics_record: { Args: { p_company_id: string; p_generation: number; p_events: Json }; Returns: boolean };
