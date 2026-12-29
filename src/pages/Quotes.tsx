@@ -2,10 +2,12 @@ import { Suspense, lazy } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { AppLayout } from "@/components/AppLayout";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { ClearableSearchInput } from "@/components/common/ClearableSearchInput";
+import { CompanyAccessNotice } from "@/components/common/CompanyAccessNotice";
+import { FilterToolbar, PageContainer, PageHeader } from "@/components/ui/page";
 import { ConfirmDeleteDialog } from "@/components/common/ConfirmDeleteDialog";
 import { useToast } from "@/hooks/use-toast";
-import { Plus, Search } from "lucide-react";
+import { Plus } from "lucide-react";
 import { useCompanyBrand } from "@/contexts/company-brand-context";
 import { QuotesTable } from "@/features/quotes/components/QuotesTable";
 import { useQuotesFlow } from "@/features/quotes/hooks/useQuotesFlow";
@@ -55,32 +57,10 @@ export default function QuotesPage() {
 
   return (
     <AppLayout>
-      <div className="space-y-6">
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight">Presupuestos</h1>
-            <p className="text-muted-foreground">Crear y exportar presupuestos</p>
-          </div>
-          <Button onClick={openCreate} disabled={!currentCompanyId}><Plus className="mr-2 h-4 w-4" /> Nuevo presupuesto</Button>
-        </div>
-
-        {!currentCompanyId ? (
-          <div className="rounded-lg border border-dashed border-border/80 bg-muted/20 px-4 py-6 text-sm text-muted-foreground">
-            Selecciona una empresa activa para ver y crear presupuestos.
-          </div>
-        ) : null}
-
-        <div className="relative max-w-sm">
-          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            placeholder="Buscar por cliente o numero..."
-            className="pl-9"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            disabled={!currentCompanyId}
-          />
-        </div>
-
+      <PageContainer archetype="workspace" className="page-shell domain-commercial">
+        <PageHeader title="Presupuestos" description="Crear y exportar presupuestos" actions={<Button onClick={openCreate} disabled={!currentCompanyId}><Plus /> Nuevo presupuesto</Button>} />
+        {!currentCompanyId ? <CompanyAccessNotice description="Seleccioná una empresa activa para ver y crear presupuestos." /> : null}
+        <FilterToolbar><div className="w-full max-w-lg"><ClearableSearchInput aria-label="Buscar presupuestos" placeholder="Buscar cliente o número…" value={search} onValueChange={setSearch} disabled={!currentCompanyId} /></div></FilterToolbar>
         <div className="rounded-lg border bg-card">
           <QuotesTable
             quotes={quotes}
@@ -93,7 +73,7 @@ export default function QuotesPage() {
             onDelete={setQuoteToDelete}
           />
         </div>
-      </div>
+      </PageContainer>
 
       {dialogOpen ? (
         <Suspense fallback={<QuotesDialogLoader />}>

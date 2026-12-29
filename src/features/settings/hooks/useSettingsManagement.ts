@@ -1,3 +1,4 @@
+import { useNavigationRisk } from "@/hooks/use-navigation-risk";
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useCompanyBrand, type CompanySettings } from "@/contexts/company-brand-context";
@@ -131,16 +132,6 @@ export function useSettingsManagement({
   const conflict = ready && dirty && !draftsEqual(serverDraft, baseline);
   const validationError = validateSettingsDraft(form);
 
-  useEffect(() => {
-    if (!dirty) return;
-    const beforeUnload = (event: BeforeUnloadEvent) => {
-      event.preventDefault();
-      event.returnValue = "";
-    };
-    window.addEventListener("beforeunload", beforeUnload);
-    return () => window.removeEventListener("beforeunload", beforeUnload);
-  }, [dirty]);
-
   const previewTheme = useMemo(
     () => getThemePreviewState(themePreset, form.primary_color, form.secondary_color),
     [form.primary_color, form.secondary_color, themePreset],
@@ -251,6 +242,7 @@ export function useSettingsManagement({
     event.target.value = "";
   };
 
+  useNavigationRisk({ dirty: ready && dirty, busy: saveMutation.isPending, protectReload: true });
   return {
     canManage,
     form,

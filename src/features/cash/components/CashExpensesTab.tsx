@@ -1,3 +1,4 @@
+import { useNavigationRisk } from "@/hooks/use-navigation-risk";
 import { useMemo, useState } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Ban, Plus, ReceiptText } from "lucide-react";
@@ -60,6 +61,7 @@ export function CashExpensesTab({
   const [attempted, setAttempted] = useState(false);
   const dirty = !!(form.description || form.amount || form.notes || form.receiptReference ||
     form.hasReceipt || form.category !== "OTROS" || form.expenseKind !== "CAJA");
+  useNavigationRisk({ dirty: open && dirty, busy: open && createPending, protectReload: true });
   const validationError = validateCashExpenseForm(form);
   const amount = parseCashExpenseAmount(form.amount);
   const requestClose = () => {

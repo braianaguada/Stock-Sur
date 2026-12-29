@@ -1,4 +1,5 @@
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef } from "react";
+import { useNavigationRisk } from "@/hooks/use-navigation-risk";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { EntityDialog } from "@/components/common/EntityDialog";
 import { Button } from "@/components/ui/button";
@@ -113,12 +114,7 @@ export function ItemOperationsDialog({ item, companyId, userId, canPrice, canPri
   }
   const hasDraft = Boolean(costDraft || priceDraft || quantity);
   const hasUnsavedDraft = Boolean(costDraft || priceDraft || (quantity && !attempt));
-  useEffect(() => {
-    if (!hasUnsavedDraft) return;
-    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ""; };
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [hasUnsavedDraft]);
+  useNavigationRisk({ dirty: hasUnsavedDraft, busy, protectReload: true });
   const [confirmClose, setConfirmClose] = useState(false);
   function close(force = false) {
     if (busy) return;

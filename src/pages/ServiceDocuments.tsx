@@ -684,17 +684,17 @@ export default function ServiceDocumentsPage() {
         {downloadFeedback}
         <PageHeader
           eyebrow="Servicios"
-          title="Documentos"
+          title="Presupuestos de servicio"
           actions={
-            <div className="flex flex-wrap gap-2">
+            <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap">
               <Button variant="outline" onClick={() => setRemitoImportOpen(true)} disabled={!canManageServiceDocuments}>
-                <Camera className="mr-2 h-4 w-4" /> Importar remito
+                <Camera className="h-4 w-4" /> Importar remito
               </Button>
               <Button variant="outline" onClick={openAiAssistantForNewDocument} disabled={!canManageServiceDocuments}>
-                <Bot className="mr-2 h-4 w-4" /> Crear con IA
+                <Bot className="h-4 w-4" /> Crear con IA
               </Button>
-              <Button data-ux-control="services.new" onClick={openCreate} disabled={!canManageServiceDocuments}>
-                <Plus className="mr-2 h-4 w-4" /> Nuevo presupuesto
+              <Button className="col-span-2 sm:col-auto" data-ux-control="services.new" onClick={openCreate} disabled={!canManageServiceDocuments}>
+                <Plus className="h-4 w-4" /> Nuevo presupuesto
               </Button>
             </div>
           }
@@ -735,28 +735,19 @@ export default function ServiceDocumentsPage() {
         </FilterToolbar>
 
         <Card className="min-w-0 border-border/70 shadow-none">
-          <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-            <div><CardTitle>Presupuestos de servicio</CardTitle></div>
+          <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 p-3 sm:p-4">
+            <div><CardTitle className="text-base">Listado</CardTitle></div>
             {!documentsError && !isLoading ? <CountBadge>{documents.length} {documents.length === 1 ? "registro" : "registros"}</CountBadge> : null}
           </CardHeader>
           <CardContent className="p-0">
           {documentsError ? <div role="alert" className="flex flex-col items-center gap-3 p-8 text-sm"><p>No se pudieron cargar los presupuestos.</p><Button variant="outline" onClick={() => void refetchDocuments()}>Reintentar</Button></div> : isLoading ? <p role="status" className="p-8 text-center text-sm text-muted-foreground">Cargando presupuestos…</p> : documents.length === 0 ? (
             <Card className="m-4 border-dashed bg-muted/15">
-              <CardContent className="flex flex-col items-start gap-3 p-6 md:flex-row md:items-center md:justify-between">
+              <CardContent className="p-5 text-center">
                 <div className="space-y-1">
                   <h3 className="text-base font-semibold">{deferredSearch || status !== "ALL" || customerFilter !== "ALL" ? "No encontramos presupuestos con esos filtros" : "Todavía no hay presupuestos de servicio"}</h3>
+                  <p className="text-sm text-muted-foreground">{deferredSearch || status !== "ALL" || customerFilter !== "ALL" ? "Probá cambiar los filtros." : canManageServiceDocuments ? "Creá un presupuesto con las acciones de arriba." : "No tenés presupuestos para consultar."}</p>
                 </div>
-                <div className="flex flex-wrap gap-2">
-                  <Button variant="outline" onClick={() => setRemitoImportOpen(true)} disabled={!canManageServiceDocuments}>
-                    <Camera className="mr-2 h-4 w-4" /> Importar remito
-                  </Button>
-                  <Button variant="outline" onClick={openAiAssistantForNewDocument} disabled={!canManageServiceDocuments}>
-                    <Bot className="mr-2 h-4 w-4" /> Crear con IA
-                  </Button>
-                  <Button data-ux-control="services.new" onClick={openCreate} disabled={!canManageServiceDocuments}>
-                    <Plus className="mr-2 h-4 w-4" /> Nuevo presupuesto
-                  </Button>
-                </div>
+
               </CardContent>
             </Card>
           ) : (

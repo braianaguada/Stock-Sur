@@ -1,4 +1,7 @@
 import { EntityDialog } from "@/components/common/EntityDialog";
+import { UnsavedChangesDialog } from "@/components/common/UnsavedChangesDialog";
+import { useNavigationRisk } from "@/hooks/use-navigation-risk";
+import { useEffect, useState } from "react";
 import { InfoBadge, MetricCard, MetricGrid, StatusBadge } from "@/components/common/VisualSystem";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -54,26 +57,36 @@ export function UserAccessDialog(props: {
     onRetry,
     onSave,
   } = props;
+  const [dirty, setDirty] = useState(false);
+  const [discardOpen, setDiscardOpen] = useState(false);
+  useEffect(() => { if (!open) { setDirty(false); setDiscardOpen(false); } }, [open]);
+  useNavigationRisk({ dirty: open && dirty, busy: open && isSaving, protectReload: true });
+  const requestClose = () => { if (isSaving) return; if (dirty) setDiscardOpen(true); else onOpenChange(false); };
+  const changeAccess: typeof onAccessFormChange = updater => { setDirty(true); onAccessFormChange(updater); };
+  const changeOverride: typeof onPermissionOverrideChange = (id,value) => { setDirty(true); onPermissionOverrideChange(id,value); };
   const controlsDisabled = isSaving || isAccessSnapshotLoading || Boolean(accessSnapshotError);
 
   return (
+    <>
     <EntityDialog
       open={open}
-      onOpenChange={onOpenChange}
+      onOpenChange={next => { if (next) onOpenChange(true); else requestClose(); }}
+      busy={isSaving}
+      mobileFullScreen
       title="Gestionar acceso por empresa"
       contentClassName="max-w-xl"
       footer={(
         <>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
+          <Button variant="outline" disabled={isSaving} onClick={requestClose}>
             Cancelar
           </Button>
           <Button onClick={onSave} disabled={isSaving || !canSave}>
-            {isSaving ? "Guardando..." : "Guardar acceso"}
+            {isSaving ? "Guardando…" : "Guardar acceso"}
           </Button>
         </>
       )}
     >
-      <div className="max-h-[70vh] space-y-4 overflow-y-auto pr-1">
+      <div className="space-y-4">
         <div className="rounded-2xl border bg-muted/20 px-4 py-3">
           <p className="font-medium">{selectedUser?.full_name?.trim() || "Sin nombre cargado"}</p>
           <p className="text-sm text-muted-foreground">{selectedUser?.email}</p>
@@ -98,13 +111,13 @@ export function UserAccessDialog(props: {
         ) : null}
 
         <div className="space-y-2">
-          <Label>Empresa</Label>
+          <Label htmlFor="access-company">Empresa</Label>
           <Select
             value={accessForm.companyId}
-            onValueChange={(value) => onAccessFormChange((current) => ({ ...current, companyId: value }))}
+            onValueChange={(value) => changeAccess((current) => ({ ...current, companyId: value }))}
             disabled={controlsDisabled || Boolean(accessForm.companyUserId)}
           >
-            <SelectTrigger>
+            <SelectTrigger id="access-company">
               <SelectValue placeholder="Seleccionar empresa" />
             </SelectTrigger>
             <SelectContent>
@@ -124,13 +137,13 @@ export function UserAccessDialog(props: {
 
         <div className="grid gap-4 md:grid-cols-2">
           <div className="space-y-2">
-            <Label>Rol base</Label>
+            <Label htmlFor="access-role">Rol base</Label>
             <Select
               value={accessForm.roleId}
-              onValueChange={(value) => onAccessFormChange((current) => ({ ...current, roleId: value }))}
+              onValueChange={(value) => changeAccess((current) => ({ ...current, roleId: value }))}
               disabled={controlsDisabled}
             >
-              <SelectTrigger>
+              <SelectTrigger id="access-role">
                 <SelectValue placeholder="Seleccionar rol" />
               </SelectTrigger>
               <SelectContent>
@@ -144,15 +157,15 @@ export function UserAccessDialog(props: {
           </div>
 
           <div className="space-y-2">
-            <Label>Estado</Label>
+            <Label htmlFor="access-status">Estado</Label>
             <Select
               value={accessForm.status}
               onValueChange={(value: "ACTIVE" | "INACTIVE") =>
-                onAccessFormChange((current) => ({ ...current, status: value }))
+                changeAccess((current) => ({ ...current, status: value }))
               }
               disabled={controlsDisabled}
             >
-              <SelectTrigger>
+              <SelectTrigger id="access-status">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -207,11 +220,11 @@ export function UserAccessDialog(props: {
                         <Select
                           value={overrideValue}
                           onValueChange={(value: "ALLOW" | "DENY" | "INHERIT") =>
-                            onPermissionOverrideChange(permission.id, value)
+                            changeOverride(permission.id, value)
                           }
                           disabled={controlsDisabled}
                         >
-                          <SelectTrigger>
+                          <SelectTrigger aria-label={`Permiso: ${permission.description ?? permission.code}`}>
                             <SelectValue />
                           </SelectTrigger>
                           <SelectContent>
@@ -230,5 +243,7 @@ export function UserAccessDialog(props: {
         </div>
       </div>
     </EntityDialog>
+    <UnsavedChangesDialog open={discardOpen} onOpenChange={setDiscardOpen} onDiscard={() => { setDiscardOpen(false); onOpenChange(false); }} />
+    </>
   );
 }

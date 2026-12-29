@@ -8,6 +8,8 @@ import { AppLayout } from "@/components/AppLayout";
 import { CompanyAccessNotice } from "@/components/common/CompanyAccessNotice";
 import { ConfirmDeleteDialog } from "@/components/common/ConfirmDeleteDialog";
 import { EntityDialog } from "@/components/common/EntityDialog";
+import { UnsavedChangesDialog } from "@/components/common/UnsavedChangesDialog";
+import { useNavigationRisk } from "@/hooks/use-navigation-risk";
 import { RowActionButton, RowActions } from "@/components/common/RowActions";
 import { CountBadge, MoneyCell, PrimaryCell, StatusBadge } from "@/components/common/VisualSystem";
 import { DataTable } from "@/components/data-table/DataTable";
@@ -59,6 +61,7 @@ export default function PurchaseOrders() {
   const [draftNotes, setDraftNotes] = useState("");
   const [draftQuantities, setDraftQuantities] = useState<Record<string, number>>({});
   const [confirmation, setConfirmation] = useState<PendingAction | null>(null);
+  const [pendingExit, setPendingExit] = useState<(() => void) | null>(null);
 
   const companyId = currentCompany?.id ?? null;
   const ordersQuery = useSupplierPurchaseOrders(companyId);
@@ -193,6 +196,15 @@ export default function PurchaseOrders() {
     onError: (error: Error) => toast({ title: "No se pudo guardar el borrador", description: error.message, variant: "destructive" }),
   });
 
+  const hasDraftChanges = Boolean(selected?.status === "DRAFT" && !linesQuery.isLoading && !linesQuery.isError &&
+    (draftNotes !== (selected.notes ?? "") || lines.some(line => draftQuantities[line.id] !== undefined && draftQuantities[line.id] !== Number(line.quantity))));
+  useNavigationRisk({ dirty: hasDraftChanges, busy: saveMutation.isPending, protectReload: true });
+  const requestExit = (action: () => void) => {
+    if (saveMutation.isPending) return;
+    if (hasDraftChanges) setPendingExit(() => action);
+    else action();
+  };
+
   return (
     <AppLayout>
       <PageContainer className="page-shell">
@@ -242,15 +254,17 @@ export default function PurchaseOrders() {
 
       <EntityDialog
         open={Boolean(selected)}
-        onOpenChange={(open) => { if (!open) setSearchParams({}); }}
+        onOpenChange={(open) => { if (!open) requestExit(() => setSearchParams({})); }}
+        mobileFullScreen
+        busy={saveMutation.isPending}
         title={selected ? `Orden de compra #${selected.order_number}` : "Orden de compra"}
         description={selected?.supplier_name_snapshot}
-        footer={selected?.status === "DRAFT" ? <Button disabled={!draftIsValid || saveMutation.isPending || linesQuery.isLoading} onClick={() => saveMutation.mutate()}>{saveMutation.isPending ? "Guardando..." : "Guardar cambios"}</Button> : undefined}
+        footer={<><Button variant="outline" disabled={saveMutation.isPending} onClick={() => requestExit(() => setSearchParams({}))}>{selected?.status === "DRAFT" ? "Cancelar" : "Cerrar"}</Button>{selected?.status === "DRAFT" && <Button disabled={!draftIsValid || saveMutation.isPending || linesQuery.isLoading} onClick={() => saveMutation.mutate()}>{saveMutation.isPending ? "Guardando…" : "Guardar cambios"}</Button>}</>}
       >
-        {selected ? <div className="grid gap-4"><div className="flex flex-wrap gap-2"><PurchaseOrderOutput key={`${selected.company_id}:${selected.id}:${selected.updated_at}`} order={selected} lines={lines} loading={linesQuery.isLoading || Boolean(linesQuery.error)} />{selected.status === "DRAFT" && !selected.source_catalog_version_id && <Button variant="outline" onClick={() => navigate(`/purchase-orders/${selected.id}/edit`)}>Editar orden completa</Button>}</div>
+        {selected ? <div className="grid gap-4"><div className="flex flex-wrap gap-2"><PurchaseOrderOutput key={`${selected.company_id}:${selected.id}:${selected.updated_at}`} order={selected} lines={lines} loading={linesQuery.isLoading || Boolean(linesQuery.error)} />{selected.status === "DRAFT" && !selected.source_catalog_version_id && <Button variant="outline" disabled={saveMutation.isPending} onClick={() => requestExit(() => navigate(`/purchase-orders/${selected.id}/edit`))}>Editar orden completa</Button>}</div>
           <div className="flex flex-wrap items-center justify-between gap-2"><StatusBadge tone={selected.status === "SENT" ? "success" : selected.status === "CANCELLED" ? "muted" : "warning"}>{PURCHASE_ORDER_STATUS_LABELS[selected.status]}</StatusBadge><span className="text-sm text-muted-foreground">{new Date(selected.created_at).toLocaleString("es-AR")}</span></div>
           {selected.status === "DRAFT" ? <p className="text-sm text-muted-foreground">Guardá los cambios antes de imprimir o descargar.</p> : null}
-          <Input value={draftNotes} disabled={selected.status !== "DRAFT"} placeholder="Notas de la orden" onChange={(event) => setDraftNotes(event.target.value)} />
+          <Input aria-label="Notas de la orden" value={draftNotes} disabled={selected.status !== "DRAFT" || saveMutation.isPending} placeholder="Notas de la orden" onChange={(event) => setDraftNotes(event.target.value)} />
           <div className="rounded-xl border">
             <DataTable
               columns={lineColumns}
@@ -265,6 +279,7 @@ export default function PurchaseOrders() {
           <div className="flex flex-wrap justify-end gap-4">{Object.entries(selectedTotals).map(([currency, total]) => <div key={currency}><span className="mr-2 text-sm text-muted-foreground">Total {currency}</span><MoneyCell className="inline-block text-lg" value={money(currency, total)} format="plain" /></div>)}</div>
         </div> : null}
       </EntityDialog>
+      <UnsavedChangesDialog open={pendingExit !== null} onOpenChange={open => { if (!open) setPendingExit(null); }} onDiscard={() => { const action = pendingExit; setPendingExit(null); action?.(); }} />
 
       <ConfirmDeleteDialog
         open={Boolean(confirmation)}

@@ -46,6 +46,17 @@ begin
   then
     raise exception 'Datos del borrador invalidos' using errcode = '22023';
   end if;
+  -- Check authority before probing any linked company records through RLS.
+  -- A read-only caller must receive 42501, not a validation result that depends
+  -- on which customer, technician, service or price-list IDs they can read.
+  if p_document_id is null then
+    if not coalesce(public.has_company_permission(actor, p_company_id, 'documents.create'),false) then
+      raise exception 'No tenes permiso para crear documentos' using errcode = '42501';
+    end if;
+  elsif not coalesce(public.has_company_permission(actor, p_company_id, 'documents.edit'),false) then
+    raise exception 'No tenes permiso para editar documentos' using errcode = '42501';
+  end if;
+
   if header.customer_id is not null and not exists(
     select 1 from public.customers where id = header.customer_id and company_id = p_company_id
   ) then raise exception 'Cliente no disponible para la empresa' using errcode = '23514'; end if;

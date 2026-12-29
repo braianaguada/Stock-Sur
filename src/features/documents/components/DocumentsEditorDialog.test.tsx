@@ -6,7 +6,7 @@ import type { DocumentDraftSubmissionIntent, DocumentFormState, LineDraft, Price
 import { DocumentsEditorDialog } from "./DocumentsEditorDialog";
 
 vi.mock("@/components/common/EntityDialog", () => ({
-  EntityDialog: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+  EntityDialog: ({ children, footer }: { children: ReactNode; footer?: ReactNode }) => <div>{children}<div data-testid="fixed-dialog-footer">{footer}</div></div>,
 }));
 
 vi.mock("@/components/ui/collapsible", () => ({
@@ -87,7 +87,7 @@ function renderDialog(
       totalDraft={0}
       customers={[{ id: "customer-1", name: "Cliente registrado", account_due_days: 30 }]}
       salespeople={[{ id: "seller-1", name: "Vendedora Uno" }]}
-      technicians={[{ id: "technician-1", name: "Tecnico Uno" }]}
+      technicians={[{ id: "technician-1", name: "Técnico Uno" }]}
       serviceOptions={[
         {
           id: "service-1",
@@ -150,15 +150,17 @@ describe("DocumentsEditorDialog", () => {
 
     const summary = screen.getByLabelText("Importes del documento");
     const footer = summary.parentElement!;
-    expect(footer).toHaveClass("sticky", "bottom-0", "flex-wrap", "px-3", "py-2");
+    expect(screen.getByTestId("fixed-dialog-footer")).toContainElement(footer);
+    expect(footer).toHaveClass("flex-wrap");
+    expect(screen.getByRole("button", { name: "Guardar borrador" })).toHaveAttribute("form", "document-editor-form");
     expect(summary).toHaveClass("flex-wrap", "items-baseline");
     for (const amount of Array.from(summary.children)) {
       expect(amount).toHaveClass("items-baseline", "whitespace-nowrap");
       expect(amount).not.toHaveClass("flex-col");
     }
     for (const button of Array.from(footer.querySelectorAll("button"))) {
-      expect(button).toHaveClass("h-9", "px-3");
-      expect(button).not.toHaveClass("h-11", "px-8");
+      expect(button).toHaveClass("min-h-11", "sm:min-h-9");
+      expect(button).not.toHaveClass("px-8");
     }
   });
 
@@ -220,7 +222,7 @@ describe("DocumentsEditorDialog", () => {
     fireEvent.click(screen.getByRole("button", { name: "Emitir remito" }));
     expect(onSubmit).toHaveBeenCalledWith("ISSUE_REMITO");
 
-    fireEvent.submit(screen.getByRole("button", { name: "Guardar borrador" }).closest("form")!);
+    fireEvent.submit(document.getElementById("document-editor-form")!);
     expect(onSubmit).toHaveBeenCalledWith("SAVE_DRAFT");
   });
 
@@ -238,7 +240,7 @@ describe("DocumentsEditorDialog", () => {
     renderDialog({ ...baseForm, customer_kind: "INTERNO", customer_name: "" });
 
     expect(screen.getByText("Uso del remito *")).toBeInTheDocument();
-    expect(screen.getByText("Tecnico responsable *")).toBeInTheDocument();
+    expect(screen.getByText("Técnico responsable *")).toBeInTheDocument();
     expect(screen.getByText("Tipo / motivo interno *")).toBeInTheDocument();
     expect(screen.queryByText("Destinatario")).not.toBeInTheDocument();
     expect(screen.queryByText("Servicio asociado")).not.toBeInTheDocument();
@@ -255,7 +257,7 @@ describe("DocumentsEditorDialog", () => {
     expect(screen.queryByText("Tipo *")).not.toBeInTheDocument();
     expect(screen.queryByText("Nombre cliente")).not.toBeInTheDocument();
     expect(screen.queryByText("CUIT")).not.toBeInTheDocument();
-    expect(screen.queryByText("Tecnico asociado")).not.toBeInTheDocument();
+    expect(screen.queryByText("Técnico asociado")).not.toBeInTheDocument();
     expect(screen.queryByText("Servicio asociado")).not.toBeInTheDocument();
     expect(screen.queryByText("Cliente registrado", { selector: "label" })).not.toBeInTheDocument();
     expect(screen.queryByText("Cliente / Empresa")).not.toBeInTheDocument();
@@ -267,7 +269,7 @@ describe("DocumentsEditorDialog", () => {
     expect(screen.queryByText("Tipo de cliente registrado")).not.toBeInTheDocument();
     expect(screen.queryByText("Persona / Particular")).not.toBeInTheDocument();
     expect(screen.getByText("Cliente registrado", { selector: "label" })).toBeInTheDocument();
-    expect(screen.getByText("Tecnico asociado")).toBeInTheDocument();
+    expect(screen.getByText("Técnico asociado")).toBeInTheDocument();
     expect(screen.getByText("Servicio asociado")).toBeInTheDocument();
     expect(screen.queryByText("Nombre ocasional")).not.toBeInTheDocument();
   });
@@ -294,9 +296,9 @@ describe("DocumentsEditorDialog", () => {
       internal_remito_type: "",
     });
 
-    fireEvent.submit(screen.getByRole("button", { name: "Guardar borrador" }).closest("form")!);
+    fireEvent.submit(document.getElementById("document-editor-form")!);
 
-    expect(screen.getByText("Selecciona un tecnico responsable para el remito interno.")).toBeInTheDocument();
+    expect(screen.getByText("Selecciona un técnico responsable para el remito interno.")).toBeInTheDocument();
     expect(screen.getByText("Selecciona el tipo o motivo interno del remito.")).toBeInTheDocument();
     expect(onSubmit).not.toHaveBeenCalled();
   });
@@ -310,7 +312,7 @@ describe("DocumentsEditorDialog", () => {
       internal_remito_type: "DESCUENTO_SUELDO",
     });
 
-    fireEvent.submit(screen.getByRole("button", { name: "Guardar borrador" }).closest("form")!);
+    fireEvent.submit(document.getElementById("document-editor-form")!);
 
     expect(onSubmit).toHaveBeenCalledTimes(1);
   });

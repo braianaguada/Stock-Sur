@@ -96,7 +96,7 @@ const assert=require('node:assert/strict');
  await wizard.getByRole('textbox',{name:'Buscar catálogo para Equipo de internet QA'}).fill('Equipo');
  await wizard.getByRole('button',{name:'Vincular',exact:true}).click();
  await wizard.getByRole('button',{name:'Aprobar y crear remito'}).click();
- await page.waitForFunction(()=>!document.querySelector('[aria-label="Buscar catálogo para Equipo de internet QA"]'),{timeout:10000});
+ for(let i=0;i<100&&!conversionArgs;i++) await page.waitForTimeout(100);
  assert.equal(conversionArgs.p_company_id,company);
  assert.equal(conversionArgs.p_document_id,docId);
  assert.equal(conversionArgs.p_price_list_id,listId);

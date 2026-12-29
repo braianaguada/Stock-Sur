@@ -1,6 +1,6 @@
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Boxes, Loader2, Search, Plus, Power, Trash2 } from "lucide-react";
+import { Loader2, Search, Plus, Power, Trash2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppLayout } from "@/components/AppLayout";
 import { CategoryBadge, CountBadge, StatusBadge } from "@/components/common/VisualSystem";
@@ -15,6 +15,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { PageContainer, PageHeader } from "@/components/ui/page";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -299,27 +300,20 @@ export default function CombosPage() {
   const activeComboCount = combos.filter((combo) => combo.is_active).length;
 
   return (
-    <AppLayout title="Combos">
-      <div className="grid items-start gap-4 xl:grid-cols-[minmax(320px,400px)_minmax(0,1fr)]">
-        <Card className="overflow-hidden border-border/70 shadow-none xl:sticky xl:top-4">
-          <CardHeader className="space-y-4 border-b bg-muted/20">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <CardTitle className="flex items-center gap-2"><Boxes className="h-5 w-5 text-primary" /> Catálogo de combos</CardTitle>
-              </div>
-              <StatusBadge tone="success">{activeComboCount} activos</StatusBadge>
-            </div>
+    <AppLayout>
+      <PageContainer archetype="workspace" className="page-shell domain-inventory">
+      <PageHeader title="Combos" meta={<StatusBadge tone="success">{activeComboCount} activos</StatusBadge>} actions={<Button type="button" onClick={() => requestSelection("new")}><Plus /> Nuevo combo</Button>} />
+      <div className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(280px,360px)_minmax(0,1fr)]">
+        <Card className="overflow-hidden border-border/70 shadow-none xl:sticky xl:top-[4.5rem]">
+          <CardHeader className="space-y-2 border-b p-3 sm:p-4">
+            <CardTitle className="text-base">Catálogo</CardTitle>
             <div className="relative">
               <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <Input className="pl-9" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar combo o producto" />
             </div>
-            <Button type="button" className="w-full" onClick={() => requestSelection("new")}>
-              <Plus className="mr-2 h-4 w-4" />
-              Nuevo combo
-            </Button>
           </CardHeader>
 
-          <CardContent className="max-h-[calc(100vh-19rem)] space-y-2 overflow-y-auto p-3">
+          <CardContent className="max-h-[min(38dvh,20rem)] space-y-2 overflow-y-auto p-3 xl:max-h-[calc(100dvh-16rem)]">
             {combosLoading || linesLoading ? (
               <div className="flex items-center justify-center py-12 text-sm text-muted-foreground">
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -341,7 +335,7 @@ export default function CombosPage() {
                   >
                     <div className="flex items-start justify-between gap-3">
                       <button type="button" onClick={() => requestSelection(combo.id)} className="min-w-0 flex-1 rounded-sm text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2">
-                        <span className="block truncate font-medium">{combo.name}</span>
+                        <span className="block break-words font-medium">{combo.name}</span>
                         <span className="block text-sm text-muted-foreground">
                           {comboLines.length} producto{comboLines.length === 1 ? "" : "s"}
                         </span>
@@ -352,7 +346,7 @@ export default function CombosPage() {
                           type="button"
                           variant="ghost"
                           size="sm"
-                          className="h-7 px-2"
+                          className="h-11 px-2 md:h-9"
                           onClick={() => toggleActiveMutation.mutate({ comboId: combo.id, nextValue: !combo.is_active })}
                         >
                           {combo.is_active ? "Desactivar" : "Activar"}
@@ -377,7 +371,7 @@ export default function CombosPage() {
         </Card>
 
         <Card className="min-w-0 overflow-hidden border-border/70 shadow-none">
-          <CardHeader className="flex flex-col gap-3 border-b bg-muted/20 sm:flex-row sm:items-start sm:justify-between">
+          <CardHeader className="flex flex-col gap-3 border-b p-3 sm:flex-row sm:items-start sm:justify-between sm:p-4">
             <div>
               <CardTitle>{form.id ? "Editar combo" : "Nuevo combo"}</CardTitle>
             </div>
@@ -545,6 +539,7 @@ export default function CombosPage() {
           </CardContent>
         </Card>
       </div>
+      </PageContainer>
 
       <AlertDialog open={Boolean(pendingSelection)} onOpenChange={(open) => { if (!open) setPendingSelection(null); }}>
         <AlertDialogContent>

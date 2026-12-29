@@ -11,7 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { PageContainer, PageHeader } from "@/components/ui/page";
 import { ConfirmDeleteDialog } from "@/components/common/ConfirmDeleteDialog";
 import { DataState } from "@/components/common/DataState";
-import { InfoBadge, StatusBadge } from "@/components/common/VisualSystem";
+import { StatusBadge } from "@/components/common/VisualSystem";
 import { canManageBillingSettings, canViewSettings } from "@/lib/permissions";
 import { useToast } from "@/hooks/use-toast";
 import { useSettingsManagement } from "@/features/settings/hooks/useSettingsManagement";
@@ -84,16 +84,13 @@ function SettingsWorkspace() {
     return (
       <AppLayout>
         <PageContainer className="page-shell">
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight">Configuracion</h1>
-            <p className="text-muted-foreground">Acceso restringido a usuarios administradores.</p>
-          </div>
+          <PageHeader title="Configuración" description="Acceso restringido a usuarios autorizados." />
 
           <Card className="max-w-2xl border-warning/25 bg-warning/10 shadow-none">
             <CardHeader>
               <CardTitle>Sin permisos</CardTitle>
               <CardDescription>
-                La configuracion global y fiscal requiere permisos de configuracion.
+                La configuración global y fiscal requiere permisos específicos.
               </CardDescription>
             </CardHeader>
           </Card>
@@ -106,10 +103,7 @@ function SettingsWorkspace() {
     return (
       <AppLayout>
         <PageContainer className="page-shell">
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight">Configuracion</h1>
-            <p className="text-muted-foreground">Todavia no hay una empresa activa seleccionada.</p>
-          </div>
+          <PageHeader title="Configuración" description="Todavía no hay una empresa activa seleccionada." />
         </PageContainer>
       </AppLayout>
     );
@@ -123,7 +117,6 @@ function SettingsWorkspace() {
           title="Configuración"
           meta={(
             <>
-              <InfoBadge>{currentCompany.name}</InfoBadge>
               <StatusBadge tone={canManage ? "success" : "muted"}>{canManage ? "Edición habilitada" : "Solo lectura"}</StatusBadge>
             </>
           )}

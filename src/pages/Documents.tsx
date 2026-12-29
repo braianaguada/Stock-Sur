@@ -637,7 +637,7 @@ export default function DocumentsPage() {
             return {
               title: "Cambiar lista de precios",
               description:
-                "Se quitarán los productos de catálogo para evitar mezclar listas. Las líneas manuales se conservarán.",
+                `Se quitarán ${lines.filter(line => Boolean(line.item_id)).length} líneas de catálogo para evitar mezclar listas. Se conservarán ${lines.filter(line => !line.item_id).length} líneas manuales.`,
               confirmLabel: "Cambiar lista",
               tone: "warning",
             };
@@ -918,17 +918,17 @@ export default function DocumentsPage() {
           eyebrow="Presupuestos y remitos"
           title="Documentos"
           actions={(
-            <>
-              <Button data-ux-control="documents.new-budget" variant="outline" onClick={() => openCreateDialog("PRESUPUESTO", true)} disabled={!currentCompany || !canCreateDocumentDraft(roles)}>
-                <Plus className="mr-2 h-4 w-4" /> Presupuesto rápido
+            <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap">
+              <Button data-ux-control="documents.new-budget" className="col-span-2 sm:col-auto" variant="outline" onClick={() => openCreateDialog("PRESUPUESTO", true)} disabled={!currentCompany || !canCreateDocumentDraft(roles)}>
+                <Plus className="h-4 w-4" /> Presupuesto rápido
               </Button>
               <Button data-ux-control="documents.new-budget" variant="outline" onClick={() => openCreateDialog("PRESUPUESTO")} disabled={!currentCompany || !canCreateDocumentDraft(roles)}>
-                <Plus className="mr-2 h-4 w-4" /> Presupuesto
+                <Plus className="h-4 w-4" /> Presupuesto
               </Button>
               <Button data-ux-control="documents.new-remito" onClick={() => openCreateDialog("REMITO")} disabled={!currentCompany || !canCreateDocumentDraft(roles)}>
-                <Plus className="mr-2 h-4 w-4" /> Remito
+                <Plus className="h-4 w-4" /> Remito
               </Button>
-            </>
+            </div>
           )}
         />
 

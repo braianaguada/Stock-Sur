@@ -72,10 +72,10 @@ export function GlobalQuickPriceConsultation({ placement = "floating" }: { place
         type="button"
         size={placement === "header" ? "sm" : "icon"}
         variant={placement === "header" ? "ghost" : "default"}
-        className={cn(placement === "header" ? "h-9 gap-1.5 px-2" : "fixed bottom-5 right-5 z-40 h-11 w-11 rounded-full shadow-lg sm:bottom-6 sm:right-6")}
+        className={cn(placement === "header" ? "h-11 w-11 shrink-0 gap-1.5 rounded-md px-0 lg:h-9 lg:w-auto lg:px-2" : "fixed bottom-5 right-5 z-40 h-11 w-11 rounded-full shadow-lg sm:bottom-6 sm:right-6")}
         onClick={() => setOpen(true)}
-        aria-label="Abrir consulta rapida de precios"
-        title="Consulta rapida de precios"
+        aria-label="Abrir consulta rápida de precios"
+        title="Consulta rápida de precios"
       >
         <Tags aria-hidden="true" />
         {placement === "header" ? <span className="hidden lg:inline">Consulta rápida</span> : null}

@@ -183,6 +183,7 @@ export function DocumentsEditorDialog({
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [submitAttempted, setSubmitAttempted] = useState(false);
   const [globalDiscount, setGlobalDiscount] = useState("");
+  const [discountOpen, setDiscountOpen] = useState(false);
   const [linkingManualIndex, setLinkingManualIndex] = useState<number | null>(null);
   const [lineValidationError, setLineValidationError] = useState<string | null>(null);
   const isBudget = documentForm.doc_type === "PRESUPUESTO";
@@ -289,6 +290,7 @@ export function DocumentsEditorDialog({
     setSubmitAttempted(true);
 
     if (isInternal && (!documentForm.technician_id || !documentForm.internal_remito_type)) {
+      document.getElementById(!documentForm.technician_id ? "document-technician" : "document-internal-reason")?.focus();
       return;
     }
 
@@ -314,6 +316,8 @@ export function DocumentsEditorDialog({
       setItemSearch("");
       setComboQuantities({});
       setDetailsOpen(false);
+      setDiscountOpen(false);
+      setGlobalDiscount("");
       onResetDraftForm();
     },
   });
@@ -323,22 +327,66 @@ export function DocumentsEditorDialog({
     <EntityDialog
       open={open}
       onOpenChange={(nextOpen) => { if (nextOpen) onOpenChange(true); else guard.requestClose(); }}
-      title={editingDocId ? (isReturn ? "Editar devolucion" : "Editar borrador") : documentForm.doc_type === "PRESUPUESTO" ? "Nuevo presupuesto" : "Nuevo remito"}
-      contentClassName="!w-[min(98vw,1680px)] sm:!w-[min(98vw,1680px)] !max-w-[1680px] sm:!max-w-[1680px] max-h-[92vh] overflow-x-hidden"
+      title={editingDocId ? (isReturn ? "Editar devolución" : "Editar borrador") : documentForm.doc_type === "PRESUPUESTO" ? "Nuevo presupuesto" : "Nuevo remito"}
+      mobileFullScreen
+      busy={isSubmitting}
+      focusHeading
+      description={isBudget ? "Cotización de productos sin movimiento de stock." : isInternal ? "Entrega de materiales a personal interno." : isReturn ? "Devolución vinculada al remito de origen." : "Entrega comercial de productos del catálogo."}
+      footer={<div className="flex w-full flex-wrap items-center justify-between gap-2 bg-background">
+          <div className="flex flex-wrap items-baseline gap-x-4 gap-y-2" aria-label="Importes del documento">
+            <div className="flex items-baseline gap-2 whitespace-nowrap">
+              <span className="text-xs font-medium uppercase text-muted-foreground">Neto</span>
+              <span className="text-sm font-semibold tabular-nums">{formatMoney(splitDocumentIncludedVat(totalDraft).subtotal)}</span>
+            </div>
+            <div className="flex items-baseline gap-2 whitespace-nowrap">
+              <span className="text-xs font-medium uppercase text-muted-foreground">IVA (21%)</span>
+              <span className="text-sm font-semibold tabular-nums">{formatMoney(splitDocumentIncludedVat(totalDraft).tax_total)}</span>
+            </div>
+            <div className="flex items-baseline gap-2 whitespace-nowrap">
+              <span className="text-xs font-medium uppercase text-muted-foreground">Total</span>
+              <span className="text-xl font-bold tabular-nums">{formatMoney(totalDraft)}</span>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <Button type="button" variant="ghost" size="sm" className="min-h-11 sm:min-h-9" disabled={isSubmitting} onClick={guard.requestClose}>Cancelar</Button>
+            <Button data-ux-control="documents.save" type="submit" form="document-editor-form" disabled={cannotSubmit} variant={(!editingDocId && isBudget && canSendBudget) || (documentForm.doc_type === "REMITO" && canIssueOnCreate) ? "outline" : "default"} size="sm" className="min-h-11 sm:min-h-9">
+              {isSubmitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+              {isSubmitting ? "Procesando..." : "Guardar borrador"}
+            </Button>
+            {!editingDocId && documentForm.doc_type === "PRESUPUESTO" && canSendBudget ? (
+              <>
+                <Button data-ux-control="documents.submit" type="button" size="sm" className="min-h-11 sm:min-h-9" disabled={cannotSubmit} onClick={() => submitWithIntent("SEND_BUDGET")}>Emitir presupuesto</Button>
+                <Button data-ux-control="documents.submit" type="button" variant="outline" size="sm" className="min-h-11 sm:min-h-9" disabled={cannotSubmit} onClick={() => submitWithIntent("SEND_BUDGET", true)}>Emitir y compartir</Button>
+              </>
+            ) : null}
+            {documentForm.doc_type === "REMITO" && canIssueOnCreate ? (
+              <Button
+                data-ux-control="documents.submit"
+                type="button"
+                disabled={cannotSubmit}
+                size="sm" className="min-h-11 sm:min-h-9"
+                onClick={() => submitWithIntent("ISSUE_REMITO")}
+              >
+                Emitir remito
+              </Button>
+            ) : null}
+          </div>
+        </div>}
+      contentClassName="sm:!w-[min(96vw,1320px)] sm:!max-w-[1320px] overflow-hidden"
     >
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <form id="document-editor-form" onSubmit={handleSubmit} className="space-y-3">
         {stockError ? <div role="alert" className="flex items-center justify-between gap-3 rounded-md border p-3 text-sm">No se pudo consultar el stock actual. <Button type="button" variant="outline" size="sm" onClick={onRetryStock}>Reintentar stock</Button></div> : null}
         {itemAliasesError ? <div role="alert" className="flex items-center justify-between gap-3 rounded-md border p-3 text-sm">No se pudieron cargar los alias de productos. <Button type="button" variant="outline" size="sm" onClick={onRetryAliases}>Reintentar</Button></div> : null}
         {isReturn ? (
           <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-            Devolucion de remito origen: <span className="font-semibold">{sourceDocumentLabel ?? "sin referencia visible"}</span>
+            Devolución de remito origen: <span className="font-semibold">{sourceDocumentLabel ?? "sin referencia visible"}</span>
           </div>
         ) : null}
 
-        <div className="rounded-xl border border-border/70 bg-card/60 shadow-sm relative">
+        <div className="rounded-lg border border-border bg-card">
           <Collapsible open={detailsOpen} onOpenChange={setDetailsOpen}>
-            <div className="p-3 grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3 items-end">
-              <div className="space-y-1">
+            <div className="p-3 grid grid-cols-2 gap-3 lg:grid-cols-4 items-start [&>div]:min-w-0">
+              <div className="col-span-2 space-y-1 lg:col-span-1">
                 <Label>{isBudget ? "Lista de precios (opcional)" : "Lista de precios *"}</Label>
                 <Select value={isBudget && !documentForm.price_list_id ? MANUAL_PRICE_LIST_VALUE : documentForm.price_list_id} onValueChange={(value) => {
                   setLinkingManualIndex(null);
@@ -371,7 +419,7 @@ export function DocumentsEditorDialog({
                       )
                     }
                   >
-                    <SelectTrigger className="h-9"><SelectValue /></SelectTrigger>
+                    <SelectTrigger aria-label="Uso del remito" className="h-9"><SelectValue /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value="COMMERCIAL">Comercial</SelectItem>
                       <SelectItem value="INTERNAL">Personal interno</SelectItem>
@@ -380,19 +428,6 @@ export function DocumentsEditorDialog({
                 </div>
               ) : null}
 
-              <div className="space-y-1">
-                <Label aria-hidden="true" className="invisible">Opciones</Label>
-                <CollapsibleTrigger asChild>
-                  <Button type="button" variant="outline" className="h-9 w-full bg-background/50 shadow-none hover:bg-background">
-                    {detailsOpen ? <ChevronUp className="mr-2 h-4 w-4" /> : <ChevronDown className="mr-2 h-4 w-4" />}
-                    {detailsOpen ? "Ocultar opciones avanzadas" : "Opciones de documento"}
-                  </Button>
-                </CollapsibleTrigger>
-              </div>
-            </div>
-
-            <CollapsibleContent className="px-4 pb-4 border-t border-border/60 bg-muted/10 pt-4 rounded-b-xl">
-              <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
                 {!isInternal ? <div className="space-y-1">
                   <Label>Destinatario</Label>
                   <Select
@@ -404,7 +439,7 @@ export function DocumentsEditorDialog({
                       )
                     }
                   >
-                    <SelectTrigger className="h-9"><SelectValue placeholder="Seleccionar destinatario" /></SelectTrigger>
+                    <SelectTrigger aria-label="Destinatario" className="h-9"><SelectValue placeholder="Seleccionar destinatario" /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value="OCCASIONAL">Cliente final</SelectItem>
                       <SelectItem value="REGISTERED">Cliente registrado</SelectItem>
@@ -412,7 +447,7 @@ export function DocumentsEditorDialog({
                   </Select>
                 </div> : null}
 
-                {documentForm.recipient_type === "REGISTERED" && !isInternal ? <div className="space-y-1">
+                {documentForm.recipient_type === "REGISTERED" && !isInternal ? <div className="col-span-2 space-y-1 lg:col-span-1">
                   <Label>Cliente registrado</Label>
                   <Select
                     value={documentForm.customer_id || "__none__"}
@@ -430,7 +465,7 @@ export function DocumentsEditorDialog({
                       })
                     }
                   >
-                    <SelectTrigger className="h-9"><SelectValue placeholder="Seleccionar cliente registrado" /></SelectTrigger>
+                    <SelectTrigger aria-label="Cliente registrado" className="h-9"><SelectValue placeholder="Seleccionar cliente registrado" /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value="__none__">Seleccionar cliente</SelectItem>
                       {customers.map((customer) => (
@@ -445,8 +480,13 @@ export function DocumentsEditorDialog({
                   ) : null}
                 </div> : null}
 
-                {(documentForm.customer_id || isInternal) ? <div className="space-y-1">
-                  <Label>{isInternal ? "Tecnico responsable *" : "Tecnico asociado"}</Label>
+                {!isInternal ? <div className="space-y-1">
+                  <Label>Condición de venta</Label>
+                  <Input aria-label="Condición de venta" className="h-9" readOnly value={customerPaymentTerms(documentForm.recipient_type === "REGISTERED" ? customers.find(customer => customer.id === documentForm.customer_id) : null)} />
+                </div> : null}
+
+                {isInternal ? <div className="space-y-1">
+                  <Label>{isInternal ? "Técnico responsable *" : "Técnico asociado"}</Label>
                   <Select
                     value={documentForm.technician_id || "__none__"}
                     onValueChange={(value) =>
@@ -456,7 +496,7 @@ export function DocumentsEditorDialog({
                       }))
                     }
                   >
-                    <SelectTrigger className="h-9"><SelectValue placeholder="Sin seleccionar" /></SelectTrigger>
+                    <SelectTrigger id="document-technician" aria-label={isInternal ? "Técnico responsable" : "Técnico asociado"} aria-invalid={showTechnicianRequired || undefined} className="h-9"><SelectValue placeholder="Sin seleccionar" /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value="__none__">Sin seleccionar</SelectItem>
                       {technicians.map((technician) => (
@@ -467,43 +507,37 @@ export function DocumentsEditorDialog({
                     </SelectContent>
                   </Select>
                   {showTechnicianRequired ? (
-                    <p className="text-xs font-medium text-destructive">Selecciona un tecnico responsable para el remito interno.</p>
+                    <p className="text-xs font-medium text-destructive">Selecciona un técnico responsable para el remito interno.</p>
                   ) : null}
                 </div> : null}
 
-                {!isInternal ? <div className="space-y-1">
-                  <Label>Condición de venta</Label>
-                  <Input className="h-9" readOnly value={customerPaymentTerms(documentForm.recipient_type === "REGISTERED" ? customers.find(customer => customer.id === documentForm.customer_id) : null)} />
-                </div> : null}
-
-                <div className="space-y-1">
-                  <Label>Vendedor</Label>
-                  <Select value={salespeople.find(person => person.name === documentForm.salesperson)?.id ?? (documentForm.salesperson ? "historical" : "none")} onValueChange={id => setDraftForm(previous => ({ ...previous, salesperson: salespeople.find(person => person.id === id)?.name ?? "" }))}>
-                    <SelectTrigger className="h-9"><SelectValue placeholder="Seleccionar vendedor" /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="none">Sin vendedor</SelectItem>
-                      {documentForm.salesperson && !salespeople.some(person => person.name === documentForm.salesperson) ? <SelectItem value="historical" disabled>{documentForm.salesperson}</SelectItem> : null}
-                      {salespeople.map(person => <SelectItem key={person.id} value={person.id}>{person.name}</SelectItem>)}
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                {documentForm.doc_type === "PRESUPUESTO" ? (
+                {documentForm.doc_type === "REMITO" && documentForm.customer_kind === "INTERNO" ? (
                   <div className="space-y-1">
-                    <Label>Válido hasta</Label>
-                    <Input
-                  className="h-9"
-                      type="date"
-                      value={documentForm.valid_until}
-                      onChange={(event) =>
-                        setDraftForm((previousForm) => ({ ...previousForm, valid_until: event.target.value }))
+                    <Label>Tipo / motivo interno *</Label>
+                    <Select
+                      value={documentForm.internal_remito_type || "__none__"}
+                      onValueChange={(value) =>
+                        setDraftForm((previousForm) => ({
+                          ...previousForm,
+                          internal_remito_type:
+                            value === "__none__" ? "" : (value as InternalRemitoType),
+                        }))
                       }
-                    />
+                    >
+                      <SelectTrigger id="document-internal-reason" aria-label="Tipo / motivo interno" aria-invalid={showInternalTypeRequired || undefined} className="h-9"><SelectValue placeholder="Seleccionar" /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="CUENTA_CORRIENTE">Cuenta corriente</SelectItem>
+                        <SelectItem value="DESCUENTO_SUELDO">Descuento de sueldo</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    {showInternalTypeRequired ? (
+                      <p className="text-xs font-medium text-destructive">Selecciona el tipo o motivo interno del remito.</p>
+                    ) : null}
                   </div>
                 ) : null}
-
+            </div>
                 {documentForm.doc_type === "REMITO" && !isReturn && !isInternal && Boolean(documentForm.customer_id) ? (
-                  <div className="space-y-1 md:col-span-2">
+                  <div className="space-y-1 px-3 pb-3">
                     <Label>Servicio asociado</Label>
                     <Select
                       value={documentForm.service_id || "__none__"}
@@ -514,7 +548,7 @@ export function DocumentsEditorDialog({
                         }))
                       }
                     >
-                      <SelectTrigger className="h-9"><SelectValue placeholder="Sin servicio" /></SelectTrigger>
+                      <SelectTrigger aria-label="Servicio asociado" className="h-9"><SelectValue placeholder="Sin servicio" /></SelectTrigger>
                       <SelectContent>
                         <SelectItem value="__none__">Sin servicio</SelectItem>
                         {filteredServiceOptions.map((service) => (
@@ -549,42 +583,83 @@ export function DocumentsEditorDialog({
                   </div>
                 ) : null}
 
-                {documentForm.doc_type === "REMITO" && documentForm.customer_kind === "INTERNO" ? (
+
+              <div className="border-t border-border">
+                <CollapsibleTrigger asChild>
+                  <Button type="button" variant="ghost" className="min-h-11 sm:min-h-9 w-full justify-start">
+                    {detailsOpen ? <ChevronUp className="mr-2 h-4 w-4" /> : <ChevronDown className="mr-2 h-4 w-4" />}
+                    {detailsOpen ? "Ocultar opciones avanzadas" : "Opciones de documento"}
+                  </Button>
+                </CollapsibleTrigger>
+              </div>
+
+            <CollapsibleContent className="px-4 pb-4 border-t border-border/60 bg-muted/10 pt-4 rounded-b-xl">
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
+                {(documentForm.customer_id && !isInternal) ? <div className="space-y-1">
+                  <Label>{isInternal ? "Técnico responsable *" : "Técnico asociado"}</Label>
+                  <Select
+                    value={documentForm.technician_id || "__none__"}
+                    onValueChange={(value) =>
+                      setDraftForm((previousForm) => ({
+                        ...previousForm,
+                        technician_id: value === "__none__" ? "" : value,
+                      }))
+                    }
+                  >
+                    <SelectTrigger id="document-technician" aria-label={isInternal ? "Técnico responsable" : "Técnico asociado"} aria-invalid={showTechnicianRequired || undefined} className="h-9"><SelectValue placeholder="Sin seleccionar" /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="__none__">Sin seleccionar</SelectItem>
+                      {technicians.map((technician) => (
+                        <SelectItem key={technician.id} value={technician.id}>
+                          {technician.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  {showTechnicianRequired ? (
+                    <p className="text-xs font-medium text-destructive">Selecciona un técnico responsable para el remito interno.</p>
+                  ) : null}
+                </div> : null}
+
+
+                <div className="space-y-1">
+                  <Label>Vendedor</Label>
+                  <Select value={salespeople.find(person => person.name === documentForm.salesperson)?.id ?? (documentForm.salesperson ? "historical" : "none")} onValueChange={id => setDraftForm(previous => ({ ...previous, salesperson: salespeople.find(person => person.id === id)?.name ?? "" }))}>
+                    <SelectTrigger aria-label="Vendedor" className="h-9"><SelectValue placeholder="Seleccionar vendedor" /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">Sin vendedor</SelectItem>
+                      {documentForm.salesperson && !salespeople.some(person => person.name === documentForm.salesperson) ? <SelectItem value="historical" disabled>{documentForm.salesperson}</SelectItem> : null}
+                      {salespeople.map(person => <SelectItem key={person.id} value={person.id}>{person.name}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                {documentForm.doc_type === "PRESUPUESTO" ? (
                   <div className="space-y-1">
-                    <Label>Tipo / motivo interno *</Label>
-                    <Select
-                      value={documentForm.internal_remito_type || "__none__"}
-                      onValueChange={(value) =>
-                        setDraftForm((previousForm) => ({
-                          ...previousForm,
-                          internal_remito_type:
-                            value === "__none__" ? "" : (value as InternalRemitoType),
-                        }))
+                    <Label>Válido hasta</Label>
+                    <Input
+                  className="h-9"
+                      aria-label="Válido hasta" type="date"
+                      value={documentForm.valid_until}
+                      onChange={(event) =>
+                        setDraftForm((previousForm) => ({ ...previousForm, valid_until: event.target.value }))
                       }
-                    >
-                      <SelectTrigger className="h-9"><SelectValue placeholder="Seleccionar" /></SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="CUENTA_CORRIENTE">Cuenta corriente</SelectItem>
-                        <SelectItem value="DESCUENTO_SUELDO">Descuento de sueldo</SelectItem>
-                      </SelectContent>
-                    </Select>
-                    {showInternalTypeRequired ? (
-                      <p className="text-xs font-medium text-destructive">Selecciona el tipo o motivo interno del remito.</p>
-                    ) : null}
+                    />
                   </div>
                 ) : null}
+
               </div>
             </CollapsibleContent>
           </Collapsible>
         </div>
 
-        <div className="space-y-4 rounded-xl border border-border/70 bg-card/60 p-4 relative">
+        <div className="space-y-3 rounded-lg border border-border bg-card p-3 sm:p-4">
           <div className="flex flex-col gap-1">
             <Label className="text-base">Productos ({lines.length})</Label>
             {isReturn ? <p className="text-sm text-muted-foreground">Ajusta las cantidades a devolver.</p> : null}
             {isBudget ? (
               <p className="text-sm text-muted-foreground">
-                Cotizá productos del catálogo o líneas manuales con precio final. No generan movimientos de stock.
+                Cotizá productos del catálogo o líneas manuales.
               </p>
             ) : null}
             {manualCount > 0 && isBudget ? (
@@ -602,8 +677,8 @@ export function DocumentsEditorDialog({
                 <Button type="button" variant="ghost" size="sm" onClick={() => { setLinkingManualIndex(null); setItemSearch(""); }}>Cancelar vínculo</Button>
               </div>
             ) : null}
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="w-full max-w-xl min-w-0 flex-1">
+            <div className="flex flex-col items-stretch gap-2 sm:flex-row sm:items-center">
+              <div className="w-full max-w-xl min-w-0 sm:flex-1">
               <ClearableSearchInput
                 value={itemSearch}
                 onValueChange={setItemSearch}
@@ -618,12 +693,12 @@ export function DocumentsEditorDialog({
               />
               </div>
               {isBudget && linkingManualIndex === null ? (
-                <Button type="button" variant="outline" onClick={() => addManualLine(itemSearch)} disabled={!canAddManualLine || isSubmitting}>
+                <Button type="button" variant="outline" className="min-h-11 justify-center sm:min-h-9" onClick={() => addManualLine(itemSearch)} disabled={!canAddManualLine || isSubmitting}>
                   <Plus className="mr-2 h-4 w-4" /> Agregar línea manual
                 </Button>
               ) : null}
             </div>
-            {isBudget && !documentForm.price_list_id ? <p className="text-xs text-muted-foreground">Sin lista: ingresá descripción, unidad, cantidad y precio. Seleccioná una lista para buscar productos del catálogo.</p> : null}
+            {isBudget && !documentForm.price_list_id ? <p className="text-xs text-muted-foreground">Sin lista: completá la descripción, unidad, cantidad y precio. Seleccioná una lista para buscar productos del catálogo.</p> : null}
             {filteredCombos.length > 0 ? (
               <div className="max-h-40 overflow-y-auto space-y-1 rounded-xl border border-border/70 bg-background/70 p-2">
                 <p className="px-1 text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">Combos</p>
@@ -698,12 +773,13 @@ export function DocumentsEditorDialog({
           </div>
 
           <div className="space-y-2">
-            {lines.length > 0 ? (
+            {lines.length > 0 ? <Button type="button" variant="outline" size="sm" aria-expanded={discountOpen} onClick={() => setDiscountOpen(!discountOpen)} className="min-h-11 sm:min-h-9"><Percent className="mr-2 h-4 w-4" /> Descuento general {discountOpen ? <ChevronUp className="ml-1 h-4 w-4" /> : <ChevronDown className="ml-1 h-4 w-4" />}</Button> : null}
+            {lines.length > 0 && discountOpen ? (
               <div className="flex flex-col gap-2 rounded-lg border border-border/70 bg-background/80 px-3 py-2 lg:flex-row lg:items-center lg:justify-between">
                 <div className="min-w-0">
                   <p className="text-sm font-semibold leading-5">Descuento general</p>
                   <p className="text-xs text-muted-foreground">
-                    Aplica el porcentaje sobre el precio actual de todas las líneas.
+                    Aplica el porcentaje sobre el precio actual de todas las líneas y cambia su modo a precio manual.
                   </p>
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
@@ -728,7 +804,7 @@ export function DocumentsEditorDialog({
                     type="button"
                     variant="outline"
                     className="h-9 px-3"
-                    onClick={applyGlobalDiscount}
+                    onClick={() => { applyGlobalDiscount(); setDiscountOpen(false); setGlobalDiscount(""); }}
                     disabled={!Number.isFinite(Number(globalDiscount)) || Number(globalDiscount) <= 0 || Number(globalDiscount) >= 100}
                   >
                     Aplicar
@@ -744,26 +820,25 @@ export function DocumentsEditorDialog({
                 {isBudget ? "Usá el buscador o agregá una línea manual." : "Usa el buscador para agregarlos."}
               </div>
             ) : (
-              <div className="sticky top-0 z-20 hidden rounded-md border border-border/40 bg-muted/70 px-3 py-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground shadow-sm backdrop-blur-md xl:grid xl:grid-cols-[minmax(0,2.9fr)_100px_160px_120px_140px_128px_72px] xl:gap-3">
+              <div className="sticky top-0 z-20 hidden rounded-md border border-border bg-muted px-3 py-2 text-xs font-semibold text-muted-foreground xl:grid xl:grid-cols-[minmax(0,2.4fr)_84px_minmax(140px,1fr)_124px_minmax(120px,1fr)_44px] xl:gap-3">
                 <div>Producto</div>
                 <div>Cantidad</div>
                 <div>Modo de precio</div>
-                <div>Margen %</div>
-                <div>Precio unitario</div>
-                <div>Total</div>
-                <div className="text-right whitespace-nowrap">Acciones</div>
+                <div>Unitario final</div>
+                <div>Importe final</div>
+                <div className="sr-only">Acciones</div>
               </div>
             )}
 
             {lines.map((line, index) => {
               const isManualLine = isBudget && !line.item_id;
-              const lockPrice = !isManualLine && line.pricing_mode === "LIST_PRICE";
+              const lockPrice = !isManualLine && line.pricing_mode !== "MANUAL_PRICE";
               const lineTotal = manualCount > 0 ? quotedLineTotal(line) : line.quantity * line.unit_price;
 
               return (
                 <div key={`${line.item_id ?? "manual"}-${index}`} className="group rounded-lg border border-border/70 bg-background/80 px-3 py-2 hover:border-border transition-colors">
-                  <div className="grid gap-3 xl:grid-cols-[minmax(0,2.9fr)_100px_160px_120px_140px_128px_72px] xl:items-center">
-                    <div className="min-w-0">
+                  <div className="grid grid-cols-2 gap-3 xl:grid-cols-[minmax(0,2.4fr)_84px_minmax(140px,1fr)_124px_minmax(120px,1fr)_44px] xl:items-center">
+                    <div className="col-span-2 min-w-0 xl:col-span-1">
                       {isManualLine ? (
                         <div className="space-y-2">
                           <Label htmlFor={`manual-line-description-${index}`} className="text-xs text-muted-foreground">Descripción</Label>
@@ -812,7 +887,7 @@ export function DocumentsEditorDialog({
                       <Label className="text-xs text-muted-foreground xl:hidden">Cantidad</Label>
                       <EditableNumberInput
                         aria-label={isManualLine ? `Cantidad línea manual ${index + 1}` : `Cantidad de ${line.description}`}
-                        className="h-9 text-sm"
+                        className="h-9 text-sm tabular-nums text-right"
                         type="number"
                         min={0.001}
                         step="any"
@@ -861,20 +936,18 @@ export function DocumentsEditorDialog({
                           });
                         }}
                       >
-                        <SelectTrigger className="h-9 text-sm"><SelectValue /></SelectTrigger>
+                        <SelectTrigger aria-label={`Modo de precio de ${line.description}`} className="h-9 text-sm"><SelectValue /></SelectTrigger>
                         <SelectContent>
                           <SelectItem value="LIST_PRICE">{PRICING_MODE_LABEL.LIST_PRICE}</SelectItem>
                           <SelectItem value="MANUAL_MARGIN">{PRICING_MODE_LABEL.MANUAL_MARGIN}</SelectItem>
                           <SelectItem value="MANUAL_PRICE">{PRICING_MODE_LABEL.MANUAL_PRICE}</SelectItem>
                         </SelectContent>
                       </Select>}
-                    </div>
-
-                    <div className="space-y-1 xl:space-y-0">
-                      <Label className="text-xs text-muted-foreground xl:hidden">Margen %</Label>
+                      {!isManualLine && line.pricing_mode === "MANUAL_MARGIN" ? <div className="mt-2 space-y-1">
+                      <Label className="text-xs text-muted-foreground">Margen %</Label>
                       <EditableNumberInput
                         aria-label={`Margen de ${line.description}`}
-                        className="h-9 text-sm"
+                        className="h-9 text-sm tabular-nums text-right"
                         type="number"
                         min={0}
                         step="any"
@@ -898,13 +971,14 @@ export function DocumentsEditorDialog({
                           });
                         }}
                       />
+                    </div> : null}
                     </div>
 
                     <div className="space-y-1 xl:space-y-0">
-                      <Label className="text-xs text-muted-foreground xl:hidden">Precio unitario</Label>
+                      <Label className="text-xs text-muted-foreground xl:hidden">Unitario final</Label>
                       <EditableNumberInput
                         aria-label={isManualLine ? `Precio unitario línea manual ${index + 1}` : `Precio unitario de ${line.description}`}
-                        className="h-9 text-sm"
+                        className="h-9 text-sm tabular-nums text-right"
                         type="number"
                         min={0}
                         step="any"
@@ -922,7 +996,7 @@ export function DocumentsEditorDialog({
                     <div className="space-y-1 xl:space-y-0">
                       <Label className="text-xs text-muted-foreground xl:hidden">Total</Label>
                       <div className="flex min-h-9 items-center rounded-lg border border-border/40 bg-muted/20 px-3 py-1">
-                        <div className="w-full whitespace-nowrap text-sm font-semibold text-foreground xl:text-left">{formatMoney(lineTotal)}</div>
+                        <div className="w-full break-words text-right text-sm font-semibold tabular-nums text-foreground">{formatMoney(lineTotal)}</div>
                       </div>
                     </div>
 
@@ -931,7 +1005,7 @@ export function DocumentsEditorDialog({
                         type="button"
                         variant="ghost"
                         size="icon"
-                        className="h-9 w-9 text-muted-foreground opacity-50 group-hover:opacity-100 hover:text-destructive hover:bg-destructive/10 transition-all"
+                        className="h-11 w-11 sm:h-9 sm:w-9 text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-all"
                         onClick={() => { setLinkingManualIndex(null); setLineValidationError(null); removeLine(index); }}
                         aria-label={`Eliminar línea ${index + 1}`}
                         title="Eliminar linea"
@@ -946,10 +1020,10 @@ export function DocumentsEditorDialog({
           </div>
         </div>
 
-        <div className="space-y-2 mb-20">
-          <Label>Notas Generales</Label>
+        <div className="space-y-2">
+          <Label htmlFor="document-notes">Notas generales</Label>
           <Textarea
-            className="resize-none min-h-[80px]"
+            id="document-notes" className="resize-none min-h-[80px]"
             placeholder="Aclaraciones adicionales del documento..."
             value={documentForm.notes}
             onChange={(event) =>
@@ -958,46 +1032,7 @@ export function DocumentsEditorDialog({
           />
         </div>
 
-        <div className="sticky bottom-0 z-30 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/80 bg-background/95 px-3 py-2 shadow-[var(--shadow-md)] backdrop-blur-md">
-          <div className="flex flex-wrap items-baseline gap-x-4 gap-y-2" aria-label="Importes del documento">
-            <div className="flex items-baseline gap-2 whitespace-nowrap">
-              <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Neto</span>
-              <span className="text-sm font-semibold tabular-nums">{formatMoney(splitDocumentIncludedVat(totalDraft).subtotal)}</span>
-            </div>
-            <div className="flex items-baseline gap-2 whitespace-nowrap">
-              <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">IVA (21%)</span>
-              <span className="text-sm font-semibold tabular-nums">{formatMoney(splitDocumentIncludedVat(totalDraft).tax_total)}</span>
-            </div>
-            <div className="flex items-baseline gap-2 whitespace-nowrap">
-              <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Total</span>
-              <span className="text-lg font-extrabold tabular-nums">{formatMoney(totalDraft)}</span>
-            </div>
-          </div>
-          <div className="flex flex-wrap items-center justify-end gap-2">
-            <Button type="button" variant="ghost" size="sm" disabled={isSubmitting} onClick={guard.requestClose}>Cancelar</Button>
-            <Button data-ux-control="documents.save" type="submit" disabled={cannotSubmit} variant="outline" size="sm">
-              {isSubmitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-              {isSubmitting ? "Procesando..." : "Guardar borrador"}
-            </Button>
-            {!editingDocId && documentForm.doc_type === "PRESUPUESTO" && canSendBudget ? (
-              <>
-                <Button data-ux-control="documents.submit" type="button" size="sm" disabled={cannotSubmit} onClick={() => submitWithIntent("SEND_BUDGET")}>Emitir presupuesto</Button>
-                <Button data-ux-control="documents.submit" type="button" variant="outline" size="sm" disabled={cannotSubmit} onClick={() => submitWithIntent("SEND_BUDGET", true)}>Emitir y compartir</Button>
-              </>
-            ) : null}
-            {documentForm.doc_type === "REMITO" && canIssueOnCreate ? (
-              <Button
-                data-ux-control="documents.submit"
-                type="button"
-                disabled={cannotSubmit}
-                size="sm"
-                onClick={() => submitWithIntent("ISSUE_REMITO")}
-              >
-                Emitir remito
-              </Button>
-            ) : null}
-          </div>
-        </div>
+
       </form>
     </EntityDialog>
     <UnsavedChangesDialog open={guard.confirmOpen} onOpenChange={guard.setConfirmOpen} onDiscard={guard.discard} />

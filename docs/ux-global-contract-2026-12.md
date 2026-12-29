@@ -18,3 +18,6 @@ Objetivo: una experiencia coherente, profesional y de alta densidad útil. La ap
 
 ## Continuidad
 Mantener estos patrones al crear pantallas/columnas/modales nuevos. Priorizar errores reales, preservar lógica comercial y evitar añadir campos redundantes. Adoptar explícitamente el contrato en tablas especializadas, formularios directos y errores de consulta aún no migrados, con evidencia de QA; no declarar cobertura total a partir de herencia de componentes.
+
+### Segunda etapa de shell y formularios
+Cabecera global móvil de aproximadamente 59 px en una fila, marca/Inicio, empresa, módulos, consulta rápida, alertas y sesión; hitboxes de 44 px. Inicio, Combos, Cotizaciones, Servicios y Configuración comparten jerarquía; los estados vacíos no repiten acciones de encabezado. Guardias de navegación por menú, búsqueda global, cambio de empresa y cierre de sesión preservan o solicitan descartar formularios sensibles; operaciones en curso bloquean abandonar. El botón Atrás nativo de SPA todavía requiere una estrategia compatible con el router; no interceptar el historial de forma insegura. Comprobar F5 y navegación por separado, incluyendo compra en edición y cambio de empresa cancelado.

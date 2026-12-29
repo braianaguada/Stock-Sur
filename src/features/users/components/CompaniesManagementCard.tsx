@@ -6,7 +6,9 @@ import { ConfirmDeleteDialog } from "@/components/common/ConfirmDeleteDialog";
 import { DataTable } from "@/components/data-table/DataTable";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { EntityDialog } from "@/components/common/EntityDialog";
+import { UnsavedChangesDialog } from "@/components/common/UnsavedChangesDialog";
+import { useNavigationRisk } from "@/hooks/use-navigation-risk";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { supabase } from "@/integrations/supabase/client";
@@ -28,6 +30,7 @@ export function CompaniesManagementCard() {
   const [companyToDeactivate, setCompanyToDeactivate] = useState<CompanyRow | null>(null);
   const [name, setName] = useState("");
   const [slug, setSlug] = useState("");
+  const [discardCompany, setDiscardCompany] = useState(false);
 
   const companiesQuery = useQuery({
     queryKey: ["users-companies-management"],
@@ -76,6 +79,10 @@ export function CompaniesManagementCard() {
       setCompanyToDeactivate(null);
     },
   });
+
+  const isDirty = Boolean(editingCompany && (editingCompany.name !== name || editingCompany.slug !== slug));
+  useNavigationRisk({ dirty: isDirty, busy: updateMutation.isPending, protectReload: true });
+  const requestClose = () => { if (updateMutation.isPending) return; if (isDirty) setDiscardCompany(true); else setEditingCompany(null); };
 
   const columns = useMemo<ColumnDef<CompanyRow, unknown>[]>(() => [
     {
@@ -132,24 +139,16 @@ export function CompaniesManagementCard() {
         </CardContent>
       </Card>
 
-      <Dialog open={Boolean(editingCompany)} onOpenChange={(open) => !open && setEditingCompany(null)}>
-        <DialogContent aria-describedby={undefined}>
-          <DialogHeader>
-            <DialogTitle>Editar empresa</DialogTitle>
-          </DialogHeader>
+      <EntityDialog open={Boolean(editingCompany)} onOpenChange={open => { if (!open) requestClose(); }} title="Editar empresa" description="Modificá el nombre o identificador de la empresa seleccionada." busy={updateMutation.isPending}
+        footer={<><Button variant="outline" disabled={updateMutation.isPending} onClick={requestClose}>Cancelar</Button><Button disabled={!name.trim() || !slug.trim() || updateMutation.isPending} onClick={() => updateMutation.mutate()}>{updateMutation.isPending ? "Guardando…" : "Guardar"}</Button></>}
+      >
           <div className="space-y-4">
-            <div className="space-y-2"><Label htmlFor="edit-company-name">Nombre</Label><Input id="edit-company-name" value={name} onChange={(event) => setName(event.target.value)} /></div>
-            <div className="space-y-2"><Label htmlFor="edit-company-slug">Identificador</Label><Input id="edit-company-slug" value={slug} onChange={(event) => setSlug(normalizeCompanySlug(event.target.value))} /></div>
+            <div className="space-y-2"><Label htmlFor="edit-company-name">Nombre</Label><Input id="edit-company-name" disabled={updateMutation.isPending} value={name} onChange={(event) => setName(event.target.value)} /></div>
+            <div className="space-y-2"><Label htmlFor="edit-company-slug">Identificador</Label><Input id="edit-company-slug" disabled={updateMutation.isPending} value={slug} onChange={(event) => setSlug(normalizeCompanySlug(event.target.value))} /></div>
             {updateMutation.error ? <p className="text-sm text-destructive">{getErrorMessage(updateMutation.error)}</p> : null}
           </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setEditingCompany(null)}>Cancelar</Button>
-            <Button disabled={!name.trim() || !slug.trim() || updateMutation.isPending} onClick={() => updateMutation.mutate()}>
-              {updateMutation.isPending ? "Guardando..." : "Guardar"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      </EntityDialog>
+      <UnsavedChangesDialog open={discardCompany} onOpenChange={setDiscardCompany} onDiscard={() => { setDiscardCompany(false); setEditingCompany(null); }} />
 
       <ConfirmDeleteDialog
         open={Boolean(companyToDeactivate)}

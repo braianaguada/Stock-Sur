@@ -1,3 +1,4 @@
+import { useNavigationRisk } from "@/hooks/use-navigation-risk";
 import { normalizeSaleUnit } from "@/lib/stock-quantity";
 import { useDeferredValue, useEffect, useMemo, useState, useRef } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -502,12 +503,9 @@ export default function ItemsPage() {
   });
 
   const hasUnsavedEdit = dialogOpen && editingItem !== null && (newAlias.trim() !== "" || JSON.stringify(form) !== JSON.stringify(createItemForm(editingItem)));
-  useEffect(() => {
-    if (!hasUnsavedEdit) return;
-    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ""; };
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [hasUnsavedEdit]);
+  const hasUnsavedCreation = dialogOpen && !editingItem && JSON.stringify(form) !== JSON.stringify({...createItemForm(), initial_operation_id: form.initial_operation_id});
+  useNavigationRisk({ dirty: hasUnsavedCreation || hasUnsavedEdit, busy: saveMutation.isPending });
+  useNavigationRisk({ dirty: hasUnsavedEdit, protectReload: true });
 
   const closeItemForm = () => {
     setDialogOpen(false); setDiscardOpen(false); setDuplicatingSourceSku(null);
