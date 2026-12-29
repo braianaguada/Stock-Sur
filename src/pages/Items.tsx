@@ -37,6 +37,7 @@ import { ItemOperationsDialog } from "@/features/items/components/ItemOperations
 import { InitialOperationsFields } from "@/features/items/components/InitialOperationsFields";
 import { loadItemCreationAttempt, saveCompleteItem } from "@/features/items/complete-item";
 import { ItemFormDialog } from "@/features/items/components/ItemFormDialog";
+import { ItemNormalizationPanel } from "@/features/items/components/ItemNormalizationPanel";
 import {
   ItemsDataTable,
   type ItemSortField,
@@ -118,6 +119,7 @@ export default function ItemsPage() {
   const [aliasSupplierId, setAliasSupplierId] = useState("");
   const [newAlias, setNewAlias] = useState("");
   const [isSupplierCode, setIsSupplierCode] = useState(false);
+  const [normalizationOpen, setNormalizationOpen] = useState(false);
   const [selectedItemIds, setSelectedItemIds] = useState<string[]>([]);
   const [bulkDemandProfile, setBulkDemandProfile] = useState<Item["demand_profile"]>("LOW");
   const { toast } = useToast();
@@ -145,6 +147,7 @@ export default function ItemsPage() {
     setDialogOpen(false);
     setEditingItem(null);
     setOperationsItem(null);
+    setNormalizationOpen(false);
     setDiscardOpen(false);
     setBulkAction(null);
     if (!newItemDraftStorageKey) return;
@@ -343,11 +346,11 @@ export default function ItemsPage() {
           .select("*")
           .single();
         if (error) throw error;
-        return { item: data as Item, scope, companyId, wasCreating: false };
+        return { item: data as unknown as Item, scope, companyId, wasCreating: false };
       } else {
         if (!attemptKey || !user) throw new Error("No hay una sesión válida para iniciar el alta");
         const data = await saveCompleteItem(attemptKey,currentCompany.id,{ ...payload, sku },form);
-        return { item: data as Item, scope, companyId, wasCreating: true };
+        return { item: data as unknown as Item, scope, companyId, wasCreating: true };
       }
     },
     onSuccess: async ({ item: savedItem, scope: savedScope, companyId, wasCreating }) => {
@@ -586,9 +589,9 @@ export default function ItemsPage() {
           eyebrow="Catálogo maestro"
           title="Ítems"
           actions={canManageCatalog && (
-            <Button data-ux-control="items.new" onClick={openCreate}>
+            <><Button variant="outline" disabled={!hasPermission("stock.view")} onClick={()=>setNormalizationOpen(true)}>Normalizar catálogo</Button><Button data-ux-control="items.new" onClick={openCreate}>
               <Plus className="mr-2 h-4 w-4" /> Nuevo ítem
-            </Button>
+            </Button></>
           )}
           meta={(
             <div className="flex gap-2">
@@ -848,6 +851,7 @@ export default function ItemsPage() {
           setAliasToDelete(null);
         }}
       />
+      {normalizationOpen&&canManageCatalog&&hasPermission("stock.view")&&currentCompany&&user&&<ItemNormalizationPanel key={currentCompany.id+":"+user.id} open companyId={currentCompany.id} actorId={user.id} onClose={()=>setNormalizationOpen(false)}/>}
     </AppLayout>
   );
 }

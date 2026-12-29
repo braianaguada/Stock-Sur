@@ -1,3 +1,4 @@
+import { itemCommercialAttributesText } from "@/lib/item-display";
 import { useCallback, useMemo, useState } from "react";
 import type { ColumnDef, VisibilityState } from "@tanstack/react-table";
 import { Pencil, TrendingDown, TrendingUp } from "lucide-react";
@@ -77,7 +78,7 @@ export function BasePricesTable({
       accessorKey: "name",
       header: () => "Producto",
       cell: ({ row }) => (
-        <PrimaryCell title={<button type="button" onClick={() => openBaseCostDialog(row.original, false)} className="w-full break-words text-left font-semibold hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">{row.original.name}</button>} metadata={[showAttributesInline ? row.original.attributes : null, columnVisibility.brand === false ? row.original.brand : null, columnVisibility.model === false ? row.original.model : null, columnVisibility.category === false ? row.original.category : null].filter(Boolean).join(" · ")} />
+        <PrimaryCell title={<button type="button" onClick={() => openBaseCostDialog(row.original, false)} className="w-full break-words text-left font-semibold hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">{row.original.name}</button>} metadata={[showAttributesInline ? itemCommercialAttributesText(row.original) : null, columnVisibility.brand === false ? row.original.brand : null, columnVisibility.model === false ? row.original.model : null, columnVisibility.category === false ? row.original.category : null].filter(Boolean).join(" · ")} />
       ),
       meta: {
         className: "min-w-[13rem]",
@@ -102,7 +103,7 @@ export function BasePricesTable({
     {
       accessorKey: "attributes",
       header: () => "Atributos",
-      cell: ({ row }) => <OverflowTooltip text={row.original.attributes} className="block break-words text-xs text-muted-foreground md:whitespace-nowrap" />,
+      cell: ({ row }) => <OverflowTooltip text={itemCommercialAttributesText(row.original)} className="block break-words text-xs text-muted-foreground md:whitespace-nowrap" />,
       meta: {
         className: "min-w-[8rem]",
       },
@@ -216,7 +217,7 @@ export function BasePricesTable({
             {parsedCost !== null && <div className="rounded-md border p-3"><p className="text-xs text-muted-foreground">Diferencia respecto del costo actual</p><MoneyCell value={parsedCost - editingRow.base_cost} className="text-left" /><p className="mt-1 text-xs text-muted-foreground">Las listas por fórmula se actualizan automáticamente al guardar. Los precios personalizados se conservan.</p></div>}
             {parsedCost === 0 && <p className="text-sm text-muted-foreground">Estás registrando costo cero de forma explícita; no habrá margen calculable.</p>}
             {saveError && <p role="alert" className="text-sm text-destructive">No se confirmó el cambio. Conservamos el valor ingresado para que puedas revisarlo.</p>}
-          </> : <dl className="grid grid-cols-2 gap-3 rounded-md border p-3">{[["Marca",editingRow.brand],["Modelo",editingRow.model],["Categoría",editingRow.category],["Unidad",editingRow.unit],["Última actualización",formatTimestampDate(editingRow.updated_at)],["Usuario",renderUserName(editingRow.updated_by)]].filter(([label,value]) => ["Última actualización","Usuario","Unidad"].includes(label ?? "") || Boolean(value)).map(([label,value]) => <div key={label} className="min-w-0"><dt className="text-xs text-muted-foreground">{label}</dt><dd className="break-words text-sm">{value || "—"}</dd></div>)}{editingRow.attributes && <div className="col-span-2"><dt className="text-xs text-muted-foreground">Atributos</dt><dd className="break-words text-sm">{editingRow.attributes}</dd></div>}</dl>}
+          </> : <dl className="grid grid-cols-2 gap-3 rounded-md border p-3">{[["Marca",editingRow.brand],["Modelo",editingRow.model],["Categoría",editingRow.category],["Unidad",editingRow.unit],["Última actualización",formatTimestampDate(editingRow.updated_at)],["Usuario",renderUserName(editingRow.updated_by)]].filter(([label,value]) => ["Última actualización","Usuario","Unidad"].includes(label ?? "") || Boolean(value)).map(([label,value]) => <div key={label} className="min-w-0"><dt className="text-xs text-muted-foreground">{label}</dt><dd className="break-words text-sm">{value || "—"}</dd></div>)}{itemCommercialAttributesText(editingRow) && <div className="col-span-2"><dt className="text-xs text-muted-foreground">Atributos</dt><dd className="break-words text-sm">{itemCommercialAttributesText(editingRow)}</dd></div>}</dl>}
         </div>}
       </EntityDialog>
       <UnsavedChangesDialog open={guard.confirmOpen} onOpenChange={guard.setConfirmOpen} onDiscard={guard.discard}/>

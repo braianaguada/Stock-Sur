@@ -1,3 +1,5 @@
+import type { ProductCharacteristic } from "@/features/items/characteristics";
+
 export type PriceListStatus = "PENDING" | "UPDATED";
 
 export interface BasePriceRow {
@@ -5,6 +7,7 @@ export interface BasePriceRow {
   sku: string | null;
   name: string;
   attributes: string | null;
+  characteristics_v2?: ProductCharacteristic[] | null;
   brand: string | null;
   model: string | null;
   category: string | null;
@@ -39,6 +42,7 @@ export interface PriceListProductRow {
   sku: string | null;
   name: string;
   attributes: string | null;
+  characteristics_v2?: ProductCharacteristic[] | null;
   brand: string | null;
   model: string | null;
   category: string | null;
