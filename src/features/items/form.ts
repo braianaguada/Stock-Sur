@@ -11,6 +11,7 @@ export function createItemForm(item?: Item) {
     weight: item?.weight?.toString() ?? '', weight_unit: item?.weight_unit ?? 'kg',
     length: item?.length?.toString() ?? '', width: item?.width?.toString() ?? '', height: item?.height?.toString() ?? '',
     dimension_unit: item?.dimension_unit ?? 'cm',
+    initial_operation_id: '', initial_cost: '', initial_stock: '', initial_aliases: '', initial_prices: {} as Record<string, string>,
   };
 }
 export type ItemFormState = ReturnType<typeof createItemForm>;

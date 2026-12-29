@@ -3132,6 +3132,18 @@ export type Database = {
           unit: string
         }[]
       }
+      create_item_complete: {
+        Args: {
+          p_company_id: string
+          p_operation_id: string
+          p_item: Json
+          p_cost?: number | null
+          p_initial_stock?: number
+          p_aliases?: Json
+          p_prices?: Json
+        }
+        Returns: Database["public"]["Tables"]["items"]["Row"]
+      }
       update_item_base_cost: {
         Args: {
           p_base_cost: number

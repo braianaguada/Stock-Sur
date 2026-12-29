@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -25,6 +26,7 @@ type ItemFormDialogProps = {
   open: boolean;
   editingItem: Item | null;
   isDuplicating?: boolean;
+  initialOperations?: ReactNode;
   form: ItemFormState;
   aliases: ItemAlias[];
   newAlias: string;
@@ -45,6 +47,7 @@ export function ItemFormDialog({
   open,
   editingItem,
   isDuplicating = false,
+  initialOperations,
   form,
   aliases,
   newAlias,
@@ -64,7 +67,7 @@ export function ItemFormDialog({
       open={open}
       onOpenChange={onOpenChange}
       title={editingItem ? "Editar ítem" : isDuplicating ? "Duplicar ítem" : "Nuevo ítem"}
-      description={editingItem ? "Información y códigos del producto." : "Primero guardá la ficha. Luego podrás cargar costo, precios y stock sin salir de Ítems."}
+      description={editingItem ? "Información y códigos del producto." : initialOperations ? "Completá la ficha, el stock y los precios en un solo paso." : "Primero guardá la ficha. Luego podrás cargar costo, precios y stock sin salir de Ítems."}
       contentClassName="sm:max-w-2xl"
     >
       <form
@@ -259,9 +262,10 @@ export function ItemFormDialog({
         ) : null}
           </div>
         </details>
+        {!editingItem && initialOperations}
         <div className="flex justify-end">
           <Button type="submit" disabled={isSaving}>
-            {isSaving ? "Guardando..." : editingItem ? "Guardar cambios" : "Guardar ficha y continuar"}
+            {isSaving ? "Guardando..." : editingItem ? "Guardar cambios" : initialOperations ? "Guardar ítem completo" : "Guardar ficha y continuar"}
           </Button>
         </div>
       </form>
