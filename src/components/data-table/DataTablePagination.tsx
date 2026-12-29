@@ -37,18 +37,18 @@ export function DataTablePagination({
 }: DataTablePaginationProps) {
   const pageSizeId = useId();
   return (
-    <div className="flex flex-col gap-2 border-t bg-card px-3 py-2.5 md:flex-row md:items-center md:justify-between">
-      <p className="text-sm text-muted-foreground">
-        Mostrando {rangeStart}-{rangeEnd} de {totalItems} {itemLabel}
+    <div className="flex min-w-0 flex-col gap-2 border-t bg-card px-3 py-2 md:flex-row md:flex-wrap md:items-center md:justify-between">
+      <p className="text-xs tabular-nums text-muted-foreground" role="status">
+        {rangeEnd < rangeStart || totalItems === 0 ? `0 ${itemLabel} visibles` : `${rangeStart}–${rangeEnd} de ${totalItems} ${itemLabel}`}
       </p>
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+      <div className="flex flex-wrap items-center justify-between gap-2 sm:justify-end">
         {pageSize !== undefined && pageSizeOptions && onPageSizeChange ? (
           <div className="flex items-center gap-2">
             <Label htmlFor={pageSizeId} className="text-sm text-muted-foreground">
               Por página
             </Label>
             <Select value={String(pageSize)} onValueChange={(value) => onPageSizeChange(Number(value))}>
-              <SelectTrigger id={pageSizeId} className="w-[96px]">
+              <SelectTrigger id={pageSizeId} className="h-11 w-[80px] md:h-9">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -66,20 +66,22 @@ export function DataTablePagination({
             type="button"
             variant="outline"
             size="icon"
-            aria-label="Pagina anterior"
+            className="h-11 w-11 md:h-9 md:w-9"
+            aria-label="Página anterior"
             onClick={() => onPageChange(Math.max(1, page - 1))}
             disabled={page <= 1}
           >
             <ChevronLeft className="h-4 w-4" />
           </Button>
-          <span className="min-w-24 text-center text-sm text-muted-foreground">
+          <span className="min-w-[5rem] text-center text-xs tabular-nums text-muted-foreground">
             Página {page} de {totalPages}
           </span>
           <Button
             type="button"
             variant="outline"
             size="icon"
-            aria-label="Pagina siguiente"
+            className="h-11 w-11 md:h-9 md:w-9"
+            aria-label="Página siguiente"
             onClick={() => onPageChange(Math.min(totalPages, page + 1))}
             disabled={page >= totalPages}
           >

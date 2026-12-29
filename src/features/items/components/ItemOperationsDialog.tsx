@@ -1,4 +1,4 @@
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { EntityDialog } from "@/components/common/EntityDialog";
 import { Button } from "@/components/ui/button";
@@ -14,16 +14,20 @@ import { previewListPrice, registerItemStockEntry, type ItemListSnapshot, type S
 import { validateSaleQuantity, normalizeSaleUnit } from "@/lib/stock-quantity";
 import { calculateGrossMargin } from "@/features/price-lists/margin";
 import { formatDateTime } from "@/lib/formatters";
+import { ItemReadOnlyDetails } from "./ItemReadOnlyDetails";
 
 const money = (value: number | null | undefined) => value == null ? "Sin dato" : value.toLocaleString("es-AR", { style: "currency", currency: "ARS" });
 
 type Props = {
   item: Item; companyId: string; userId: string; canPrice: boolean; canPriceEdit: boolean; canStock: boolean; canStockEdit: boolean;
   stock: number | undefined; rounding: PriceRoundingConfig; onClose: () => void;
+  canReadAliases?: boolean; onEdit?: () => void;
 };
 
-export function ItemOperationsDialog({ item, companyId, userId, canPrice, canPriceEdit, canStock, canStockEdit, stock, rounding, onClose }: Props) {
+export function ItemOperationsDialog({ item, companyId, userId, canPrice, canPriceEdit, canStock, canStockEdit, stock, rounding, onClose, canReadAliases = false, onEdit }: Props) {
   const qc = useQueryClient();
+  const operationsRef = useRef<HTMLDivElement>(null);
+  const detailsRef = useRef<HTMLDivElement>(null);
   const key = ["item-operational-sheet", companyId, item.id] as const;
   const [costDraft, setCostDraft] = useState("");
   const [priceDraft, setPriceDraft] = useState<{listId: string; value: string; manual: boolean} | null>(null);
@@ -108,6 +112,13 @@ export function ItemOperationsDialog({ item, companyId, userId, canPrice, canPri
     }, "Entrada de stock registrada.");
   }
   const hasDraft = Boolean(costDraft || priceDraft || quantity);
+  const hasUnsavedDraft = Boolean(costDraft || priceDraft || (quantity && !attempt));
+  useEffect(() => {
+    if (!hasUnsavedDraft) return;
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ""; };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [hasUnsavedDraft]);
   const [confirmClose, setConfirmClose] = useState(false);
   function close(force = false) {
     if (busy) return;
@@ -117,19 +128,31 @@ export function ItemOperationsDialog({ item, companyId, userId, canPrice, canPri
   return (
     <EntityDialog open onOpenChange={open => { if (!open) close(); }}
       title={item.name} description={`${item.sku} · ${item.unit} · La ficha está guardada. Cada operación se confirma por separado.`}
-      contentClassName="sm:max-w-4xl" footer={<>
+      contentClassName="sm:max-w-[1040px]" mobileFullScreen focusHeading busy={busy} footer={<>
+        {!confirmClose && onEdit && <Button className="mr-auto" variant="outline" disabled={busy || hasDraft} onClick={onEdit}>Editar ficha</Button>}
         {confirmClose && <p role="alert" className="mr-auto text-sm text-muted-foreground">Hay datos pendientes. {attempt ? "La entrada pendiente se conservará para verificar al volver." : "Los valores sin guardar se perderán."}</p>}
         {confirmClose && <Button variant="outline" disabled={busy} onClick={() => setConfirmClose(false)}>Continuar editando</Button>}
         <Button disabled={busy} onClick={() => close(confirmClose)}>{confirmClose ? "Salir de ficha" : "Terminar"}</Button>
       </>}>
-      <div className="space-y-6">
+      <div className="space-y-4">
         {error && <div role="alert" className="rounded-lg border border-destructive p-3 text-sm text-destructive">{error}</div>}
         {success && <div role="status" className="rounded-lg border p-3 text-sm">{success}</div>}
+        <div className="flex flex-wrap items-start justify-between gap-2 lg:hidden">
+          <div className="space-y-1 text-sm">
+            {canStock && <p><span className="text-muted-foreground">Stock: </span><strong>{stock == null ? "Sin dato" : `${stock.toLocaleString("es-AR")} ${item.unit}`}</strong></p>}
+            {canPrice && <p><span className="text-muted-foreground">Costo base: </span><strong>{prices.isLoading ? "Consultando…" : prices.isError ? "Sin verificar" : money(currentCost)}</strong></p>}
+          </div>
+          {(canPrice || canStock) && <Button variant="outline" className="min-h-11" onClick={() => operationsRef.current?.scrollIntoView({ block: "start" })}>Ver operaciones</Button>}
+        </div>
+        <div className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
+        <div ref={detailsRef} className="min-w-0"><ItemReadOnlyDetails item={item} companyId={companyId} canReadAliases={canReadAliases} /></div>
+        <div ref={operationsRef} className="min-w-0 space-y-6 lg:border-l lg:pl-6">
+        <Button variant="outline" className="min-h-11 lg:hidden" onClick={() => detailsRef.current?.scrollIntoView({ block: "start" })}>Ver datos del producto</Button>
         <section className="space-y-3">
           <h3 className="text-lg font-semibold">Costo y precios de venta</h3>
           {!canPrice ? <p className="text-sm text-muted-foreground">Sin permiso para consultar precios.</p> : prices.isLoading ? <p role="status" className="text-sm">Cargando precios…</p> : prices.isError ? <div role="alert"><p>No se pudieron consultar los precios.</p><Button variant="outline" onClick={() => void prices.refetch()}>Reintentar</Button></div> : <>
             <div className="flex flex-wrap items-end gap-3 rounded-lg border p-3">
-              <div className="mr-auto"><p className="text-sm text-muted-foreground">Costo base vigente</p><p className="font-semibold tabular-nums">{money(currentCost)}</p></div>
+              <div className="mr-auto"><p className="text-sm text-muted-foreground">Costo base vigente / {item.unit}</p><p className="font-semibold tabular-nums">{money(currentCost)}</p></div>
               {canPriceEdit && item.is_active && <><div className="space-y-1"><Label htmlFor="item-new-cost">Nuevo costo</Label><Input id="item-new-cost" type="number" min={0} step="any" value={costDraft} disabled={busy} onChange={e => setCostDraft(e.target.value)} /></div><Button data-ux-control="items.cost" disabled={busy || parsedCost === null} onClick={() => void saveCost()}>Guardar costo</Button></>}
             </div>
             {parsedCost !== null && <p role="status" className="text-sm text-muted-foreground">Vista previa de fórmulas con el nuevo costo. Los precios particulares se conservan. Las listas pendientes no son precios definitivos.</p>}
@@ -140,10 +163,11 @@ export function ItemOperationsDialog({ item, companyId, userId, canPrice, canPri
               const editing = priceDraft?.listId === row.price_list_id;
               return <div key={row.price_list_id} className="space-y-2 border-b pb-3">
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div><p className="font-medium">{row.price_lists.name}</p><p className="text-xs text-muted-foreground">Flete {row.price_lists.flete_pct}% · Ganancia {row.price_lists.utilidad_pct}% · IVA {row.price_lists.impuesto_pct}%</p></div>
+                  <div><p className="font-medium">{row.price_lists.name}</p><p className="text-xs text-muted-foreground">Flete {row.price_lists.flete_pct}% · Ganancia {row.price_lists.utilidad_pct}% · IVA {row.price_lists.impuesto_pct}% · ARS / {item.unit}</p></div>
                   <div className="text-right"><p className="font-semibold tabular-nums">{money(saved.price)}</p><p className="text-xs text-muted-foreground">{saved.isProductOverride ? "Particular" : "Fórmula"}{row.needs_recalculation ? " · Pendiente de recálculo" : ""}</p><p className="text-xs text-muted-foreground">Margen neto {margin === null ? "sin dato" : `${margin.toFixed(1)}%`}</p></div>
                   {canPriceEdit && item.is_active && !editing && <Button size="sm" variant="outline" disabled={busy || priceDraft !== null} onClick={() => setPriceDraft({ listId: row.price_list_id, value: row.final_price_override == null ? "" : String(row.final_price_override), manual: row.manual_price_enabled })}>Cambiar precio</Button>}
                 </div>
+                <p className="text-xs text-muted-foreground">Fórmula de lista: {money(row.calculated_price)}{row.needs_recalculation ? " · Pendiente" : ""}</p>
                 {preview && <p className="text-sm">Proyectado: <strong>{money(preview.effective)}</strong> · {preview.isManual ? "Particular protegido" : `Fórmula ${money(preview.formula)}`} · Margen neto {preview.margin === null ? "sin dato" : `${preview.margin.toFixed(1)}%`}</p>}
                 {editing && priceDraft && <div className="flex flex-wrap items-end gap-2 rounded-lg bg-muted/40 p-3">
                   <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={priceDraft.manual} disabled={busy} onChange={e => setPriceDraft({...priceDraft, manual: e.target.checked})}/> Precio particular</label>
@@ -175,6 +199,8 @@ export function ItemOperationsDialog({ item, companyId, userId, canPrice, canPri
             </div>}
           </>}
         </section>
+        </div>
+        </div>
       </div>
     </EntityDialog>
   );

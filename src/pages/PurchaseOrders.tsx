@@ -1,3 +1,4 @@
+import { isOneOf, tablePreferenceScope, useScopedTablePreference } from "@/hooks/useScopedTablePreference";
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { ColumnDef } from "@tanstack/react-table";
@@ -45,15 +46,16 @@ const money = (currency: string, value: number) =>
 type PendingAction = { order: SupplierPurchaseOrder; action: "SENT" | "CANCELLED" | "DELETE" };
 
 export default function PurchaseOrders() {
-  const { currentCompany } = useAuth();
+  const { currentCompany, user } = useAuth();
+  const preferences = tablePreferenceScope("purchase-orders", currentCompany?.id, user?.id);
   const { toast } = useToast();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
   const [search, setSearch] = useState("");
-  const [status, setStatus] = useState<PurchaseOrderStatus | "ALL">("ALL");
+  const [status, setStatus] = useScopedTablePreference<PurchaseOrderStatus | "ALL">(preferences, "status", "ALL", isOneOf(["ALL", "DRAFT", "SENT", "CANCELLED"] as const));
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(20);
+  const [pageSize, setPageSize] = useScopedTablePreference<number>(preferences, "page-size", 20, isOneOf([20, 50, 100]));
   const [draftNotes, setDraftNotes] = useState("");
   const [draftQuantities, setDraftQuantities] = useState<Record<string, number>>({});
   const [confirmation, setConfirmation] = useState<PendingAction | null>(null);

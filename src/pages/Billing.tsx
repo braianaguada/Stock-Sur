@@ -1,3 +1,4 @@
+import { isOneOf, tablePreferenceScope, useScopedTablePreference } from "@/hooks/useScopedTablePreference";
 import { useMemo, useState } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { AppLayout } from "@/components/AppLayout";
@@ -66,14 +67,15 @@ function formatRemitoReference(remito?: { point_of_sale: number; document_number
 }
 
 export default function BillingPage() {
-  const { roles, currentCompany, companyRoleCodes, companyPermissionCodes } = useAuth();
+  const { roles, currentCompany, companyRoleCodes, companyPermissionCodes, user } = useAuth();
+  const preferences = tablePreferenceScope("billing", currentCompany?.id, user?.id);
   const { toast } = useToast();
   const [selectedDocumentId, setSelectedDocumentId] = useState<string | null>(null);
   const [authorizeDialogDocument, setAuthorizeDialogDocument] = useState<BillingDocumentRow | null>(null);
   const [creditNoteDialogDocument, setCreditNoteDialogDocument] = useState<BillingDocumentRow | null>(null);
   const [resetDialogDocument, setResetDialogDocument] = useState<BillingDocumentRow | null>(null);
-  const [statusFilter, setStatusFilter] = useState<BillingDocumentRow["fiscal_status"] | "ALL">("ALL");
-  const [typeFilter, setTypeFilter] = useState<BillingDocumentRow["invoice_type"] | "ALL">("ALL");
+  const [statusFilter, setStatusFilter] = useScopedTablePreference<BillingDocumentRow["fiscal_status"] | "ALL">(preferences, "status", "ALL", isOneOf(["ALL", ...(Object.keys(STATUS_LABEL) as BillingDocumentRow["fiscal_status"][])]));
+  const [typeFilter, setTypeFilter] = useScopedTablePreference<BillingDocumentRow["invoice_type"] | "ALL">(preferences, "type", "ALL", isOneOf(["ALL", "FACTURA_A", "FACTURA_B", "NOTA_CREDITO_B"] as const));
   const [search, setSearch] = useState("");
   const billingAccessContext = { companyRoleCodes, companyPermissionCodes };
   const hasBillingAccess = canViewBilling(roles, billingAccessContext);

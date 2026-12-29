@@ -20,7 +20,7 @@ export function PageContainer({
   className?: string;
 }) {
   return (
-    <div className={cn("mx-auto w-full", pageWidthClasses[archetype], className)}>
+    <div className={cn("mx-auto min-w-0 w-full max-w-full", pageWidthClasses[archetype], className)}>
       {children}
     </div>
   );
@@ -80,8 +80,8 @@ export function PageHeader(props: {
 
   return (
     <section data-variant={variant} className={cn("page-hero", divider && "border-b", className)}>
-      <div className="relative flex flex-col gap-3 lg:flex-row lg:flex-wrap lg:items-center lg:justify-between">
-        <div className="min-w-0 space-y-2 lg:min-w-[min(100%,24rem)] lg:flex-1">
+      <div className="relative flex flex-row flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0 flex-1 basis-40 space-y-2 lg:min-w-[min(100%,24rem)] lg:flex-1">
           {eyebrow ? <div className="page-eyebrow">{eyebrow}</div> : null}
           <div className="space-y-1">
             <h1 className="page-title">{title}</h1>
@@ -93,7 +93,7 @@ export function PageHeader(props: {
           ) : null}
         </div>
         {actions ? (
-          <div className="flex min-w-0 w-full flex-wrap items-center gap-2 sm:w-auto lg:max-w-full lg:justify-end">{actions}</div>
+          <div className="page-actions flex min-w-0 max-w-full flex-wrap items-center gap-2 lg:justify-end">{actions}</div>
         ) : null}
       </div>
     </section>

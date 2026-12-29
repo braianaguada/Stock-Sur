@@ -1,5 +1,7 @@
-import { useRef, useState } from "react";
-import { ConfirmDeleteDialog } from "@/components/common/ConfirmDeleteDialog";
+import { useId } from "react";
+import { UnsavedChangesDialog } from "@/components/common/UnsavedChangesDialog";
+import { useDialogDiscardGuard } from "@/hooks/use-dialog-discard-guard";
+import { EntityFormActions } from "@/components/common/EntityFormActions";
 import { ChevronDown } from "lucide-react";
 import { EntityDialog } from "@/components/common/EntityDialog";
 import { Button } from "@/components/ui/button";
@@ -31,23 +33,18 @@ export function SupplierFormDialog(props: {
     onSubmit,
   } = props;
 
-  const [confirmDiscard, setConfirmDiscard] = useState(false);
-  const baseline = useRef({ open: false, snapshot: "" });
-  if (open && !baseline.current.open) baseline.current.snapshot = JSON.stringify(form);
-  baseline.current.open = open;
-  const requestClose = (next: boolean) => {
-    if (next) { onOpenChange(true); return; }
-    if (isSaving) return;
-    if (baseline.current.snapshot !== JSON.stringify(form)) setConfirmDiscard(true);
-    else onOpenChange(false);
-  };
+  const formId = useId();
+  const guard = useDialogDiscardGuard({ open, snapshot: JSON.stringify(form), busy: isSaving, onClose: () => onOpenChange(false) });
+  const requestClose = (next: boolean) => { if (next) onOpenChange(true); else guard.requestClose(); };
   return (
     <><EntityDialog
       open={open}
       onOpenChange={requestClose}
       title={editingName ? "Editar proveedor" : "Nuevo proveedor"}
+      busy={isSaving} mobileFullScreen
+      footer={<EntityFormActions formId={formId} onCancel={guard.requestClose} isSaving={isSaving} disabled={!form.name.trim()} showRequired />}
     >
-        <form
+        <form id={formId}
           onSubmit={(event) => {
             event.preventDefault();
             if (!isSaving && form.name.trim()) onSubmit();
@@ -129,12 +126,7 @@ export function SupplierFormDialog(props: {
               </div>
             </CollapsibleContent>
           </Collapsible>
-          <div className="flex justify-end gap-2"><Button type="button" variant="outline" onClick={() => requestClose(false)} disabled={isSaving}>Cancelar</Button>
-            <Button type="submit" disabled={isSaving || !form.name.trim()}>
-              {isSaving ? "Guardando..." : "Guardar"}
-            </Button>
-          </div>
-        </form>
-    </EntityDialog><ConfirmDeleteDialog open={open && confirmDiscard} onOpenChange={setConfirmDiscard} title="¿Descartar cambios?" description="Los datos modificados no se guardaron." confirmLabel="Descartar" cancelLabel="Seguir editando" onConfirm={() => { setConfirmDiscard(false); onOpenChange(false); }} /></>
+          </form>
+    </EntityDialog><UnsavedChangesDialog open={guard.confirmOpen} onOpenChange={guard.setConfirmOpen} onDiscard={guard.discard} /></>
   );
 }

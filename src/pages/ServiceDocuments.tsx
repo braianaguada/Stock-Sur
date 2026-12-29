@@ -1,3 +1,4 @@
+import { isOneOf, tablePreferenceScope, useScopedTablePreference } from "@/hooks/useScopedTablePreference";
 import { UnsavedChangesDialog } from "@/components/common/UnsavedChangesDialog";
 import { useDialogDiscardGuard } from "@/hooks/use-dialog-discard-guard";
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
@@ -84,7 +85,8 @@ type PendingConfirmation =
   | { kind: "append-ai"; params: AiSuggestionApplyParams };
 
 export default function ServiceDocumentsPage() {
-  const { currentCompany, companyRoleCodes, companyPermissionCodes } = useAuth();
+  const { currentCompany, companyRoleCodes, companyPermissionCodes, user } = useAuth();
+  const preferences = tablePreferenceScope("service-documents", currentCompany?.id, user?.id);
   const { settings } = useCompanyBrand();
   const { toast } = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -115,7 +117,7 @@ export default function ServiceDocumentsPage() {
   const [actionDocument, setActionDocument] = useState<ServiceDocument | null>(null);
   const [pendingConfirmation, setPendingConfirmation] = useState<PendingConfirmation | null>(null);
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState<(typeof SERVICE_PAGE_SIZE_OPTIONS)[number]>(10);
+  const [pageSize, setPageSize] = useScopedTablePreference(preferences, "page-size", 10, isOneOf(SERVICE_PAGE_SIZE_OPTIONS));
 
   const { customers, documents, selectedDocument, selectedLines, selectedAttachments, selectedEvents, eventUserNamesById, isLoading, documentsError, refetchDocuments, isDetailLoading, detailError } = useServiceDocuments({
     companyId: currentCompany?.id ?? null,

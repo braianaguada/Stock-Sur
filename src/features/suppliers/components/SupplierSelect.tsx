@@ -4,13 +4,13 @@ import { supabase } from '@/integrations/supabase/client';
 import { Input } from '@/components/ui/input';
 
 type Supplier = { id: string; name: string; address: string | null };
-type Props = { companyId: string; value: string; onChange: (id: string, name: string, address: string) => void };
+type Props = { inputId?: string; inputLabel?: string; companyId: string; value: string; onChange: (id: string, name: string, address: string) => void };
 
 export function SupplierSelect(props: Props) {
   return <SupplierCombobox key={props.companyId} {...props} />;
 }
 
-function SupplierCombobox({ companyId, value, onChange }: Props) {
+function SupplierCombobox({ companyId, value, onChange, inputId, inputLabel }: Props) {
   const listId = useId();
   const [search, setSearch] = useState('');
   const [open, setOpen] = useState(false);
@@ -41,7 +41,7 @@ function SupplierCombobox({ companyId, value, onChange }: Props) {
   return <div className="relative space-y-2" onBlur={event => {
     if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOpen(false);
   }}>
-    <Input role="combobox" aria-label="Proveedor asociado" aria-autocomplete="list" aria-expanded={open}
+    <Input id={inputId} role="combobox" aria-label={inputLabel ?? "Proveedor asociado"} aria-autocomplete="list" aria-expanded={open}
       aria-controls={listId} aria-activedescendant={open ? `${listId}-${active}` : undefined}
       placeholder={selected.isLoading ? 'Cargando proveedor...' : 'Seleccionar proveedor'}
       value={open ? search : selected.data?.name ?? ''}

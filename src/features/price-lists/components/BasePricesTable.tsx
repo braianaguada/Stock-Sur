@@ -69,7 +69,7 @@ export function BasePricesTable({
     {
       accessorKey: "sku",
       header: () => "SKU",
-      cell: ({ row }) => <OverflowTooltip text={row.original.sku} className="block truncate font-mono text-xs" />,
+      cell: ({ row }) => <OverflowTooltip text={row.original.sku} className="block break-all font-mono text-xs" />,
       meta: {
         className: "w-[130px]",
       },
@@ -197,7 +197,7 @@ export function BasePricesTable({
           columns={columns}
           data={rows}
           emptyMessage="No hay productos para mostrar."
-          className="table-fixed min-w-[1780px]"
+          className="table-auto min-w-[1780px]"
           columnVisibility={columnVisibility}
           getRowId={(row) => row.item_id}
           density="compact"

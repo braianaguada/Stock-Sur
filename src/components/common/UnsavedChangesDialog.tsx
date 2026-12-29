@@ -13,7 +13,7 @@ export function UnsavedChangesDialog({ open, onOpenChange, onDiscard }: {
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>Seguir editando</AlertDialogCancel>
-          <AlertDialogAction onClick={onDiscard}>Descartar cambios</AlertDialogAction>
+          <AlertDialogAction className="bg-destructive text-destructive-foreground hover:bg-destructive/90" onClick={onDiscard}>Descartar cambios</AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

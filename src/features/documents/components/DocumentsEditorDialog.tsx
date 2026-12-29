@@ -1,7 +1,7 @@
 import { UnsavedChangesDialog } from "@/components/common/UnsavedChangesDialog";
 import { useDialogDiscardGuard } from "@/hooks/use-dialog-discard-guard";
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
-import { Percent, Search, Trash2, ChevronDown, ChevronUp } from "lucide-react";
+import { Percent, Search, Trash2, ChevronDown, ChevronUp, Plus, Link2 } from "lucide-react";
 import { Loader2 } from "lucide-react";
 import { EntityDialog } from "@/components/common/EntityDialog";
 import { ClearableSearchInput } from "@/components/common/ClearableSearchInput";
@@ -28,6 +28,9 @@ import { calculatePriceFromCostBase, changeDocumentRecipientType, changeRemitoUs
 import { type ItemSearchAliasRecord, rankNaturalItemSearch } from "@/features/items/search";
 
 import { customerPaymentTerms } from "../lib/payment-terms";
+import { createManualBudgetLine, MANUAL_BUDGET_DESCRIPTION_LIMIT, MANUAL_BUDGET_LINE_LIMIT, MANUAL_PRICE_LIST_VALUE, validateDraftDocumentLines, quotedLineTotal } from "../lib/manual-budget-lines";
+import { SALE_UNIT_OPTIONS } from "@/lib/stock-quantity";
+import { getErrorMessage } from "@/lib/errors";
 
 type CustomerOption = {
   account_due_days?: number | null;
@@ -83,6 +86,7 @@ interface DocumentsEditorDialogProps {
   combos: ComboOption[];
   onPriceListChange: (priceListId: string) => void;
   onAddItem: (itemId: string) => void;
+  onLinkManualLine?: (index: number, itemId: string) => boolean;
   onAddCombo: (comboId: string, quantity: number) => void;
   removeLine: (idx: number) => void;
   onSubmit: (intent: DocumentDraftSubmissionIntent, shareAfterIssue?: true) => void;
@@ -164,6 +168,7 @@ export function DocumentsEditorDialog({
   combos,
   onPriceListChange,
   onAddItem,
+  onLinkManualLine,
   onAddCombo,
   removeLine,
   onSubmit,
@@ -178,6 +183,12 @@ export function DocumentsEditorDialog({
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [submitAttempted, setSubmitAttempted] = useState(false);
   const [globalDiscount, setGlobalDiscount] = useState("");
+  const [linkingManualIndex, setLinkingManualIndex] = useState<number | null>(null);
+  const [lineValidationError, setLineValidationError] = useState<string | null>(null);
+  const isBudget = documentForm.doc_type === "PRESUPUESTO";
+  const manualCount = lines.filter(line => !line.item_id).length;
+  const canAddManualLine = isBudget && manualCount < MANUAL_BUDGET_LINE_LIMIT;
+  const cannotSubmit = isSubmitting || (!isBudget && !documentForm.price_list_id);
   const deferredItemSearch = useDeferredValue(itemSearch);
   const isReturn = documentForm.doc_type === "REMITO_DEVOLUCION";
   const isInternal = documentForm.doc_type === "REMITO" && documentForm.customer_kind === "INTERNO";
@@ -210,14 +221,15 @@ export function DocumentsEditorDialog({
   const filteredItems = useMemo(() => itemSearchResults.slice(0, 50), [itemSearchResults]);
   const filteredCombos = useMemo(() => {
     const query = deferredItemSearch.trim().toLowerCase();
-    if (!documentForm.price_list_id || query.length === 0) return [];
+    if (!documentForm.price_list_id || query.length === 0 || linkingManualIndex !== null) return [];
     return combos
       .filter((combo) => combo.is_active)
       .filter((combo) => [combo.name, combo.description ?? ""].join(" ").toLowerCase().includes(query))
       .slice(0, 6);
-  }, [combos, deferredItemSearch, documentForm.price_list_id]);
+  }, [combos, deferredItemSearch, documentForm.price_list_id, linkingManualIndex]);
 
   const updateLine = (index: number, patch: Partial<LineDraft>) => {
+    setLineValidationError(null);
     setLines((previousLines) =>
       previousLines.map((line, lineIndex) =>
         lineIndex === index ? { ...line, ...patch } : line,
@@ -226,8 +238,22 @@ export function DocumentsEditorDialog({
   };
 
   const handleAddItem = (itemId: string) => {
-    onAddItem(itemId);
+    if (linkingManualIndex !== null) {
+      if (!onLinkManualLine?.(linkingManualIndex, itemId)) return;
+      setLinkingManualIndex(null);
+    } else {
+      onAddItem(itemId);
+    }
     setItemSearch("");
+    setLineValidationError(null);
+  };
+
+  const addManualLine = (description = "") => {
+    if (!canAddManualLine) return;
+    setLines(previous => [...previous, createManualBudgetLine(description)]);
+    setItemSearch("");
+    setLinkingManualIndex(null);
+    setLineValidationError(null);
   };
 
   const handleAddCombo = (comboId: string) => {
@@ -252,7 +278,11 @@ export function DocumentsEditorDialog({
   };
 
   useEffect(() => {
-    if (!open) setSubmitAttempted(false);
+    if (!open) {
+      setSubmitAttempted(false);
+      setLinkingManualIndex(null);
+      setLineValidationError(null);
+    }
   }, [open]);
 
   const submitWithIntent = (intent: DocumentDraftSubmissionIntent, shareAfterIssue?: true) => {
@@ -262,6 +292,10 @@ export function DocumentsEditorDialog({
       return;
     }
 
+    if (manualCount > 0) {
+      try { validateDraftDocumentLines(lines, documentForm); }
+      catch (error) { setLineValidationError(getErrorMessage(error)); return; }
+    }
     if (shareAfterIssue) onSubmit(intent, true);
     else onSubmit(intent);
   };
@@ -305,12 +339,17 @@ export function DocumentsEditorDialog({
           <Collapsible open={detailsOpen} onOpenChange={setDetailsOpen}>
             <div className="p-3 grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3 items-end">
               <div className="space-y-1">
-                <Label>Lista de precios *</Label>
-                <Select value={documentForm.price_list_id} onValueChange={onPriceListChange}>
-                  <SelectTrigger className="h-9">
+                <Label>{isBudget ? "Lista de precios (opcional)" : "Lista de precios *"}</Label>
+                <Select value={isBudget && !documentForm.price_list_id ? MANUAL_PRICE_LIST_VALUE : documentForm.price_list_id} onValueChange={(value) => {
+                  setLinkingManualIndex(null);
+                  setItemSearch("");
+                  onPriceListChange(value === MANUAL_PRICE_LIST_VALUE ? "" : value);
+                }}>
+                  <SelectTrigger className="h-9" aria-label="Lista de precios">
                     <SelectValue placeholder="Seleccionar lista" />
                   </SelectTrigger>
                   <SelectContent>
+                    {isBudget ? <SelectItem value={MANUAL_PRICE_LIST_VALUE}>Sin lista (presupuesto rápido)</SelectItem> : null}
                     {priceLists.map((priceList) => (
                       <SelectItem key={priceList.id} value={priceList.id}>
                         {priceList.name}
@@ -543,22 +582,48 @@ export function DocumentsEditorDialog({
           <div className="flex flex-col gap-1">
             <Label className="text-base">Productos ({lines.length})</Label>
             {isReturn ? <p className="text-sm text-muted-foreground">Ajusta las cantidades a devolver.</p> : null}
+            {isBudget ? (
+              <p className="text-sm text-muted-foreground">
+                Cotizá productos del catálogo o líneas manuales con precio final. No generan movimientos de stock.
+              </p>
+            ) : null}
+            {manualCount > 0 && isBudget ? (
+              <p className="text-sm text-muted-foreground" role="status">
+                {manualCount} {manualCount === 1 ? "línea sin vincular" : "líneas sin vincular"}. Para convertir a remito deberán vincularse al catálogo.
+              </p>
+            ) : null}
+            {lineValidationError ? <p role="alert" className="text-sm font-medium text-destructive">{lineValidationError}</p> : null}
           </div>
 
           <div className={isReturn ? "hidden" : "space-y-3"}>
-            <div className="w-full max-w-xl min-w-0">
+            {linkingManualIndex !== null ? (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-primary/30 bg-muted/20 px-3 py-2 text-sm">
+                <span>Vinculando línea {linkingManualIndex + 1}: buscá un producto del catálogo. Se conservará el precio manual.</span>
+                <Button type="button" variant="ghost" size="sm" onClick={() => { setLinkingManualIndex(null); setItemSearch(""); }}>Cancelar vínculo</Button>
+              </div>
+            ) : null}
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="w-full max-w-xl min-w-0 flex-1">
               <ClearableSearchInput
                 value={itemSearch}
                 onValueChange={setItemSearch}
-                placeholder="Buscar por SKU, nombre, alias, marca, modelo o atributos"
+                placeholder={isBudget && !documentForm.price_list_id ? "Escribí el producto a cotizar" : "Buscar por SKU, nombre, alias, marca, modelo o atributos"}
                 onKeyDown={(event) => {
-                  if (event.key === "Enter" && filteredItems.length > 0) {
+                  if (event.key === "Enter") {
                     event.preventDefault();
-                    handleAddItem(filteredItems[0].id);
+                    if (filteredItems.length > 0) handleAddItem(filteredItems[0].id);
+                    else if (isBudget && linkingManualIndex === null && itemSearch.trim()) addManualLine(itemSearch);
                   }
                 }}
               />
+              </div>
+              {isBudget && linkingManualIndex === null ? (
+                <Button type="button" variant="outline" onClick={() => addManualLine(itemSearch)} disabled={!canAddManualLine || isSubmitting}>
+                  <Plus className="mr-2 h-4 w-4" /> Agregar línea manual
+                </Button>
+              ) : null}
             </div>
+            {isBudget && !documentForm.price_list_id ? <p className="text-xs text-muted-foreground">Sin lista: ingresá descripción, unidad, cantidad y precio. Seleccioná una lista para buscar productos del catálogo.</p> : null}
             {filteredCombos.length > 0 ? (
               <div className="max-h-40 overflow-y-auto space-y-1 rounded-xl border border-border/70 bg-background/70 p-2">
                 <p className="px-1 text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">Combos</p>
@@ -617,7 +682,7 @@ export function DocumentsEditorDialog({
                           </div>
                         </div>
                         <Button type="button" size="sm" onClick={() => handleAddItem(item.id)}>
-                          {alreadyAdded ? "Sumar" : "Agregar"}
+                          {linkingManualIndex !== null ? "Vincular" : alreadyAdded ? "Sumar" : "Agregar"}
                         </Button>
                       </div>
                     );
@@ -626,7 +691,7 @@ export function DocumentsEditorDialog({
                 </div>
               ) : (
                 <div className="rounded-lg border border-dashed border-border/70 px-4 py-5 text-sm text-muted-foreground">
-                  No hay resultados para mostrar.
+                  {isBudget && linkingManualIndex === null ? "No hay productos de catálogo para mostrar. Podés agregarlo como línea manual." : "No hay resultados para mostrar."}
                 </div>
               )
             ) : null}
@@ -676,7 +741,7 @@ export function DocumentsEditorDialog({
                 <Search className="h-8 w-8 mb-3 text-muted-foreground/30" />
                 Todavia no hay productos agregados.
                 <br />
-                Usa el buscador para agregarlos.
+                {isBudget ? "Usá el buscador o agregá una línea manual." : "Usa el buscador para agregarlos."}
               </div>
             ) : (
               <div className="sticky top-0 z-20 hidden rounded-md border border-border/40 bg-muted/70 px-3 py-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground shadow-sm backdrop-blur-md xl:grid xl:grid-cols-[minmax(0,2.9fr)_100px_160px_120px_140px_128px_72px] xl:gap-3">
@@ -691,13 +756,34 @@ export function DocumentsEditorDialog({
             )}
 
             {lines.map((line, index) => {
-              const lockPrice = line.pricing_mode === "LIST_PRICE";
-              const lineTotal = line.quantity * line.unit_price;
+              const isManualLine = isBudget && !line.item_id;
+              const lockPrice = !isManualLine && line.pricing_mode === "LIST_PRICE";
+              const lineTotal = manualCount > 0 ? quotedLineTotal(line) : line.quantity * line.unit_price;
 
               return (
                 <div key={`${line.item_id ?? "manual"}-${index}`} className="group rounded-lg border border-border/70 bg-background/80 px-3 py-2 hover:border-border transition-colors">
                   <div className="grid gap-3 xl:grid-cols-[minmax(0,2.9fr)_100px_160px_120px_140px_128px_72px] xl:items-center">
                     <div className="min-w-0">
+                      {isManualLine ? (
+                        <div className="space-y-2">
+                          <Label htmlFor={`manual-line-description-${index}`} className="text-xs text-muted-foreground">Descripción</Label>
+                          <Input id={`manual-line-description-${index}`} aria-label={`Descripción línea manual ${index + 1}`} maxLength={MANUAL_BUDGET_DESCRIPTION_LIMIT}
+                            placeholder="Producto, marca, modelo o detalle" value={line.description}
+                            onChange={event => updateLine(index, { description: event.target.value })} />
+                          <div className="flex flex-wrap items-center gap-2">
+                            <CategoryBadge>Sin catálogo</CategoryBadge>
+                            <Select value={line.unit || "un"} onValueChange={unit => updateLine(index, { unit })}>
+                              <SelectTrigger aria-label={`Unidad línea manual ${index + 1}`} className="h-9 w-24"><SelectValue /></SelectTrigger>
+                              <SelectContent>{SALE_UNIT_OPTIONS.map(unit => <SelectItem key={unit} value={unit}>{unit}</SelectItem>)}</SelectContent>
+                            </Select>
+                            {onLinkManualLine ? <Button type="button" variant="ghost" size="sm" disabled={!documentForm.price_list_id || isSubmitting}
+                              title={!documentForm.price_list_id ? "Seleccioná una lista de precios" : undefined}
+                              onClick={() => { setLinkingManualIndex(index); setItemSearch(line.description); }}>
+                              <Link2 className="mr-1 h-4 w-4" /> Vincular al catálogo
+                            </Button> : null}
+                          </div>
+                        </div>
+                      ) : <>
                       <div className="text-sm font-semibold text-foreground leading-5 break-words">
                         {line.sku_snapshot ? `${line.sku_snapshot} | ` : ""}
                         {line.description}
@@ -719,12 +805,13 @@ export function DocumentsEditorDialog({
                           </span>
                         ) : null}
                       </div>
+                      </>}
                     </div>
 
                     <div className="space-y-1 xl:space-y-0">
                       <Label className="text-xs text-muted-foreground xl:hidden">Cantidad</Label>
                       <EditableNumberInput
-                        aria-label={`Cantidad de ${line.description}`}
+                        aria-label={isManualLine ? `Cantidad línea manual ${index + 1}` : `Cantidad de ${line.description}`}
                         className="h-9 text-sm"
                         type="number"
                         min={0.001}
@@ -736,7 +823,7 @@ export function DocumentsEditorDialog({
 
                     <div className="space-y-1 xl:space-y-0">
                       <Label className="text-xs text-muted-foreground xl:hidden">Modo de precio</Label>
-                      <Select
+                      {isManualLine ? <div className="text-sm text-muted-foreground">Precio manual</div> : <Select
                         value={line.pricing_mode}
                         onValueChange={(value) => {
                           const nextMode = value as LinePricingMode;
@@ -780,7 +867,7 @@ export function DocumentsEditorDialog({
                           <SelectItem value="MANUAL_MARGIN">{PRICING_MODE_LABEL.MANUAL_MARGIN}</SelectItem>
                           <SelectItem value="MANUAL_PRICE">{PRICING_MODE_LABEL.MANUAL_PRICE}</SelectItem>
                         </SelectContent>
-                      </Select>
+                      </Select>}
                     </div>
 
                     <div className="space-y-1 xl:space-y-0">
@@ -791,7 +878,7 @@ export function DocumentsEditorDialog({
                         type="number"
                         min={0}
                         step="any"
-                        disabled={line.pricing_mode !== "MANUAL_MARGIN"}
+                        disabled={isManualLine || line.pricing_mode !== "MANUAL_MARGIN"}
                         placeholder="N/A"
                         value={
                           line.pricing_mode === "MANUAL_MARGIN"
@@ -816,7 +903,7 @@ export function DocumentsEditorDialog({
                     <div className="space-y-1 xl:space-y-0">
                       <Label className="text-xs text-muted-foreground xl:hidden">Precio unitario</Label>
                       <EditableNumberInput
-                        aria-label={`Precio unitario de ${line.description}`}
+                        aria-label={isManualLine ? `Precio unitario línea manual ${index + 1}` : `Precio unitario de ${line.description}`}
                         className="h-9 text-sm"
                         type="number"
                         min={0}
@@ -845,7 +932,7 @@ export function DocumentsEditorDialog({
                         variant="ghost"
                         size="icon"
                         className="h-9 w-9 text-muted-foreground opacity-50 group-hover:opacity-100 hover:text-destructive hover:bg-destructive/10 transition-all"
-                        onClick={() => removeLine(index)}
+                        onClick={() => { setLinkingManualIndex(null); setLineValidationError(null); removeLine(index); }}
                         aria-label={`Eliminar línea ${index + 1}`}
                         title="Eliminar linea"
                       >
@@ -888,21 +975,21 @@ export function DocumentsEditorDialog({
           </div>
           <div className="flex flex-wrap items-center justify-end gap-2">
             <Button type="button" variant="ghost" size="sm" disabled={isSubmitting} onClick={guard.requestClose}>Cancelar</Button>
-            <Button data-ux-control="documents.save" type="submit" disabled={isSubmitting || priceLists.length === 0} variant="outline" size="sm">
+            <Button data-ux-control="documents.save" type="submit" disabled={cannotSubmit} variant="outline" size="sm">
               {isSubmitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
               {isSubmitting ? "Procesando..." : "Guardar borrador"}
             </Button>
             {!editingDocId && documentForm.doc_type === "PRESUPUESTO" && canSendBudget ? (
               <>
-                <Button data-ux-control="documents.submit" type="button" size="sm" disabled={isSubmitting || priceLists.length === 0} onClick={() => submitWithIntent("SEND_BUDGET")}>Emitir presupuesto</Button>
-                <Button data-ux-control="documents.submit" type="button" variant="outline" size="sm" disabled={isSubmitting || priceLists.length === 0} onClick={() => submitWithIntent("SEND_BUDGET", true)}>Emitir y compartir</Button>
+                <Button data-ux-control="documents.submit" type="button" size="sm" disabled={cannotSubmit} onClick={() => submitWithIntent("SEND_BUDGET")}>Emitir presupuesto</Button>
+                <Button data-ux-control="documents.submit" type="button" variant="outline" size="sm" disabled={cannotSubmit} onClick={() => submitWithIntent("SEND_BUDGET", true)}>Emitir y compartir</Button>
               </>
             ) : null}
             {documentForm.doc_type === "REMITO" && canIssueOnCreate ? (
               <Button
                 data-ux-control="documents.submit"
                 type="button"
-                disabled={isSubmitting || priceLists.length === 0}
+                disabled={cannotSubmit}
                 size="sm"
                 onClick={() => submitWithIntent("ISSUE_REMITO")}
               >

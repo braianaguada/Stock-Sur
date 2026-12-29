@@ -1,12 +1,11 @@
 import { normalizeSaleUnit } from "@/lib/stock-quantity";
-import { useEffect, useMemo, useState, useRef } from "react";
+import { useDeferredValue, useEffect, useMemo, useState, useRef } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import type { VisibilityState } from "@tanstack/react-table";
 import { supabase } from "@/integrations/supabase/client";
 import { AppLayout } from "@/components/AppLayout";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Input } from "@/components/ui/input";
 import {
   Select,
   SelectContent,
@@ -18,10 +17,10 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { ConfirmDeleteDialog } from "@/components/common/ConfirmDeleteDialog";
 import { CompanyAccessNotice } from "@/components/common/CompanyAccessNotice";
 import { useToast } from "@/hooks/use-toast";
-import { useSearch } from "@/hooks/useSearch";
+import { isOneOf, isShortCatalogSearch, tablePreferenceScope, useScopedTablePreference } from "@/hooks/useScopedTablePreference";
 import { useAuth } from "@/contexts/AuthContext";
 import { useCompanyBrand } from "@/contexts/company-brand-context";
-import { PackageX, Plus, Search } from "lucide-react";
+import { PackageX, Plus } from "lucide-react";
 import { cleanText, normalizeAlias } from "@/lib/clean";
 import { deleteByStrategy } from "@/lib/deleteStrategy";
 import { invalidateItemQueries, invalidatePricingQueries, invalidateStockQueries } from "@/lib/invalidate";
@@ -30,7 +29,7 @@ import { catalogPageKey, fetchCatalogPage } from "@/features/items/catalog-page"
 import { type Item, type ItemAlias, type ItemOperationalMeta } from "@/features/items/types";
 import { createItemForm, productDetailsPayload } from "@/features/items/form";
 import { validateItemCode } from "@/features/items/utils";
-import { FilterToolbar, PageContainer, PageHeader } from "@/components/ui/page";
+import { PageContainer, PageHeader } from "@/components/ui/page";
 import { Card } from "@/components/ui/card";
 import { DataTablePagination } from "@/components/data-table/DataTablePagination";
 import { ItemOperationsDialog } from "@/features/items/components/ItemOperationsDialog";
@@ -44,6 +43,7 @@ import {
 } from "@/features/items/components/ItemsDataTable";
 import { catalogOperationalMeta } from "@/features/items/item-operations";
 import { cn } from "@/lib/utils";
+import { ItemsListFilters } from "@/features/items/components/ItemsListFilters";
 import { CountBadge, MetricCard, MetricGrid } from "@/components/common/VisualSystem";
 
 const PAGE_SIZE_OPTIONS = [10, 50, 100, 200] as const;
@@ -68,8 +68,8 @@ const DEFAULT_ITEM_COLUMN_VISIBILITY: VisibilityState = {
   select: true,
 };
 const ITEM_COLUMN_OPTIONS: Array<{ id: keyof typeof DEFAULT_ITEM_COLUMN_VISIBILITY; label: string; hideable?: boolean }> = [
-  { id: "sku", label: "SKU" },
-  { id: "name", label: "Nombre" },
+  { id: "sku", label: "SKU", hideable: false },
+  { id: "name", label: "Nombre", hideable: false },
   { id: "stock", label: "Stock" },
   { id: "base_cost", label: "Costo base" },
   { id: "main_price", label: "Precio de venta" },
@@ -87,11 +87,15 @@ export default function ItemsPage() {
   const { currentCompany, user, companyPermissionCodes, roles, companyRoleCodes } = useAuth();
   const hasPermission = (code: string) => roles.includes("superadmin") || roles.includes("admin") || companyRoleCodes.includes("admin") || companyPermissionCodes.includes(code);
   const { settings: companySettings } = useCompanyBrand();
-  const { search, deferredSearch, setSearch, trimmedSearch } = useSearch();
-  const [statusFilter, setStatusFilter] = useState<"active" | "inactive" | "all">("active");
+  const preferences = tablePreferenceScope("items", currentCompany?.id, user?.id);
+  const [search, setSearch] = useScopedTablePreference(preferences, "search", "", isShortCatalogSearch);
+  const deferredScope = useDeferredValue(useMemo(() => ({ preferences, search }), [preferences, search]));
+  const deferredSearch = deferredScope.preferences === preferences ? deferredScope.search : search;
+  const trimmedSearch = deferredSearch.trim();
+  const [statusFilter, setStatusFilter] = useScopedTablePreference(preferences, "status", "active", isOneOf(["active", "inactive", "all"] as const));
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
   const [supplierFilter, setSupplierFilter] = useState<string>("all");
-  const [stockFilter, setStockFilter] = useState<"all" | "in_stock" | "no_stock">("all");
+  const [stockFilter, setStockFilter] = useScopedTablePreference(preferences, "stock", "all", isOneOf(["all", "in_stock", "no_stock"] as const));
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<Item | null>(null);
   const [duplicatingSourceSku, setDuplicatingSourceSku] = useState<string | null>(null);
@@ -101,12 +105,12 @@ export default function ItemsPage() {
   const [itemToDelete, setItemToDelete] = useState<Item | null>(null);
   const [aliasToDelete, setAliasToDelete] = useState<ItemAlias | null>(null);
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState<(typeof PAGE_SIZE_OPTIONS)[number]>(10);
-  const [sortBy, setSortBy] = useState<ItemSortField>("name");
-  const [sortDirection, setSortDirection] = useState<SortDirection>("asc");
+  const [pageSize, setPageSize] = useScopedTablePreference(preferences, "page-size", 10, isOneOf(PAGE_SIZE_OPTIONS));
+  const [sortBy, setSortBy] = useScopedTablePreference<ItemSortField>(preferences, "sort-by", "name", isOneOf(["sku", "name", "supplier", "brand", "model", "attributes", "category", "is_active", "created_at", "stock"] as const));
+  const [sortDirection, setSortDirection] = useScopedTablePreference<SortDirection>(preferences, "sort-direction", "asc", isOneOf(["asc", "desc"] as const));
   const [columnsOpen, setColumnsOpen] = useState(false);
   const [columnVisibility, setColumnVisibility] = useState<VisibilityState>(DEFAULT_ITEM_COLUMN_VISIBILITY);
-  const [columnsHydrated, setColumnsHydrated] = useState(false);
+  const [columnsHydratedKey, setColumnsHydratedKey] = useState<string | null>(null);
   const [draftHydratedKey, setDraftHydratedKey] = useState<string | null>(null);
   const [form, setForm] = useState(createItemForm);
   const [aliasSupplierId, setAliasSupplierId] = useState("");
@@ -124,7 +128,7 @@ export default function ItemsPage() {
   const activeScope = useRef(newItemDraftStorageKey);
   const runningSave = useRef(false);
   activeScope.current = newItemDraftStorageKey;
-  const itemTableColumnsStorageKey = `${ITEM_TABLE_COLUMNS_KEY}:${user?.id ?? "anonymous"}:${currentCompany?.id ?? "no-company"}`;
+  const itemTableColumnsStorageKey = currentCompany && user ? `${ITEM_TABLE_COLUMNS_KEY}:${user.id}:${currentCompany.id}` : null;
   const priceRoundingConfig = useMemo(() => ({
     enabled: companySettings.price_rounding_enabled,
     increment: companySettings.price_rounding_increment,
@@ -174,38 +178,30 @@ export default function ItemsPage() {
   }, [dialogOpen, draftHydratedKey, editingItem, form, newItemDraftStorageKey]);
 
   useEffect(() => {
-    setColumnsHydrated(false);
-    const raw = localStorage.getItem(itemTableColumnsStorageKey);
-    if (!raw) {
-      setColumnVisibility(DEFAULT_ITEM_COLUMN_VISIBILITY);
-      setColumnsHydrated(true);
-      return;
+    setColumnsHydratedKey(null);
+    let next = DEFAULT_ITEM_COLUMN_VISIBILITY;
+    if (itemTableColumnsStorageKey) {
+      try {
+        const raw = localStorage.getItem(itemTableColumnsStorageKey);
+        if (raw) {
+          const parsed: unknown = JSON.parse(raw);
+          if (parsed && typeof parsed === "object") {
+            const known = Object.entries(parsed).filter(([key, value]) => key in DEFAULT_ITEM_COLUMN_VISIBILITY && typeof value === "boolean");
+            next = { ...DEFAULT_ITEM_COLUMN_VISIBILITY, ...Object.fromEntries(known), actions: true, select: true, sku: true, name: true };
+          }
+        }
+      } catch { /* Optional table preference must not prevent loading items. */ }
     }
-
-    try {
-      const parsed = JSON.parse(raw) as VisibilityState;
-      setColumnVisibility({
-        ...DEFAULT_ITEM_COLUMN_VISIBILITY,
-        ...parsed,
-        actions: true,
-        select: true,
-      });
-      setColumnsHydrated(true);
-    } catch {
-      localStorage.removeItem(itemTableColumnsStorageKey);
-      setColumnVisibility(DEFAULT_ITEM_COLUMN_VISIBILITY);
-      setColumnsHydrated(true);
-    }
+    setColumnVisibility(next);
+    setColumnsHydratedKey(itemTableColumnsStorageKey);
   }, [itemTableColumnsStorageKey]);
 
   useEffect(() => {
-    if (!columnsHydrated) return;
-    localStorage.setItem(itemTableColumnsStorageKey, JSON.stringify({
-      ...columnVisibility,
-      actions: true,
-      select: true,
-    }));
-  }, [columnVisibility, columnsHydrated, itemTableColumnsStorageKey]);
+    if (!itemTableColumnsStorageKey || columnsHydratedKey !== itemTableColumnsStorageKey) return;
+    try {
+      localStorage.setItem(itemTableColumnsStorageKey, JSON.stringify({ ...columnVisibility, actions: true, select: true, sku: true, name: true }));
+    } catch { /* optional local preference */ }
+  }, [columnVisibility, columnsHydratedKey, itemTableColumnsStorageKey]);
 
   const catalogFilters = {
     search: trimmedSearch, status: statusFilter, category: categoryFilter,
@@ -255,7 +251,7 @@ export default function ItemsPage() {
   const categories = itemsQuery.data?.categories ?? [];
   const suppliers = itemsQuery.data?.suppliers ?? [];
 
-  const { data: aliases = [] } = useQuery({
+  const aliasesQuery = useQuery({
     queryKey: aliasQueryKey,
     enabled: !!editingItem && Boolean(currentCompany),
     queryFn: async () => {
@@ -269,6 +265,7 @@ export default function ItemsPage() {
       return data as ItemAlias[];
     },
   });
+  const aliases = useMemo(() => aliasesQuery.data ?? [], [aliasesQuery.data]);
   const rangeStart = visibleTotalItems === 0 ? 0 : (page - 1) * pageSize + 1;
   const rangeEnd = Math.min(page * pageSize, visibleTotalItems);
 
@@ -288,6 +285,8 @@ export default function ItemsPage() {
       [columnId]: checked,
       actions: true,
       select: true,
+      sku: true,
+      name: true,
     }));
   };
 
@@ -502,12 +501,21 @@ export default function ItemsPage() {
     onError: (e: Error) => toast({ title: "Error", description: e.message, variant: "destructive" }),
   });
 
+  const hasUnsavedEdit = dialogOpen && editingItem !== null && (newAlias.trim() !== "" || JSON.stringify(form) !== JSON.stringify(createItemForm(editingItem)));
+  useEffect(() => {
+    if (!hasUnsavedEdit) return;
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ""; };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [hasUnsavedEdit]);
+
   const closeItemForm = () => {
     setDialogOpen(false); setDiscardOpen(false); setDuplicatingSourceSku(null);
     if (newItemDraftStorageKey && !editingItem) sessionStorage.removeItem(newItemDraftStorageKey);
   };
 
   const openCreate = () => {
+    saveMutation.reset();
     if (newItemDraftStorageKey) {
       sessionStorage.removeItem(newItemDraftStorageKey);
     }
@@ -525,6 +533,7 @@ export default function ItemsPage() {
   };
 
   const openEdit = (item: Item) => {
+    saveMutation.reset();
     if (newItemDraftStorageKey) {
       sessionStorage.removeItem(newItemDraftStorageKey);
     }
@@ -538,6 +547,7 @@ export default function ItemsPage() {
   };
 
   const openDuplicate = (item: Item) => {
+    saveMutation.reset();
     if (newItemDraftStorageKey) {
       sessionStorage.removeItem(newItemDraftStorageKey);
     }
@@ -593,7 +603,7 @@ export default function ItemsPage() {
           )}
         />
 
-        <MetricGrid className="mb-6" columns={4}>
+        <MetricGrid columns={4}>
           <MetricCard label="Total ítems" value={(stockStats?.total ?? "—")} format="plain" />
           <MetricCard label="Activos en venta" value={(stockStats?.active ?? "—")} format="plain" tone="success" />
           <button
@@ -621,74 +631,12 @@ export default function ItemsPage() {
         </MetricGrid>
 
         <Collapsible open={columnsOpen} onOpenChange={setColumnsOpen}>
-          <FilterToolbar>
-            <div className="relative w-full md:max-w-sm">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-              <Input
-                aria-label="Buscar ítems"
-                placeholder="Buscar por SKU, nombre, marca, modelo, atributos, alias..."
-                className="pl-9"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-              />
-            </div>
-            <div className="w-full md:w-44">
-              <Select value={statusFilter} onValueChange={(value) => setStatusFilter(value as "active" | "inactive" | "all")}>
-                <SelectTrigger aria-label="Filtrar por estado">
-                  <SelectValue placeholder="Estado" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="active">Activos</SelectItem>
-                  <SelectItem value="inactive">Inactivos</SelectItem>
-                  <SelectItem value="all">Todos</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="w-full md:w-44">
-              <Select value={stockFilter} onValueChange={(value) => setStockFilter(value as "all" | "in_stock" | "no_stock")}>
-                <SelectTrigger aria-label="Filtrar por stock">
-                  <SelectValue placeholder="Stock" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">Todos los stocks</SelectItem>
-                  <SelectItem value="in_stock">Con stock</SelectItem>
-                  <SelectItem value="no_stock">Sin stock</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="w-full md:w-52">
-              <Select value={categoryFilter} onValueChange={setCategoryFilter}>
-                <SelectTrigger aria-label="Filtrar por categoría">
-                  <SelectValue placeholder="Categoría" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">Todas las categorías</SelectItem>
-                  {categories.map((category) => (
-                    <SelectItem key={category} value={category}>{category}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            {suppliers.length > 0 ? (
-              <div className="w-full md:w-52">
-                <Select value={supplierFilter} onValueChange={setSupplierFilter}>
-                  <SelectTrigger aria-label="Filtrar por proveedor">
-                    <SelectValue placeholder="Proveedor" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">Todos los proveedores</SelectItem>
-                    {suppliers.map((s) => (
-                      <SelectItem key={s} value={s}>{s}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            ) : null}
-            {hasActiveFilters ? (
-              <Button type="button" variant="ghost" onClick={clearFilters}>
-                Limpiar filtros
-              </Button>
-            ) : null}
+          <ItemsListFilters search={search} onSearchChange={setSearch}
+            criteria={{ status: statusFilter, stock: stockFilter, category: categoryFilter, supplier: supplierFilter }}
+            onChange={(next) => { setStatusFilter(next.status); setStockFilter(next.stock); setCategoryFilter(next.category); setSupplierFilter(next.supplier); }}
+            categories={categories} suppliers={suppliers}>
+            <CollapsibleTrigger asChild><Button variant="outline" type="button" className="hidden lg:inline-flex">Columnas</Button></CollapsibleTrigger>
+          </ItemsListFilters>
             {selectedItemIds.length > 0 ? (
               <div className="flex items-center gap-2 flex-wrap">
                 <div className="w-full md:w-52">
@@ -722,12 +670,7 @@ export default function ItemsPage() {
                 </Button>
               </div>
             ) : null}
-            <CollapsibleTrigger asChild>
-              <Button variant="outline" type="button">
-                Columnas
-              </Button>
-            </CollapsibleTrigger>
-          </FilterToolbar>
+
           <CollapsibleContent>
             <Card className="mt-3 space-y-3 border-border/70 p-4 shadow-none">
               <div className="flex flex-wrap items-center justify-between gap-3">
@@ -749,6 +692,7 @@ export default function ItemsPage() {
                   <label key={column.id} className="flex items-center gap-2 text-sm">
                     <Checkbox
                       checked={columnVisibility[column.id] !== false}
+                      disabled={column.hideable === false}
                       onCheckedChange={(checked) => toggleColumnVisibility(column.id, checked === true)}
                     />
                     <span>{column.label}</span>
@@ -769,9 +713,10 @@ export default function ItemsPage() {
           <ItemsDataTable
             items={visibleItems}
             isLoading={isLoading}
+            onClearFilters={hasActiveFilters ? clearFilters : undefined}
             pageSize={pageSize}
             selectedItemIds={selectedItemIds}
-            columnVisibility={columnVisibility}
+            columnVisibility={columnsHydratedKey === itemTableColumnsStorageKey ? columnVisibility : DEFAULT_ITEM_COLUMN_VISIBILITY}
             sortBy={sortBy}
             sortDirection={sortDirection}
             stockByItemId={stockByItemId}
@@ -811,11 +756,15 @@ export default function ItemsPage() {
         newAlias={newAlias}
         isSupplierCode={isSupplierCode}
         isSaving={saveMutation.isPending}
+        errorMessage={saveMutation.isError ? saveMutation.error.message : undefined}
+        aliasesError={aliasesQuery.isError}
+        aliasesLoading={aliasesQuery.isLoading}
+        onRetryAliases={() => void aliasesQuery.refetch()}
         onOpenChange={(open) => {
           if (saveMutation.isPending) return;
           if (open) { setDialogOpen(true); return; }
           const original = {...createItemForm(editingItem ?? undefined),initial_operation_id:form.initial_operation_id};
-          if (JSON.stringify(form) !== JSON.stringify(original)) { setDiscardOpen(true); return; }
+          if (newAlias.trim() || JSON.stringify(form) !== JSON.stringify(original)) { setDiscardOpen(true); return; }
           closeItemForm();
         }}
         onSubmit={() => {
@@ -838,6 +787,8 @@ export default function ItemsPage() {
           item={operationsItem.item}
           userId={user.id}
           companyId={operationsItem.companyId}
+          canReadAliases={hasPermission("items.view")}
+          onEdit={hasPermission("items.edit") ? () => { setOperationsItem(null); openEdit(operationsItem.item); } : undefined}
           canPrice={hasPermission("price_lists.view")}
           canPriceEdit={hasPermission("price_lists.edit")}
           canStock={hasPermission("stock.view")}
@@ -875,8 +826,9 @@ export default function ItemsPage() {
         onOpenChange={(open) => {
           if (!open) setItemToDelete(null);
         }}
-        title="Eliminar ítem"
-        description={itemToDelete ? `Esta acción eliminará "${itemToDelete.name}" de forma permanente.` : ""}
+        title="¿Desactivar ítem?"
+        confirmLabel="Desactivar ítem"
+        description={itemToDelete ? `Se desactivará "${itemToDelete.name}" y sus precios activos. Revisá el producto seleccionado antes de confirmar.` : ""}
         isPending={deleteMutation.isPending}
         onConfirm={() => {
           if (!itemToDelete) return;

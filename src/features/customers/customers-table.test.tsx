@@ -36,7 +36,7 @@ describe("customers table", () => {
     );
 
     expect(screen.getByText("Sistema legacy")).toBeInTheDocument();
-    expect(screen.getByText("Cliente ocasional / Consumidor Final")).toHaveClass("font-medium");
+    expect(screen.getByText("Cliente ocasional / Consumidor Final")).toHaveClass("font-semibold", "break-words");
     expect(screen.getByLabelText("Cliente ocasional no se edita desde Clientes")).toBeDisabled();
     expect(screen.getByLabelText("El cliente ocasional no tiene cuenta corriente")).toBeDisabled();
     expect(screen.getByLabelText("Cliente ocasional no se elimina desde Clientes")).toBeDisabled();

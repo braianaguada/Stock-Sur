@@ -25,10 +25,10 @@ export function DataTableColumnHeader({
     <button
       type="button"
       onClick={onToggleSort}
-      className={cn("inline-flex items-center gap-1 font-medium text-left hover:text-foreground", className)}
+      className={cn("inline-flex min-h-9 items-center gap-1 rounded-sm font-medium text-left hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", className)}
     >
       <span>{title}</span>
-      <Icon className="h-3.5 w-3.5" />
+      <Icon className={cn("h-3.5 w-3.5 shrink-0", !sorted && "opacity-45")} aria-hidden="true" />
     </button>
   );
 }

@@ -1,3 +1,5 @@
+import { DateRangeFields } from "@/components/common/ListFilterDialog";
+import { isDateFilter, isOneOf, tablePreferenceScope, useScopedTablePreference } from "@/hooks/useScopedTablePreference";
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { Archive, CheckCircle2, ClipboardList, Edit, ExternalLink, Eye, FilePlus2, Link2, PackageCheck, Plus, RotateCcw, Search, Trash2, Unlink, Wrench } from "lucide-react";
@@ -79,18 +81,19 @@ function JobStatusBadge({ status }: { status: ServiceJobListItem["status"] }) {
 
 export default function ServiceJobsPage() {
   const { currentCompany, user } = useAuth();
+  const preferences = tablePreferenceScope("service-jobs", currentCompany?.id, user?.id);
   const { toast } = useToast();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { settings: companySettings } = useCompanyBrand();
   const [search, setSearch] = useState("");
   const deferredSearch = useDeferredValue(search);
-  const [status, setStatus] = useState("ALL");
-  const [priority, setPriority] = useState("ALL");
-  const [archivedFilter, setArchivedFilter] = useState<"active" | "archived" | "all">("active");
+  const [status, setStatus] = useScopedTablePreference<string>(preferences, "status", "ALL", isOneOf(["ALL", ...SERVICE_JOB_STATUSES]));
+  const [priority, setPriority] = useScopedTablePreference<string>(preferences, "priority", "ALL", isOneOf(["ALL", ...SERVICE_JOB_PRIORITIES]));
+  const [archivedFilter, setArchivedFilter] = useScopedTablePreference(preferences, "visibility", "active", isOneOf(["active", "archived", "all"] as const));
   const [technicianId, setTechnicianId] = useState("ALL");
-  const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
+  const [from, setFrom] = useScopedTablePreference(preferences, "from", "", isDateFilter);
+  const [to, setTo] = useScopedTablePreference(preferences, "to", "", isDateFilter);
   const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
   const [jobDialogOpen, setJobDialogOpen] = useState(false);
   const [serviceDialogOpen, setServiceDialogOpen] = useState(false);
@@ -321,8 +324,7 @@ export default function ServiceJobsPage() {
               {SERVICE_JOB_PRIORITIES.map((value) => <SelectItem key={value} value={value}>{PRIORITY_LABEL[value]}</SelectItem>)}
             </SelectContent>
           </Select>
-          <Input aria-label="Desde" className="w-full md:w-40" type="date" value={from} onChange={(event) => setFrom(event.target.value)} />
-          <Input aria-label="Hasta" className="w-full md:w-40" type="date" value={to} onChange={(event) => setTo(event.target.value)} />
+          <DateRangeFields label="Período" className="w-full sm:w-auto sm:min-w-[18rem]" from={from} to={to} onFromChange={setFrom} onToChange={setTo} />
           {hasActiveFilters ? <Button type="button" variant="ghost" onClick={clearFilters}>Limpiar filtros</Button> : null}
         </FilterToolbar>
 

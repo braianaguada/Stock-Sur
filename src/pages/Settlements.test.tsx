@@ -276,15 +276,15 @@ describe("SettlementsPage", () => {
     expect(await screen.findByText("Cliente 1")).toBeInTheDocument();
     expect(screen.getByText("Cliente 10")).toBeInTheDocument();
     expect(screen.queryByText("Cliente 11")).not.toBeInTheDocument();
-    expect(screen.getByText("Mostrando 1-10 de 12 ingresos")).toBeInTheDocument();
-    expect(screen.getByText("Mostrando 1-10 de 12 egresos")).toBeInTheDocument();
+    expect(screen.getByText("1–10 de 12 ingresos")).toBeInTheDocument();
+    expect(screen.getByText("1–10 de 12 egresos")).toBeInTheDocument();
 
-    fireEvent.click(screen.getAllByRole("button", { name: "Pagina siguiente" })[0]);
+    fireEvent.click(screen.getAllByRole("button", { name: "Página siguiente" })[0]);
 
     expect(screen.getByText("Cliente 11")).toBeInTheDocument();
     expect(screen.queryByText("Cliente 1")).not.toBeInTheDocument();
-    expect(screen.getByText("Mostrando 11-12 de 12 ingresos")).toBeInTheDocument();
-    expect(screen.getByText("Mostrando 1-10 de 12 egresos")).toBeInTheDocument();
+    expect(screen.getByText("11–12 de 12 ingresos")).toBeInTheDocument();
+    expect(screen.getByText("1–10 de 12 egresos")).toBeInTheDocument();
     expect(screen.getByText("Egreso 1")).toBeInTheDocument();
   });
 

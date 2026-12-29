@@ -5,7 +5,6 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { AppLayout } from "@/components/AppLayout";
 import { CompanyAccessNotice } from "@/components/common/CompanyAccessNotice";
-import { ClearableSearchInput } from "@/components/common/ClearableSearchInput";
 import { DataTablePagination } from "@/components/data-table/DataTablePagination";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -16,6 +15,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useCompanyBrand } from "@/contexts/company-brand-context";
 import { useToast } from "@/hooks/use-toast";
 import { useSearch } from "@/hooks/useSearch";
+import { isDateFilter, isOneOf, tablePreferenceScope, useScopedTablePreference } from "@/hooks/useScopedTablePreference";
 import { getErrorMessage } from "@/lib/errors";
 import {
   canCloneBudgetToRemito,
@@ -31,9 +31,14 @@ import { openPrintWindow, writePrintWindow } from "@/lib/print";
 import { usePdfDownloadFeedback } from "@/components/common/PdfDownloadFeedback";
 import { choosePdfSaveTarget, savePrintHtmlAsPdf } from "@/lib/pdf-download";
 import { Copy, Link2, MessageCircle, Plus, Unlink } from "lucide-react";
-import { FilterToolbar, PageContainer, PageHeader } from "@/components/ui/page";
+import { PageContainer, PageHeader } from "@/components/ui/page";
 import { EMPTY_LINE } from "@/features/documents/constants";
+import { validateManualLineCatalogLink, quotedLinesTotal } from "@/features/documents/lib/manual-budget-lines";
+import { fetchBudgetConversionLines, type BudgetConversionLine } from "@/features/documents/lib/budget-conversion-links";
+import { BudgetConversionDialog } from "@/features/documents/components/BudgetConversionDialog";
+import { invalidateDocumentQueries } from "@/lib/invalidate";
 import { DocumentsDataTable } from "@/features/documents/components/DocumentsDataTable";
+import { DocumentsListFilters } from "@/features/documents/components/DocumentsListFilters";
 import {
   DocumentConfirmationDialog,
   type DocumentConfirmationTone,
@@ -144,12 +149,13 @@ export default function DocumentsPage() {
   );
 
   const { search, setSearch, trimmedSearch } = useSearch();
-  const [typeFilter, setTypeFilter] = useState<DocType | "ALL">("ALL");
-  const [statusFilter, setStatusFilter] = useState<DocStatus | "ALL">("ALL");
+  const preferences = tablePreferenceScope("documents", currentCompany?.id, user?.id);
+  const [typeFilter, setTypeFilter] = useScopedTablePreference<DocType | "ALL">(preferences, "type", "ALL", isOneOf(["ALL", "PRESUPUESTO", "REMITO", "REMITO_DEVOLUCION"] as const));
+  const [statusFilter, setStatusFilter] = useScopedTablePreference<DocStatus | "ALL">(preferences, "status", "ALL", isOneOf(["ALL", "BORRADOR", "ENVIADO", "APROBADO", "RECHAZADO", "EMITIDO", "ANULADO"] as const));
   const [customerFilter, setCustomerFilter] = useState("ALL");
   const [technicianFilter, setTechnicianFilter] = useState("ALL");
-  const [dateFrom, setDateFrom] = useState("");
-  const [dateTo, setDateTo] = useState("");
+  const [dateFrom, setDateFrom] = useScopedTablePreference(preferences, "date-from", "", isDateFilter);
+  const [dateTo, setDateTo] = useScopedTablePreference(preferences, "date-to", "", isDateFilter);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [detailOpen, setDetailOpen] = useState(false);
   const [selectedDocId, setSelectedDocId] = useState<string | null>(null);
@@ -170,13 +176,17 @@ export default function DocumentsPage() {
   };
   const [editingDocId, setEditingDocId] = useState<string | null>(null);
   const [documentsPage, setDocumentsPage] = useState(1);
-  const [documentsPageSize, setDocumentsPageSize] = useState<(typeof PAGE_SIZE_OPTIONS)[number]>(10);
+  const [documentsPageSize, setDocumentsPageSize] = useScopedTablePreference(preferences, "page-size", 10, isOneOf(PAGE_SIZE_OPTIONS));
   const { feedback: downloadFeedback, onSaved: onPdfSaved } = usePdfDownloadFeedback(currentCompany?.id ?? null);
   const [downloadingDocumentId, setDownloadingDocumentId] = useState<string | null>(null);
   const [draftForm, setDraftForm] = useState<DocumentFormState>(() =>
     buildEmptyDocumentForm(defaultPointOfSale),
   );
   const [lines, setLines] = useState<LineDraft[]>([]);
+  const [manualListSelected, setManualListSelected] = useState(false);
+  const [draftCompanyId, setDraftCompanyId] = useState<string | null>(null);
+  const [conversionCandidate, setConversionCandidate] = useState<{ companyId: string; document: DocRow; lines: BudgetConversionLine[] } | null>(null);
+  const conversionPreparing = useRef(false);
 
   const {
     customers,
@@ -242,7 +252,9 @@ export default function DocumentsPage() {
   const itemsById = useMemo(() => new Map(items.map((item) => [item.id, item])), [items]);
   const combosById = useMemo(() => new Map(combos.map((combo) => [combo.id, combo])), [combos]);
   const totalDraft = useMemo(
-    () => lines.reduce((accumulator, line) => accumulator + line.quantity * line.unit_price, 0),
+    () => lines.some(line => !line.item_id)
+      ? quotedLinesTotal(lines)
+      : lines.reduce((accumulator, line) => accumulator + line.quantity * line.unit_price, 0),
     [lines],
   );
   const applyRounding = useCallback(
@@ -283,9 +295,9 @@ export default function DocumentsPage() {
   }, [trimmedSearch, typeFilter, statusFilter, customerFilter, technicianFilter, dateFrom, dateTo, documentsPageSize, currentCompany?.id]);
 
   useEffect(() => {
-    if (draftForm.price_list_id || priceLists.length === 0) return;
+    if (!dialogOpen || editingDocId || manualListSelected || draftForm.price_list_id || priceLists.length === 0) return;
     setDraftForm((previousForm) => ({ ...previousForm, price_list_id: priceLists[0].id }));
-  }, [draftForm.price_list_id, priceLists]);
+  }, [dialogOpen, editingDocId, manualListSelected, draftForm.price_list_id, priceLists]);
 
 
   const syncLineWithPriceList = useCallback(
@@ -298,7 +310,7 @@ export default function DocumentsPage() {
       const item = itemsById.get(priceListRow.item_id);
       if (!item) return line;
 
-      return buildDocumentLineFromItem({
+      const syncedLine = buildDocumentLineFromItem({
         item,
         quantity: line.quantity,
         currentLine: line,
@@ -307,6 +319,8 @@ export default function DocumentsPage() {
         applyRounding: (price) => roundPrice(price, priceRoundingConfig),
         forceListPrice,
       });
+      return line.pricing_mode === "MANUAL_PRICE" && !forceListPrice
+        ? { ...syncedLine, description: line.description } : syncedLine;
     },
     [itemsById, priceByItem, priceRoundingConfig],
   );
@@ -324,16 +338,32 @@ export default function DocumentsPage() {
 
   const resetDraftForm = () => {
     setEditingDocId(null);
+    setDraftCompanyId(null);
+    setManualListSelected(false);
     setDraftForm(buildEmptyDocumentForm(defaultPointOfSale));
     setLines([]);
   };
 
+  useEffect(() => {
+    if (!dialogOpen || draftCompanyId === currentCompany?.id) return;
+    // A free-text draft has no foreign item IDs to catch a company switch.
+    // Never re-use an open draft against a different company.
+    setDialogOpen(false);
+    setEditingDocId(null);
+    setDraftCompanyId(null);
+    setManualListSelected(false);
+    setDraftForm(buildEmptyDocumentForm(defaultPointOfSale));
+    setLines([]);
+  }, [dialogOpen, draftCompanyId, currentCompany?.id, defaultPointOfSale]);
+
   const loadDraftForEditing = useDocumentDraftLoader({ documentsById, currentCompanyId: currentCompany?.id ?? null });
 
-  const openCreateDialog = (docType: "PRESUPUESTO" | "REMITO") => {
-    if (!canCreateDocumentDraft(roles)) return;
+  const openCreateDialog = (docType: "PRESUPUESTO" | "REMITO", quick = false) => {
+    if (!currentCompany || !canCreateDocumentDraft(roles)) return;
     resetDraftForm();
-    setDraftForm({ ...buildEmptyDocumentForm(defaultPointOfSale), doc_type: docType });
+    setManualListSelected(quick);
+    setDraftCompanyId(currentCompany.id);
+    setDraftForm({ ...buildEmptyDocumentForm(defaultPointOfSale), doc_type: docType, price_list_id: quick ? "" : priceLists[0]?.id ?? "" });
     setDialogOpen(true);
   };
 
@@ -344,7 +374,9 @@ export default function DocumentsPage() {
       const draft = await loadDraftForEditing(documentId);
       if (companyContext.current !== currentCompany?.id) return;
       setSelectedDocId(documentId);
+      setDraftCompanyId(currentCompany?.id ?? null);
       setEditingDocId(draft.editingDocId);
+      setManualListSelected(draft.form.doc_type === "PRESUPUESTO" && !draft.form.price_list_id);
       setDraftForm(draft.form);
       setLines(draft.lines);
       setDialogOpen(true);
@@ -397,6 +429,31 @@ export default function DocumentsPage() {
     },
   });
 
+  const prepareBudgetConversion = async (documentId: string) => {
+    const companyId = currentCompany?.id;
+    const source = documentsById.get(documentId);
+    if (!companyId || !source || !canCloneBudgetToRemito(roles) || conversionPreparing.current ||
+      cloneAsRemitoMutation.isPending || conversionCandidate) return;
+    conversionPreparing.current = true;
+    try {
+      const sourceLines = await fetchBudgetConversionLines(documentId);
+      if (companyContext.current !== companyId) return;
+      if (!source.price_list_id || sourceLines.some(line => !line.item_id)) {
+        setConversionCandidate({ companyId, document: source, lines: sourceLines });
+      } else {
+        cloneAsRemitoMutation.mutate(documentId);
+      }
+    } catch (error) {
+      if (companyContext.current === companyId) toast({ title: "No se pudo preparar la conversión", description: getErrorMessage(error), variant: "destructive" });
+    } finally {
+      conversionPreparing.current = false;
+    }
+  };
+
+  useEffect(() => {
+    if (conversionCandidate && conversionCandidate.companyId !== currentCompany?.id) setConversionCandidate(null);
+  }, [conversionCandidate, currentCompany?.id]);
+
   const canRegisterInCash = canCreateCashSale(roles, {
     companyRoleCodes,
     companyPermissionCodes,
@@ -442,12 +499,6 @@ export default function DocumentsPage() {
     setCashDocument(document);
     setRegisterCashOpen(true);
   };
-
-  const isBlankLine = (line: LineDraft) =>
-    line.item_id === null
-    && line.description.trim() === ""
-    && line.quantity === EMPTY_LINE.quantity
-    && line.unit_price === EMPTY_LINE.unit_price;
 
   const applyPickItemToLines = (draftLines: LineDraft[], index: number, itemId: string) => {
     if (!draftLines[index]) return;
@@ -506,12 +557,43 @@ export default function DocumentsPage() {
       }
 
       const next = [...previous];
-      const blankIndex = next.findIndex(isBlankLine);
-      const index = blankIndex >= 0 ? blankIndex : next.length;
-      if (index === next.length) next.push(EMPTY_LINE);
+      const index = next.length;
+      next.push(EMPTY_LINE);
       applyPickItemToLines(next, index, itemId);
       return next;
     });
+  };
+
+  const onLinkManualLine = (index: number, itemId: string): boolean => {
+    const manualLine = lines[index];
+    const item = itemsById.get(itemId);
+    const priceListRow = priceListItemByItemId.get(itemId);
+    if (draftForm.doc_type !== "PRESUPUESTO" || !draftForm.price_list_id ||
+      !manualLine || manualLine.item_id || !item || !priceListRow) return false;
+    try {
+      validateManualLineCatalogLink(manualLine, item.unit);
+      const linked = buildDocumentLineFromItem({
+        item,
+        quantity: manualLine.quantity,
+        currentLine: { ...manualLine, pricing_mode: "MANUAL_PRICE" },
+        priceListRow,
+        priceByItem,
+        applyRounding,
+      });
+      setLines(previous => previous.map((line, lineIndex) => lineIndex === index ? {
+        ...linked,
+        description: manualLine.description.trim() || linked.description,
+        unit_price: manualLine.unit_price,
+        pricing_mode: "MANUAL_PRICE",
+        price_overridden_at: new Date().toISOString(),
+        price_overridden_by: user?.id ?? null,
+      } : line));
+      toast({ title: "Producto vinculado al catálogo", description: "Se conservaron el precio cotizado y la cantidad." });
+      return true;
+    } catch (error) {
+      toast({ title: "No se pudo vincular el producto", description: getErrorMessage(error), variant: "destructive" });
+      return false;
+    }
   };
 
   const onAddCombo = (comboId: string, quantity: number) => {
@@ -536,21 +618,16 @@ export default function DocumentsPage() {
   const onPriceListChange = (priceListId: string) => {
     if (priceListId === draftForm.price_list_id) return;
 
-    const hasLoadedLines = lines.some(
-      (line) =>
-        line.item_id !== null ||
-        line.description.trim() !== "" ||
-        line.quantity !== EMPTY_LINE.quantity ||
-        line.unit_price !== EMPTY_LINE.unit_price,
-    );
+    const hasLoadedLines = lines.some(line => Boolean(line.item_id));
 
     if (hasLoadedLines) {
       setPendingAction({ kind: "change-price-list", priceListId });
       return;
     }
 
+    setManualListSelected(!priceListId);
     setDraftForm((previousForm) => ({ ...previousForm, price_list_id: priceListId }));
-    setLines([]);
+    setLines(previous => previous.filter(line => !line.item_id));
   };
 
   const confirmationCopy: DocumentConfirmationCopy | null = pendingAction
@@ -560,7 +637,7 @@ export default function DocumentsPage() {
             return {
               title: "Cambiar lista de precios",
               description:
-                "Se eliminaran todas las lineas cargadas para evitar mezclar productos y precios de listas diferentes.",
+                "Se quitarán los productos de catálogo para evitar mezclar listas. Las líneas manuales se conservarán.",
               confirmLabel: "Cambiar lista",
               tone: "warning",
             };
@@ -612,8 +689,9 @@ export default function DocumentsPage() {
 
     switch (action.kind) {
       case "change-price-list":
+        setManualListSelected(!action.priceListId);
         setDraftForm((previousForm) => ({ ...previousForm, price_list_id: action.priceListId }));
-        setLines([]);
+        setLines(previous => previous.filter(line => !line.item_id));
         break;
       case "annul":
         transitionMutation.mutate({ documentId: action.documentId, targetStatus: "ANULADO" });
@@ -841,101 +919,28 @@ export default function DocumentsPage() {
           title="Documentos"
           actions={(
             <>
-              <Button data-ux-control="documents.new-budget" variant="outline" onClick={() => openCreateDialog("PRESUPUESTO")} disabled={!canCreateDocumentDraft(roles)}>
+              <Button data-ux-control="documents.new-budget" variant="outline" onClick={() => openCreateDialog("PRESUPUESTO", true)} disabled={!currentCompany || !canCreateDocumentDraft(roles)}>
+                <Plus className="mr-2 h-4 w-4" /> Presupuesto rápido
+              </Button>
+              <Button data-ux-control="documents.new-budget" variant="outline" onClick={() => openCreateDialog("PRESUPUESTO")} disabled={!currentCompany || !canCreateDocumentDraft(roles)}>
                 <Plus className="mr-2 h-4 w-4" /> Presupuesto
               </Button>
-              <Button data-ux-control="documents.new-remito" onClick={() => openCreateDialog("REMITO")} disabled={!canCreateDocumentDraft(roles)}>
+              <Button data-ux-control="documents.new-remito" onClick={() => openCreateDialog("REMITO")} disabled={!currentCompany || !canCreateDocumentDraft(roles)}>
                 <Plus className="mr-2 h-4 w-4" /> Remito
               </Button>
             </>
           )}
         />
 
-        <FilterToolbar>
-          <div className="w-full space-y-1 md:max-w-sm">
-            <Label htmlFor="document-search" className="text-xs text-muted-foreground">Buscar</Label>
-            <ClearableSearchInput id="document-search" placeholder="Buscar por cliente, CUIT, número o factura externa..." value={search} onValueChange={setSearch} />
-          </div>
-
-          <div className="w-full space-y-1 md:w-52">
-            <Label className="text-xs text-muted-foreground">Tipo</Label>
-            <Select value={typeFilter} onValueChange={(value) => setTypeFilter(value as DocType | "ALL")}>
-              <SelectTrigger>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="ALL">Todos</SelectItem>
-                <SelectItem value="PRESUPUESTO">Presupuestos</SelectItem>
-                <SelectItem value="REMITO">Remitos</SelectItem>
-                <SelectItem value="REMITO_DEVOLUCION">Devoluciones</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div className="w-full space-y-1 md:w-52">
-            <Label className="text-xs text-muted-foreground">Estado</Label>
-            <Select
-              value={statusFilter}
-              onValueChange={(value) => setStatusFilter(value as DocStatus | "ALL")}
-            >
-              <SelectTrigger>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="ALL">Todos</SelectItem>
-                <SelectItem value="BORRADOR">Borrador</SelectItem>
-                <SelectItem value="ENVIADO">Enviado</SelectItem>
-                <SelectItem value="APROBADO">Aprobado</SelectItem>
-                <SelectItem value="RECHAZADO">Rechazado</SelectItem>
-                <SelectItem value="EMITIDO">Emitido</SelectItem>
-                <SelectItem value="ANULADO">Anulado</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div className="w-full space-y-1 md:w-56">
-            <Label className="text-xs text-muted-foreground">Cliente</Label>
-            <Select value={customerFilter} onValueChange={setCustomerFilter}>
-              <SelectTrigger>
-                <SelectValue placeholder="Cliente" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="ALL">Todos los clientes</SelectItem>
-                {customers.map((customer) => (
-                  <SelectItem key={customer.id} value={customer.id}>
-                    {customer.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div className="w-full space-y-1 md:w-56">
-            <Label className="text-xs text-muted-foreground">Técnico</Label>
-            <Select value={technicianFilter} onValueChange={setTechnicianFilter}>
-              <SelectTrigger>
-                <SelectValue placeholder="Tecnico" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="ALL">Todos los tecnicos</SelectItem>
-                {technicians.map((technician) => (
-                  <SelectItem key={technician.id} value={technician.id}>
-                    {technician.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="w-full space-y-1 md:w-44">
-            <Label htmlFor="documents-from" className="text-xs text-muted-foreground">Fecha documento desde</Label>
-            <Input id="documents-from" type="date" value={dateFrom} max={dateTo || undefined} onChange={(event) => { setDateFrom(event.target.value); if (dateTo && event.target.value > dateTo) setDateTo(event.target.value); }} />
-          </div>
-          <div className="w-full space-y-1 md:w-44">
-            <Label htmlFor="documents-to" className="text-xs text-muted-foreground">Fecha documento hasta</Label>
-            <Input id="documents-to" type="date" value={dateTo} min={dateFrom || undefined} onChange={(event) => { setDateTo(event.target.value); if (dateFrom && event.target.value && event.target.value < dateFrom) setDateFrom(event.target.value); }} />
-          </div>
-          {dateFrom || dateTo ? <Button variant="ghost" onClick={() => { setDateFrom(""); setDateTo(""); }}>Todas las fechas</Button> : null}
-        </FilterToolbar>
+        <DocumentsListFilters
+          search={search} onSearchChange={setSearch}
+          criteria={{ type: typeFilter, status: statusFilter, customer: customerFilter, technician: technicianFilter, from: dateFrom, to: dateTo }}
+          onChange={(next) => {
+            setTypeFilter(next.type); setStatusFilter(next.status); setCustomerFilter(next.customer);
+            setTechnicianFilter(next.technician); setDateFrom(next.from); setDateTo(next.to);
+          }}
+          customers={customers} technicians={technicians}
+        />
 
           <DocumentsDataTable
           documents={documents}
@@ -976,7 +981,7 @@ export default function DocumentsPage() {
           }}
           onCloneAsRemito={(documentId) => {
             if (!canCloneBudgetToRemito(roles)) return;
-            cloneAsRemitoMutation.mutate(documentId);
+            void prepareBudgetConversion(documentId);
           }}
           onDuplicateDocument={(documentId) => {
             if (!canCreateDocumentDraft(roles)) return;
@@ -1042,11 +1047,13 @@ export default function DocumentsPage() {
             onRetryStock={() => void refetchStock()}
             combos={combos}
             onAddItem={onAddItem}
+            onLinkManualLine={onLinkManualLine}
             onAddCombo={onAddCombo}
             onPriceListChange={onPriceListChange}
             removeLine={removeLine}
             onSubmit={(intent, shareAfterIssue) => {
               const companyId = currentCompany?.id;
+              if (!companyId || companyId !== draftCompanyId) return;
               upsertDraftMutation.mutate(intent, {
                 onSuccess: async (result) => {
                   if (!shareAfterIssue || intent !== "SEND_BUDGET" || result.issueError || !companyId || companyContext.current !== companyId) return;
@@ -1064,7 +1071,7 @@ export default function DocumentsPage() {
             canIssueOnCreate={canIssueRemito(roles)}
             canSendBudget={canTransitionDocumentTo(roles, "ENVIADO")}
             onResetDraftForm={resetDraftForm}
-            isSubmitting={upsertDraftMutation.isPending || !canCreateDocumentDraft(roles)}
+            isSubmitting={upsertDraftMutation.isPending || !(editingDocId ? canEditDocumentDraft(roles) : canCreateDocumentDraft(roles))}
             sourceDocumentLabel={editingSourceDocumentLabel}
           />
         </Suspense>
@@ -1119,6 +1126,23 @@ export default function DocumentsPage() {
             }}
           />
         </Suspense>
+      ) : null}
+
+      {conversionCandidate && conversionCandidate.companyId === currentCompany?.id ? (
+        <BudgetConversionDialog
+          key={conversionCandidate.document.id}
+          companyId={conversionCandidate.companyId}
+          document={conversionCandidate.document}
+          lines={conversionCandidate.lines}
+          onOpenChange={open => { if (!open) setConversionCandidate(null); }}
+          onConverted={documentId => {
+            if (companyContext.current !== conversionCandidate.companyId) return;
+            setConversionCandidate(null);
+            void invalidateDocumentQueries(queryClient);
+            toast({ title: "Presupuesto aprobado. Remito borrador listo", description: "El presupuesto original conserva sus productos e importes. Todavía no hay movimientos de stock." });
+            void openEditDialog(documentId);
+          }}
+        />
       ) : null}
 
       <RegisterDocumentInCashDialog

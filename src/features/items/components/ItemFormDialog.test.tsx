@@ -9,14 +9,18 @@ describe("ItemFormDialog", () => {
       open editingItem={null} form={createItemForm()} aliases={[]} newAlias="" isSupplierCode={false} isSaving={false}
       onOpenChange={vi.fn()} onSubmit={vi.fn()} onFormChange={vi.fn()} onGenerateSku={vi.fn()}
       onNewAliasChange={vi.fn()} onSupplierCodeChange={vi.fn()} onAddAlias={vi.fn()} onDeleteAlias={vi.fn()} />);
-    const section = screen.getByText("Datos tecnicos y codigos alternativos").closest("details");
+    const section = screen.getByText("Datos técnicos y demanda").closest("details");
     expect(section).not.toHaveAttribute("open");
     expect(section).toContainElement(screen.getByText("Marca"));
     expect(section).toContainElement(screen.getByText("Modelo"));
     expect(section).not.toContainElement(screen.getByText("Nombre *"));
     expect(section).not.toContainElement(screen.getByText("Unidad *"));
     expect(section).not.toContainElement(screen.getByText("Proveedor"));
-    expect(screen.getByRole("button", { name: "Guardar ficha y continuar" })).toBeEnabled();
+    const submit = screen.getByRole("button", { name: "Guardar ficha y continuar" });
+    expect(submit).toBeEnabled();
+    expect(submit.closest('[data-slot="dialog-footer"]')).not.toBeNull();
+    expect(screen.getByLabelText("Nombre *")).toBeRequired();
+    expect(screen.getByRole("button", { name: "Cancelar" })).toBeEnabled();
   });
   it("submits a duplicate with automatic code without pressing Autogenerar", () => {
     const onSubmit = vi.fn();
@@ -26,7 +30,7 @@ describe("ItemFormDialog", () => {
       aliases={[]} newAlias="" isSupplierCode={false} isSaving={false}
       onOpenChange={vi.fn()} onSubmit={onSubmit} onFormChange={vi.fn()} onGenerateSku={onGenerateSku}
       onNewAliasChange={vi.fn()} onSupplierCodeChange={vi.fn()} onAddAlias={vi.fn()} onDeleteAlias={vi.fn()} />);
-    expect(screen.getByPlaceholderText("Automatico al guardar")).toHaveValue("");
+    expect(screen.getByPlaceholderText("Automático al guardar")).toHaveValue("");
     fireEvent.click(screen.getByRole("button", { name: "Guardar ficha y continuar" }));
     expect(onSubmit).toHaveBeenCalledOnce();
     expect(onGenerateSku).not.toHaveBeenCalled();

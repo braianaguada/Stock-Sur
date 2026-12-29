@@ -36,8 +36,8 @@ export function PrimaryCell({
 }) {
   return (
     <div className={cn("min-w-0", className)}>
-      <div className="truncate text-sm font-medium leading-5 text-foreground" title={typeof title === "string" ? title : undefined}>{title}</div>
-      {metadata ? <div className="truncate text-xs leading-4 text-muted-foreground" title={typeof metadata === "string" ? metadata : undefined}>{metadata}</div> : null}
+      <div className="max-w-[32rem] break-words text-sm font-semibold leading-5 text-foreground" title={typeof title === "string" ? title : undefined}>{title}</div>
+      {metadata ? <div className="max-w-[32rem] break-words text-xs leading-4 text-muted-foreground" title={typeof metadata === "string" ? metadata : undefined}>{metadata}</div> : null}
     </div>
   );
 }
@@ -99,17 +99,17 @@ export function MetricCard({
         className,
       )}
     >
-      <CardContent className="h-full p-3 sm:p-3.5">
-        <div className="flex h-full min-h-[56px] items-center justify-between gap-2.5">
+      <CardContent className="h-full p-2.5 sm:p-3.5">
+        <div className="flex h-full min-h-[42px] items-center justify-between gap-2.5">
           <div className="min-w-0 space-y-1.5">
             <p className="text-xs font-medium text-muted-foreground">
               {label}
             </p>
-            <AmountDisplay value={value} size="lg" format={format} />
-            {helper ? <p className="text-sm leading-5 text-muted-foreground">{helper}</p> : null}
+            <AmountDisplay value={value} size="lg" format={format} allowHorizontalScroll />
+            {helper ? <p className="text-xs leading-4 text-muted-foreground">{helper}</p> : null}
           </div>
           {icon ? (
-            <div className={cn("shrink-0 rounded-lg border p-2", metricIconToneClasses[tone])}>
+            <div className={cn("hidden shrink-0 rounded-lg border p-2 sm:block", metricIconToneClasses[tone])}>
               {icon}
             </div>
           ) : null}
@@ -122,7 +122,7 @@ export function MetricCard({
 const metricGridColumnClasses = {
   2: "md:grid-cols-2",
   3: "grid-cols-[repeat(auto-fit,minmax(min(100%,11rem),1fr))]",
-  4: "md:grid-cols-2 xl:grid-cols-4",
+  4: "grid-cols-2 xl:grid-cols-4",
 } as const;
 
 export function MetricGrid({
@@ -162,7 +162,7 @@ export function StatusBadge({
       variant="outline"
       role={announce ? "status" : undefined}
       className={cn(
-        "min-h-6 w-fit max-w-full whitespace-nowrap px-2 py-0 text-xs font-semibold normal-case leading-4 tracking-normal",
+        "min-h-6 w-fit max-w-full whitespace-normal break-words px-2 py-0.5 text-xs font-semibold normal-case leading-4 tracking-normal",
         badgeToneClassName[tone],
         className,
       )}

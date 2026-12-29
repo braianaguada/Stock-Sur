@@ -1,3 +1,5 @@
+import { DateRangeFields } from "@/components/common/ListFilterDialog";
+import { isOneOf, tablePreferenceScope, useScopedTablePreference } from "@/hooks/useScopedTablePreference";
 import { useEffect, useMemo, useState } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Link, useSearchParams } from "react-router-dom";
@@ -43,15 +45,16 @@ function todayDate() {
 }
 
 export default function CustomerAccountPage() {
-  const { currentCompany, companyPermissionCodes } = useAuth();
+  const { currentCompany, companyPermissionCodes, user } = useAuth();
+  const preferences = tablePreferenceScope("account", currentCompany?.id, user?.id);
   const [params, setParams] = useSearchParams();
   const [customerId, setCustomerId] = useState(() => customerIdFromAccountParams(params));
   const [from, setFrom] = useState("");
   const [to, setTo] = useState(todayDate());
-  const [status, setStatus] = useState<AccountStatementStatus | "all">("all");
+  const [status, setStatus] = useScopedTablePreference<AccountStatementStatus | "all">(preferences, "status", "all", isOneOf(["all", "pending", "partial", "paid", "overdue", "payment"] as const));
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState<(typeof PAGE_SIZE_OPTIONS)[number]>(25);
+  const [pageSize, setPageSize] = useScopedTablePreference(preferences, "page-size", 25, isOneOf(PAGE_SIZE_OPTIONS));
 
   const filters = useMemo(() => ({
     customerId: customerId === "all" ? null : customerId,
@@ -120,8 +123,7 @@ export default function CustomerAccountPage() {
               ))}
             </SelectContent>
           </Select>
-          <Input type="date" value={from} onChange={(event) => setFrom(event.target.value)} className="w-full md:w-[160px]" aria-label="Desde" />
-          <Input type="date" value={to} onChange={(event) => setTo(event.target.value)} className="w-full md:w-[160px]" aria-label="Hasta" />
+          <DateRangeFields label="Período" className="w-full sm:w-auto sm:min-w-[18rem]" from={from} to={to} onFromChange={setFrom} onToChange={setTo} />
           <Select value={status} onValueChange={(value) => setStatus(value as AccountStatementStatus | "all")}>
             <SelectTrigger className="w-full md:w-[180px]">
               <SelectValue placeholder="Estado" />
