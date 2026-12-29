@@ -1035,6 +1035,10 @@ export default function DocumentsPage() {
         <PageHeader
           eyebrow="Presupuestos y remitos"
           title="Documentos"
+          variant="workspace"
+          tabs={[{value:"documents",label:"Comprobantes"},{value:"agenda",label:"Seguimiento"}]}
+          activeTab="documents"
+          onTabChange={(value)=>{if(value==="agenda")navigate("/documents/follow-up");}}
           actions={(
             <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap">
               <Button data-ux-control="documents.new-budget" className="col-span-2 sm:col-auto" variant="outline" onClick={() => openCreateDialog("PRESUPUESTO", true)} disabled={!currentCompany || !canCreateDocumentDraft(roles)}>

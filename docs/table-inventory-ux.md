@@ -8,6 +8,7 @@ Contrato: list 40px cabecera / 48px fila mínima; ledger mismo estilo, 40px comp
 | customers-list | src/features/customers/components/CustomersDataTable.tsx | list | Contacto duplicado, acciones angostas, filtro/pie separado → contacto una vez, labels fiscales humanos, CUIT completo, acciones amplias, búsqueda limpiable y paginación integrada. |
 | customer-activity | src/features/customers/components/CustomerWorkspaceDetail.tsx | list | Historial comercial de la ficha: documentos, servicios o Caja en páginas de servidor; referencia, estado, fecha, importe y apertura contextual, con cards móviles. |
 | items-list | src/features/items/components/ItemsDataTable.tsx | list | Ancho fijo y atributos repetidos → densidad canónica, atributo inline sólo cuando columna oculta, acciones y cards. |
+| budget-follow-up-agenda | src/pages/BudgetFollowUpAgenda.tsx | list | Agenda de presupuestos comerciales; DataTable compacta, paginación servidor, cards móviles. |
 | documents-list | src/features/documents/components/DocumentsDataTable.tsx | list | Anchos fijos, botones y filas distintos → tokens y cards propias, conserva menú, presupuesto rápido y toggle IVA. |
 | service-documents-list | src/pages/ServiceDocuments.tsx | list | Acciones h8 y filas variables → tamaño común y cards propias. |
 | occasional-operations | src/pages/OccasionalCustomer.tsx | list | Iconos h8 → RowActionButton accesible; conserva operación fiscal condicional. |

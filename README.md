@@ -1,3 +1,9 @@
+### Agenda comercial de presupuestos (staging)
+
+- Documentos → Seguimiento: agenda paginada de presupuestos comerciales; próximos contactos, estados vencidos/sin seguimiento, filtros por fecha y búsqueda, detalle con prioridad y nota guardable. Historial de presupuestos resueltos y acceso a las acciones existentes del comprobante. Los importes pendientes identifican cotizaciones, no ventas.
+- Guardar una agenda y registrar un contacto realizado son operaciones diferentes y confirmadas; preparar WhatsApp no lo envía ni incrementa contactos. El servidor bloquea operaciones duplicadas por solicitud y conflictos de edición; conserva las filas históricas. El aviso de lista posterior es informativo, no modifica precios ni documentos.
+- Migración aditiva `20261229067000_budget_follow_up_agenda.sql` reutiliza `budget_follow_ups`; aplicar y comprobar únicamente en staging. Sin cambios a documentos emitidos, caja, stock ni facturación. Runbook: [QA de agenda](docs/budget-follow-up-agenda.md). Producción intacta.
+
 ### Analítica de experiencia privada (staging)
 
 - Panel Configuración → Operación reservado a la cuenta de titular verificada con rol global superadmin. Los demás roles y otras cuentas superadmin no consultan agregados ni habilitan la medición; conservan únicamente el aviso voluntario si la empresa participa.
