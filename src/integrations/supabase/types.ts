@@ -761,6 +761,8 @@ export type Database = {
       }
       customers: {
         Row: {
+          archived_at: string | null
+          archived_by: string | null
           account_due_days: number
           company_id: string
           created_at: string
@@ -773,6 +775,8 @@ export type Database = {
           phone: string | null
         }
         Insert: {
+          archived_at?: string | null
+          archived_by?: string | null
           account_due_days?: number
           company_id: string
           created_at?: string
@@ -785,6 +789,8 @@ export type Database = {
           phone?: string | null
         }
         Update: {
+          archived_at?: string | null
+          archived_by?: string | null
           account_due_days?: number
           company_id?: string
           created_at?: string
@@ -3034,6 +3040,11 @@ export type Database = {
       }
     }
     Functions: {
+      register_customer_account_credit_once: { Args: { p_company_id: string; p_customer_id: string; p_request_id: string; p_amount: number; p_business_date: string; p_description: string; p_notes?: string | null }; Returns: Database["public"]["Tables"]["customer_account_entries"]["Row"] };
+      operational_workspace_alerts: { Args: { p_company_id: string }; Returns: Json };
+      customer_workspace_page: { Args: { p_company_id: string; p_search?: string; p_state?: string; p_page?: number; p_page_size?: number }; Returns: Json };
+      customer_workspace_archive: { Args: { p_company_id: string; p_customer_id: string; p_archive: boolean }; Returns: undefined };
+      customer_account_statement_page: { Args: { p_company_id: string; p_customer_id?: string | null; p_from?: string | null; p_to?: string | null; p_status?: string; p_search?: string; p_page?: number; p_page_size?: number }; Returns: Json };
       ux_analytics_state: { Args: { p_company_id: string }; Returns: Json };
       ux_analytics_set_enabled: { Args: { p_company_id: string; p_enabled: boolean }; Returns: Json };
       ux_analytics_record: { Args: { p_company_id: string; p_generation: number; p_events: Json }; Returns: boolean };

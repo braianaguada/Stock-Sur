@@ -39,9 +39,15 @@ describe("customers table", () => {
     expect(screen.getByText("Cliente ocasional / Consumidor Final")).toHaveClass("font-semibold", "break-words");
     expect(screen.getByLabelText("Cliente ocasional no se edita desde Clientes")).toBeDisabled();
     expect(screen.getByLabelText("El cliente ocasional no tiene cuenta corriente")).toBeDisabled();
-    expect(screen.getByLabelText("Cliente ocasional no se elimina desde Clientes")).toBeDisabled();
+    expect(screen.getByLabelText("Cliente ocasional no se oculta desde Clientes")).toBeDisabled();
   });
 
+  it("hides mutating actions from read-only clients",()=>{
+    render(<CustomersDataTable customers={[{id:"x",company_id:"co",name:"Cliente",cuit:null,email:null,phone:null,is_occasional:false,account_due_days:15}]} isLoading={false} canEdit={false} onViewAccount={vi.fn()} onEdit={vi.fn()} onDelete={vi.fn()}/>);
+    expect(screen.getByRole("button",{name:"Ver ficha"})).toBeEnabled();
+    expect(screen.queryByRole("button",{name:"Editar"})).not.toBeInTheDocument();
+    expect(screen.queryByRole("button",{name:"Ocultar del listado"})).not.toBeInTheDocument();
+  });
   it("exposes accessible names for every icon-only row action", () => {
     const customers: Customer[] = [{
       id: "customer-1",
@@ -64,8 +70,8 @@ describe("customers table", () => {
       />,
     );
 
-    expect(screen.getByRole("button", { name: "Ver cuenta corriente" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Ver ficha" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Editar" })).toBeEnabled();
-    expect(screen.getByRole("button", { name: "Eliminar" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Ocultar del listado" })).toBeEnabled();
   });
 });

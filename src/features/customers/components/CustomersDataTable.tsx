@@ -1,9 +1,9 @@
 import { useMemo } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
-import { Eye, Pencil, Trash2 } from "lucide-react";
+import { Eye, Pencil, Archive, ArchiveRestore } from "lucide-react";
 import { RowActionButton, RowActions } from "@/components/common/RowActions";
 import { DataTable } from "@/components/data-table/DataTable";
-import { CategoryBadge, PrimaryCell, StatusBadge } from "@/components/common/VisualSystem";
+import { MoneyCell, PrimaryCell, StatusBadge } from "@/components/common/VisualSystem";
 import type { Customer } from "@/features/customers/types";
 import { canUseCustomerForInvoiceA } from "@/features/customers/fiscal";
 
@@ -15,6 +15,7 @@ type CustomersDataTableProps = {
   onViewAccount: (customer: Customer) => void;
   onEdit: (customer: Customer) => void;
   onDelete: (customer: Customer) => void;
+  canEdit?: boolean;
 };
 
 export function CustomersDataTable({
@@ -25,6 +26,7 @@ export function CustomersDataTable({
   onViewAccount,
   onEdit,
   onDelete,
+  canEdit = true,
 }: CustomersDataTableProps) {
   const columns = useMemo<ColumnDef<Customer, unknown>[]>(() => [
     {
@@ -33,38 +35,34 @@ export function CustomersDataTable({
       cell: ({ row }) => (
         <PrimaryCell
           title={row.original.name}
+          metadata={row.original.cuit ?? "Sin CUIT"}
         />
       ),
     },
     {
-      accessorKey: "cuit",
-      header: () => "CUIT",
-      cell: ({ row }) => <span className="font-mono tabular-nums whitespace-nowrap">{row.original.cuit ?? "—"}</span>,
-    },
-    {
-      accessorKey: "email",
-      header: () => "Correo",
-      cell: ({ row }) => row.original.email ?? "—",
-    },
-    {
-      accessorKey: "phone",
-      header: () => "Teléfono",
-      cell: ({ row }) => row.original.phone ?? "—",
+      id: "contact",
+      header: () => "Contacto",
+      cell: ({ row }) => <PrimaryCell title={row.original.phone || row.original.email || "—"} metadata={row.original.phone && row.original.email ? row.original.email : undefined} />,
     },
     {
       accessorKey: "account_due_days",
-      header: () => "Vencimiento",
-      cell: ({ row }) => `${row.original.account_due_days ?? 30} días`,
+      header: () => "Plazo habitual",
+      cell: ({ row }) => row.original.account_due_days === 0 ? "Contado" : `${row.original.account_due_days ?? 30} días`,
       meta: {
         className: "w-[120px]",
       },
     },
     {
       accessorKey: "is_occasional",
-      header: () => "Tipo",
+      header: () => "Estado",
       cell: ({ row }) => (
-        <CategoryBadge>{row.original.is_occasional ? "Sistema legacy" : "Registrado"}</CategoryBadge>
+        <StatusBadge tone={row.original.archived_at ? "muted" : "success"}>{row.original.is_occasional ? "Sistema legacy" : row.original.archived_at ? "Oculto" : "Visible"}</StatusBadge>
       ),
+    },
+    {
+      accessorKey: "account_balance",
+      header: () => <div className="text-right">Saldo de cuenta</div>,
+      cell: ({ row }) => row.original.account_balance === undefined ? "—" : <MoneyCell value={row.original.account_balance} />,
     },
     {
       id: "fiscal",
@@ -83,29 +81,29 @@ export function CustomersDataTable({
       cell: ({ row }) => (
         <RowActions>
           <RowActionButton
-            label={row.original.is_occasional ? "El cliente ocasional no tiene cuenta corriente" : "Ver cuenta corriente"}
+            label={row.original.is_occasional ? "El cliente ocasional no tiene cuenta corriente" : "Ver ficha"}
             tone="view"
             disabled={row.original.is_occasional}
             onClick={() => onViewAccount(row.original)}
           >
             <Eye className="h-4 w-4" />
           </RowActionButton>
-          <RowActionButton
+          {canEdit && <RowActionButton
             label={row.original.is_occasional ? "Cliente ocasional no se edita desde Clientes" : "Editar"}
             tone="edit"
             disabled={row.original.is_occasional}
             onClick={() => onEdit(row.original)}
           >
             <Pencil className="h-4 w-4" />
-          </RowActionButton>
-          <RowActionButton
-            label={row.original.is_occasional ? "Cliente ocasional no se elimina desde Clientes" : "Eliminar"}
-            tone="danger"
+          </RowActionButton>}
+          {canEdit && <RowActionButton
+            label={row.original.is_occasional ? "Cliente ocasional no se oculta desde Clientes" : row.original.archived_at ? "Mostrar en el listado" : "Ocultar del listado"}
+            tone="view"
             disabled={row.original.is_occasional}
             onClick={() => onDelete(row.original)}
           >
-            <Trash2 className="h-4 w-4" />
-          </RowActionButton>
+            {row.original.archived_at ? <ArchiveRestore className="h-4 w-4" /> : <Archive className="h-4 w-4" />}
+          </RowActionButton>}
         </RowActions>
       ),
       meta: {
@@ -113,12 +111,12 @@ export function CustomersDataTable({
         cellClassName: "text-right",
       },
     },
-  ], [onDelete, onEdit, onViewAccount]);
+  ], [onDelete, onEdit, onViewAccount, canEdit]);
 
   return (
     <DataTable
       tableId="customers-list" pattern="list"
-      mobile={{primary:"name",labels:{cuit:"CUIT",email:"Correo",phone:"Teléfono",account_due_days:"Vencimiento",is_occasional:"Tipo",fiscal:"Factura A"}}}
+      mobile={{primary:"name",labels:{contact:"Contacto",account_due_days:"Plazo habitual",is_occasional:"Estado",account_balance:"Saldo",fiscal:"Factura A"}}}
       getRowId={(row) => row.id}
       columns={columns}
       data={customers}

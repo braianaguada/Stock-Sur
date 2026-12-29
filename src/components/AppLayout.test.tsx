@@ -27,6 +27,8 @@ vi.mock("@/contexts/AuthContext", () => ({
   useAuth: () => authState,
 }));
 
+vi.mock("@/features/notifications/useOperationalAlertDetails",()=>({useOperationalAlertDetails:()=>({data:[],isLoading:false,isError:false,isFetching:false,refetch:vi.fn()})}));
+
 vi.mock("@/features/index/hooks/useDashboardStats", () => ({
   useDashboardStats: () => ({
     dashboard: { actions: [], capabilities: { cash: true, stock: true, customers: true } },
