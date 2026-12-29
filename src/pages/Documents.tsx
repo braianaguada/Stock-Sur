@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
@@ -19,6 +19,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useCompanyBrand } from "@/contexts/company-brand-context";
 import { useToast } from "@/hooks/use-toast";
+import { useSearch } from "@/hooks/useSearch";
 import { isDateFilter, isOneOf, tablePreferenceScope, useScopedTablePreference } from "@/hooks/useScopedTablePreference";
 import { getErrorMessage } from "@/lib/errors";
 import {
@@ -191,14 +192,7 @@ export default function DocumentsPage() {
     [companySettings.price_rounding_enabled, companySettings.price_rounding_increment],
   );
 
-  // Private client/CUIT terms are ephemeral and never persisted or sent to another company.
-  const searchScope = `${workflowCompany ?? ""}:${scope}`;
-  const [searchState, setSearchState] = useState({ scope: searchScope, value: "" });
-  const deferredSearch = useDeferredValue(searchState);
-  if (searchState.scope !== searchScope) setSearchState({ scope: searchScope, value: "" });
-  const search = searchState.scope === searchScope ? searchState.value : "";
-  const trimmedSearch = deferredSearch.scope === searchScope ? deferredSearch.value.trim() : "";
-  const setSearch = (value: string) => setSearchState({ scope: searchScope, value });
+  const { search, setSearch, trimmedSearch } = useSearch("", `${workflowCompany ?? ""}:${scope}`);
   const preferences = tablePreferenceScope("documents", currentCompany?.id, user?.id);
   const [typeFilter, setTypeFilter] = useScopedTablePreference<DocType | "ALL">(preferences, "type", "ALL", isOneOf(["ALL", "PRESUPUESTO", "REMITO", "REMITO_DEVOLUCION"] as const));
   const [statusFilter, setStatusFilter] = useScopedTablePreference<DocStatus | "ALL">(preferences, "status", "ALL", isOneOf(["ALL", "BORRADOR", "ENVIADO", "APROBADO", "RECHAZADO", "EMITIDO", "ANULADO"] as const));

@@ -81,7 +81,7 @@ async function mockContext(browser,variant){
 
 const assert=require('node:assert/strict');
 (async()=>{
- await new Promise(r=>server.listen(4227,'127.0.0.1',r));
+ if(!process.env.QA_USE_VITE_SERVER)await new Promise(r=>server.listen(4227,'127.0.0.1',r));
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,headless:true,args:['--no-sandbox']});
  const results=[];
  try {
@@ -89,9 +89,9 @@ const assert=require('node:assert/strict');
   const ctx=await mockContext(browser,variant);const page=await ctx.newPage();let errors=[];page.on('pageerror',e=>errors.push(e.message));
   const search=page.getByRole('textbox',{name:'Buscar documentos'});
   await page.goto(origin+'/documents',{waitUntil:'domcontentloaded'});
-  await search.waitFor({timeout:12000});
+  await search.waitFor({timeout:20000}).catch(async e=>{ console.error('UI:',page.url(),(await page.locator('body').innerText()).slice(0,1200),errors); throw e; });
   await search.fill('0007-00000567');
-  await page.getByText('0007-00000567',{exact:true}).waitFor({timeout:10000});
+  await page.getByText('0007-00000567',{exact:true}).filter({visible:true}).waitFor({timeout:10000});
   await page.waitForFunction(()=>!Array.from(document.querySelectorAll('td,p')).some(x=>x.textContent==='0007-00000566'&&x.getClientRects().length));
   assert(listRequests.some(r=>r.p_search==='0007-00000567'&&r.p_page===1));
   const print=page.getByRole('button',{name:'Imprimir',exact:true}).first();

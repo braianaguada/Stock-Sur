@@ -1,3 +1,4 @@
+import { downloadBlob } from "@/lib/browser-download";
 import { supabaseAuth, IMPERSONATION_ACCESS_TOKEN_STORAGE_KEY } from "@/integrations/supabase/client";
 
 type PdfProof =
@@ -32,17 +33,6 @@ async function getAuthorizationHeader() {
   if (impersonationToken) return `Bearer ${impersonationToken}`;
   const { data } = await supabaseAuth.auth.getSession();
   return data.session?.access_token ? `Bearer ${data.session.access_token}` : null;
-}
-
-function downloadBlob(blob: Blob, fileName: string) {
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = fileName;
-  document.body.appendChild(anchor);
-  anchor.click();
-  anchor.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
 export async function choosePdfSaveTarget(fileName: string): Promise<PdfSaveTarget> {
