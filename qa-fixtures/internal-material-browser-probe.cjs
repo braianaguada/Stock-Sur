@@ -81,7 +81,7 @@ try{
   await page.getByRole('button',{name:'Confirmar salida',exact:true}).click();await page.waitForURL(url=>url.searchParams.has('document_id')&&!url.searchParams.has('new'),{timeout:20000});
   assert.equal(f.getIssues(),1);assert.equal(f.getDraft().status,'EMITIDO');
   assert(f.calls.every(c=>['create_internal_material_withdrawal','update_internal_material_withdrawal','issue_document'].includes(c.resource)));
-  await page.reload({waitUntil:'domcontentloaded'});await page.getByRole('button',{name:'Descargar PDF',exact:true}).waitFor({timeout:20000});
+  await page.reload({waitUntil:'domcontentloaded'});await page.getByRole('dialog').getByRole('button',{name:'Descargar PDF',exact:true}).waitFor({timeout:20000});
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
   assert.deepEqual(errors,[]);
   results.push({name,linked:f.getDraft().context.linked,create:1,issue:1,commercialWrites:0,pageErrors:0,lostResponseRecovered:name==='desktop',f5:true});await f.ctx.close();
