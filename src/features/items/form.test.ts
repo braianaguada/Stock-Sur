@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { createDuplicateItemForm, createItemForm, productDetailsPayload } from './form';
+import { createDuplicateItemForm, createItemForm, hydrateItemCreationForm, productDetailsPayload } from './form';
 import type { Item } from './types';
 
 describe('product details', () => {
   it('keeps optional details empty for legacy products', () => {
     const form = createItemForm();
-    expect(productDetailsPayload(form)).toEqual({supplier_id:null,description:null,technical_notes:null,structured_attributes:{},weight:null,weight_unit:'kg',length:null,width:null,height:null,dimension_unit:'cm'});
+    expect(productDetailsPayload(form)).toEqual({characteristics_v2:[],supplier_id:null,description:null,technical_notes:null,structured_attributes:{},weight:null,weight_unit:'kg',length:null,width:null,height:null,dimension_unit:'cm'});
     expect(form.unit).toBe('un');
   });
   it('separates sale units, physical dimensions and structured characteristics', () => {
@@ -30,4 +30,19 @@ describe('product details', () => {
       name: "Manguera", unit: "m", attributes: "3/4", description: "Solo ficha", initial_stock: "", initial_cost: "", initial_aliases: "", initial_prices: {} });
     expect(productDetailsPayload(hydrated)).toEqual(productDetailsPayload(createItemForm(item)));
   });
+  it("preserves a pending payload created before characteristics were introduced",()=>{
+    const old = hydrateItemCreationForm({name:"Manguera",attributes:"3/8"},true);
+    expect(old.characteristics_v2).toBeUndefined();
+    expect(old.initial_unknown_cost_confirmed).toBeUndefined();
+    expect(productDetailsPayload(old)).not.toHaveProperty("characteristics_v2");
+  });
+  it("does not replace older details without a confirmed conversion",()=>{
+    const legacy = hydrateItemCreationForm({name:"Manguera",attributes:"3/8"});
+    expect(legacy.characteristics_v2).toBeNull();
+    expect(productDetailsPayload(legacy)).toMatchObject({characteristics_v2:null});
+    expect(()=>productDetailsPayload({...legacy,characteristics_v2:[]})).toThrow(/Confirmá la revisión/);
+    const confirmed=productDetailsPayload({...legacy,characteristics_v2:[{key:"diametro",label:"Diámetro",value:"3/8",unit:"pulg",order:1,commercial:true}],legacy_characteristics_confirmed:true});
+    expect(confirmed.characteristics_v2).toMatchObject([{value:"3/8",unit:"pulg"}]);
+  });
+
 });

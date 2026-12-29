@@ -23,7 +23,9 @@ function parseOptional(value: string, label: string): number | null {
 }
 export function createCompleteItemArgs(companyId: string, item: Json, form: ItemFormState, operationId: string): Args {
   const stock = parseOptional(form.initial_stock, "Stock inicial") ?? 0;
+  const cost = parseOptional(form.initial_cost, "Costo inicial");
   validateSaleQuantity(stock, form.unit);
+  if (stock > 0 && cost === null && form.initial_unknown_cost_confirmed === false) throw new Error("Confirmá expresamente que la entrada inicial queda sin costo valorado.");
   const aliases = form.initial_aliases.split("\n").map(normalizeAlias).filter(Boolean);
   if (aliases.length !== new Set(aliases).size) throw new Error("Hay códigos alternativos duplicados");
   const prices: Record<string, number> = {};
@@ -32,7 +34,7 @@ export function createCompleteItemArgs(companyId: string, item: Json, form: Item
     if (parsed !== null) prices[list] = parsed;
   }
   return { p_company_id: companyId, p_operation_id: operationId, p_item: item,
-    p_cost: parseOptional(form.initial_cost, "Costo inicial"), p_initial_stock: stock, p_aliases: aliases, p_prices: prices };
+    p_cost: cost, p_initial_stock: stock, p_aliases: aliases, p_prices: prices };
 }
 
 /** Persist before sending. An ambiguous response must not mint another ID.

@@ -68,8 +68,7 @@ export function DocumentProductPicker({ items, resultCount, selectedItemIds, lin
               </Button>
             </div>
             <div className="min-w-0 text-xs">
-              <span className="text-muted-foreground">Stock disponible: </span>
-              <strong className={knownStock && item.available_stock! < 0 ? "font-semibold text-destructive tabular-nums" : "font-semibold tabular-nums"}>{stockText}{knownStock ? ` ${item.unit || "un"}` : ""}</strong>
+              <p className={knownStock && item.available_stock! < 0 ? "font-semibold text-destructive tabular-nums" : "font-medium tabular-nums"}>Stock disponible: {stockText}{knownStock ? " "+(item.unit || "un") : ""}</p>
               <p className="mt-1 text-muted-foreground">{stockCondition}</p>
               {selected && <p className="mt-1 font-medium text-muted-foreground">Ya agregado</p>}
             </div>
