@@ -51,7 +51,7 @@ function safeHex(value: unknown, fallback: string) {
 function foreground(hex: string) {
   const channels = hex.slice(1).match(/../g)?.map(c => parseInt(c, 16) / 255).map(c => c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4);
   const lum = channels ? .2126 * channels[0] + .7152 * channels[1] + .0722 * channels[2] : 0;
-  return lum > .179 ? "#101820" : "#ffffff";
+  return lum > .179 ? "#000000" : "#ffffff";
 }
 function logoUrl(value: unknown) {
   const url = text(value);

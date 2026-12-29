@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_COMPANY_SETTINGS } from "@/contexts/company-brand-context";
 import { buildDocumentPrintHtml } from "./print";
+import { DOC_LABEL } from "./constants";
 import type { DocLineRow, DocRow } from "./types";
 
 const document: DocRow = {
@@ -225,7 +226,7 @@ describe("buildDocumentPrintHtml", () => {
       companySettings: DEFAULT_COMPANY_SETTINGS,
     });
 
-    expect(html).toContain("Devolucion de remito");
+    expect(html).toContain(DOC_LABEL.REMITO_DEVOLUCION);
     expect(html).toContain("Origen");
     expect(html).toContain("0009-00000032");
     expect(html).not.toContain("Descuento de sueldo");
