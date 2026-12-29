@@ -27,8 +27,8 @@ describe("lots details",()=>{
     expect(screen.getByText("Proveedor B")).toBeVisible();
     expect(screen.queryByText("Proveedor A")).not.toBeInTheDocument();
     expect(screen.getByText("Existencia sin costo")).toBeVisible();
-    expect(screen.getByText("Costo promedio conocido")).toBeVisible();
-    expect(screen.getByText("Último costo de compra")).toBeVisible();
+    expect(screen.getByText("Costo puesto promedio")).toBeVisible();
+    expect(screen.getByText("Último costo neto")).toBeVisible();
     expect(state.rpc).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button",{name:"Mostrar agotados"}));expect(screen.getByText("Proveedor A")).toBeVisible();
     fireEvent.click(screen.getByRole("button",{name:"Volver a existencias"}));expect(close).toHaveBeenCalledOnce();
