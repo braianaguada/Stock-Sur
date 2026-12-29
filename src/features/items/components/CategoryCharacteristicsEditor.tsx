@@ -114,7 +114,7 @@ export function CategoryCharacteristicsEditor({ form, onChange, retainedSku }: {
         {form.structured_attributes && <dl className="divide-y text-sm">{Object.entries(legacyMap(form.structured_attributes)).map(([key,value])=>
           <div key={key} className="flex flex-wrap justify-between gap-2 py-1.5"><dt>{key}</dt><dd className="break-words text-muted-foreground">{value}</dd></div>)}</dl>}
         <p className="text-xs text-muted-foreground">Se conserva el original. Revisá cada valor y la vista previa; nunca se inventan campos para texto ambiguo.</p>
-        {canonical && !form.legacy_characteristics_confirmed && <label className="flex items-start gap-2 rounded-md border bg-background p-3 text-sm">
+        {canonical && <label className="flex items-start gap-2 rounded-md border bg-background p-3 text-sm">
           <input type="checkbox" checked={form.legacy_characteristics_confirmed} onChange={e=>onChange({...form,legacy_characteristics_confirmed:e.target.checked})}/>
           Confirmo que las características nuevas representan lo necesario y el resto debe conservarse solo como dato anterior.
         </label>}
