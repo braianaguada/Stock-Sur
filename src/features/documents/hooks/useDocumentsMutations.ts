@@ -20,6 +20,7 @@ import type {
 } from "../types";
 import { buildDocumentCustomerSnapshot, calculatePriceFromCostBase, validateDocumentRecipientDraft } from "../utils";
 import { getOperationalPrice } from "@/features/pricing/operational-price";
+import { hasVerifiedCatalogPrice } from "../lib/draft-price-review";
 import type { PriceRoundingConfig } from "@/features/pricing/rounding";
 
 import { customerPaymentTerms } from "../lib/payment-terms";
@@ -84,8 +85,8 @@ export function normalizeDraftLine({
   }
 
   const priceRow = priceListItemByItemId.get(line.item_id);
-  if (!priceRow || !priceByItem.has(line.item_id)) {
-    throw new Error("Hay items sin precio en la lista seleccionada");
+  if (!priceRow || !priceByItem.has(line.item_id) || !hasVerifiedCatalogPrice(priceRow) || ((priceRow as PriceListItemRow & {needs_recalculation?:boolean}).needs_recalculation && line.pricing_mode === "MANUAL_MARGIN")) {
+    throw new Error("Hay productos sin precio confirmado en la lista seleccionada. Revisá el catálogo antes de guardar.");
   }
 
   const operationalPrice = getOperationalPrice({
@@ -210,8 +211,8 @@ export function useDocumentsMutations({
       if (intent === "ISSUE_REMITO" && draftForm.doc_type !== "REMITO") {
         throw new Error("Solo se puede emitir un remito desde este formulario");
       }
-      if (intent === "SEND_BUDGET" && (editingDocId || draftForm.doc_type !== "PRESUPUESTO")) {
-        throw new Error("La emision directa solo esta disponible al crear un presupuesto nuevo");
+      if (intent === "SEND_BUDGET" && draftForm.doc_type !== "PRESUPUESTO") {
+        throw new Error("Solo se puede emitir un presupuesto desde este formulario");
       }
       if (draftForm.customer_id && !customersById.has(draftForm.customer_id)) {
         throw new Error("El cliente seleccionado ya no esta disponible. Recarga Documentos e intenta de nuevo");
@@ -262,9 +263,10 @@ export function useDocumentsMutations({
           }),
       );
 
-      const hasManualLines = normalizedLines.some(line => !line.item_id);
-      if (hasManualLines && quotedLinesTotal(normalizedLines) !== roundQuotedPrice(totalDraft)) {
-        throw new Error("Cambió el precio de catálogo. Revisá los importes del presupuesto antes de guardarlo.");
+      // Compare each displayed unit price, not just the grand total: two opposite
+      // changes can cancel each other and would still alter what was quoted.
+      if (normalizedLines.some((line,index) => roundQuotedPrice(line.unit_price)!==roundQuotedPrice(valid[index].unit_price)) || quotedLinesTotal(normalizedLines) !== roundQuotedPrice(totalDraft)) {
+        throw new Error("Cambió el precio de catálogo. Revisá los importes y elegí conservar o actualizar antes de guardar.");
       }
 
       const pickedCustomer = draftForm.customer_id ? customersById.get(draftForm.customer_id) ?? null : null;
@@ -276,7 +278,7 @@ export function useDocumentsMutations({
         manualTaxCondition: draftForm.customer_tax_condition,
       });
       const draftPayload = buildDocumentDraftPersistencePayload({
-        draft: { ...draftForm, point_of_sale: defaultPointOfSale, payment_terms: customerPaymentTerms(pickedCustomer) },
+        draft: { ...draftForm, point_of_sale: editingDocId ? draftForm.point_of_sale : defaultPointOfSale, payment_terms: customerPaymentTerms(pickedCustomer) },
         customerSnapshot,
         total: totalDraft,
       });
@@ -287,8 +289,8 @@ export function useDocumentsMutations({
         sku_snapshot: line.sku_snapshot || null,
         description: line.item_id ? line.description : line.description.trim(),
         unit: normalizeSaleUnit(line.unit) || null,
-        quantity: hasManualLines ? roundQuotedQuantity(line.quantity) : line.quantity,
-        unit_price: hasManualLines ? roundQuotedPrice(line.unit_price) : line.unit_price,
+        quantity: roundQuotedQuantity(line.quantity),
+        unit_price: roundQuotedPrice(line.unit_price),
         tax_pct: 21,
         pricing_mode: line.pricing_mode,
         suggested_unit_price: line.suggested_unit_price,
@@ -299,7 +301,7 @@ export function useDocumentsMutations({
         manual_margin_pct: line.manual_margin_pct,
         price_overridden_by: line.price_overridden_by,
         price_overridden_at: line.price_overridden_at,
-        line_total: hasManualLines ? quotedLineTotal(line) : line.quantity * line.unit_price,
+        line_total: quotedLineTotal(line),
       }));
 
       const args: AtomicDraftArgs = {
