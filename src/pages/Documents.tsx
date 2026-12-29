@@ -293,6 +293,7 @@ export default function DocumentsPage() {
     selectedDocId,
     selectedPriceListId: draftForm.price_list_id,
     currentCompanyId: currentCompany?.id ?? null,
+    rounding: priceRoundingConfig,
   });
 
   const documentsById = useMemo(

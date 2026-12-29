@@ -15,7 +15,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { splitDocumentIncludedVat } from "../lib/included-vat";
 import { PRICING_MODE_LABEL } from "@/features/documents/constants";
-import { buildItemDisplayName } from "@/lib/item-display";
+import { DocumentProductPicker, canPickDocumentItem, type DocumentPickerItem } from "./DocumentProductPicker";
 import type {
   DocumentFormState,
   DocumentDraftSubmissionIntent,
@@ -44,18 +44,7 @@ type TechnicianOption = {
   name: string;
 };
 
-type AvailableItemOption = {
-  id: string;
-  sku: string;
-  name: string;
-  unit?: string | null;
-  supplier?: string | null;
-  attributes?: string | null;
-  brand?: string | null;
-  model?: string | null;
-  category?: string | null;
-  available_stock?: number;
-};
+type AvailableItemOption = DocumentPickerItem;
 
 type ComboOption = {
   id: string;
@@ -699,8 +688,9 @@ export function DocumentsEditorDialog({
                 onKeyDown={(event) => {
                   if (event.key === "Enter") {
                     event.preventDefault();
-                    if (filteredItems.length > 0) handleAddItem(filteredItems[0].id);
-                    else if (isBudget && linkingManualIndex === null && itemSearch.trim()) addManualLine(itemSearch);
+                    if (filteredItems.length > 0) {
+                      if (canPickDocumentItem(filteredItems[0], false, linkingManualIndex !== null)) handleAddItem(filteredItems[0].id);
+                    } else if (isBudget && linkingManualIndex === null && itemSearch.trim()) addManualLine(itemSearch);
                   }
                 }}
               />
@@ -742,40 +732,9 @@ export function DocumentsEditorDialog({
 
             {itemSearch.trim().length > 0 ? (
               filteredItems.length > 0 ? (
-                <div className="rounded-xl border border-border/70 bg-background/70 p-2">
-                  <div className="flex items-center justify-between gap-3 px-1 pb-2 text-xs text-muted-foreground">
-                    <span>{itemSearchResults.length} producto{itemSearchResults.length === 1 ? "" : "s"} encontrado{itemSearchResults.length === 1 ? "" : "s"}</span>
-                    {itemSearchResults.length > filteredItems.length ? <span>Mostrando los primeros {filteredItems.length}</span> : null}
-                  </div>
-                  <div className="max-h-[min(46vh,28rem)] space-y-2 overflow-y-auto pr-1 [scrollbar-gutter:stable]">
-                  {filteredItems.map((item) => {
-                    const alreadyAdded = lineCountByItemId.has(item.id);
-                    const displayName = buildItemDisplayName(item);
-                    return (
-                      <div
-                        key={item.id}
-                        className="flex flex-col gap-2 rounded-lg border border-border/60 bg-card px-3 py-2 sm:flex-row sm:items-center sm:justify-between"
-                      >
-                        <div className="min-w-0">
-                          <div className="text-sm font-medium leading-5 break-words">
-                            {displayName}
-                          </div>
-                          <div className="text-xs text-muted-foreground break-words">
-                            {item.sku ? `SKU ${item.sku} · ` : ""}
-                            Unidad: {item.unit || "un"}
-                            {" | "}
-                            Stock disponible: {item.available_stock == null || !Number.isFinite(item.available_stock) ? "Sin consultar" : item.available_stock.toLocaleString("es-AR", { maximumFractionDigits: 3 })}
-                            {alreadyAdded ? " | Ya agregado" : ""}
-                          </div>
-                        </div>
-                        <Button type="button" size="sm" onClick={() => handleAddItem(item.id)}>
-                          {linkingManualIndex !== null ? "Vincular" : alreadyAdded ? "Sumar" : "Agregar"}
-                        </Button>
-                      </div>
-                    );
-                  })}
-                  </div>
-                </div>
+                <DocumentProductPicker items={filteredItems} resultCount={itemSearchResults.length}
+                  selectedItemIds={new Set(lineCountByItemId.keys())} linkingManual={linkingManualIndex !== null}
+                  onAddItem={handleAddItem} disabled={isSubmitting}/>
               ) : (
                 <div className="rounded-lg border border-dashed border-border/70 px-4 py-5 text-sm text-muted-foreground">
                   {isBudget && linkingManualIndex === null ? "No hay productos de catálogo para mostrar. Podés agregarlo como línea manual." : "No hay resultados para mostrar."}
