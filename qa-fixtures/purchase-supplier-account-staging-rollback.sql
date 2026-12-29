@@ -13,6 +13,14 @@ begin
  result:=public.register_purchase_payment(c,s,pg_temp.qid('pay1'),current_date,'TRANSFERENCIA','ARS',100000,1,'TRANSF-QA-1',a);
  replay:=public.register_purchase_payment(c,s,pg_temp.qid('pay1'),current_date,'TRANSFERENCIA','ARS',100000,1,'TRANSF-QA-1',a);
  if not (replay->>'replayed')::bool or (select count(*) from public.cash_expenses where company_id=c)<>0 then raise exception 'QA noncash duplicated or hit physical cash';end if;
+
+ blocked:=false;begin perform public.register_purchase_payment(c,s,gen_random_uuid(),current_date,'TRANSFERENCIA','ARS',100000,1,'TRANSF-QA-1',a);exception when unique_violation then blocked:=true;end;
+ if not blocked then raise exception 'QA duplicate manual payment reference';end if;
+ a:=jsonb_build_array(jsonb_build_object('invoice_id',i,'amount',1000,'revision',2),jsonb_build_object('invoice_id',i2,'amount',1000,'revision',1));
+ result:=public.register_purchase_payment(c,s,gen_random_uuid(),current_date,'TRANSFERENCIA','ARS',2000,1,'TRANSF-MULTI-QA',a);
+ if (result#>>'{payment,balance_amount}')::numeric<>2000 then raise exception 'QA payment multi invoice';end if;
+ perform public.cancel_purchase_payment(c,(result#>>'{payment,id}')::uuid,'QA revert multiallocation');
+
  a:=jsonb_build_array(jsonb_build_object('invoice_id',i2,'amount',50000,'revision',1));
  result:=public.register_purchase_payment(c,s,pg_temp.qid('pay2'),current_date,'EFECTIVO_CAJA','ARS',50000,1,'CASH-QA-2',a);
  cashid:=(result#>>'{payment,cash_expense_id}')::uuid;

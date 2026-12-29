@@ -26,35 +26,44 @@ export function SupplierPurchaseAccountPanel({companyId,supplierId,userId,canEdi
  const [method,setMethod]=useState<PurchasePayment["method"]>("TRANSFERENCIA"),[currency,setCurrency]=useState<"ARS"|"USD">("ARS"),[rate,setRate]=useState("1");
  const [checked,setChecked]=useState(false),[existing,setExisting]=useState(""),[existingLabel,setExistingLabel]=useState(""),[searchExisting,setSearchExisting]=useState(false),[pending,setPending]=useState(false);
  const [busy,setBusy]=useState(false),[message,setMessage]=useState(""),[error,setError]=useState(""),[saved,setSaved]=useState(false);
+
+ const [additional,setAdditional]=useState<Array<{invoice:PayableInvoice;amount:string}>>([]);
+ const [availableInvoices,setAvailableInvoices]=useState<PayableInvoice[]>([]),[otherInvoice,setOtherInvoice]=useState("");
+
  const draftKey="purchase-account-draft:"+companyId+":"+supplierId+":"+userId;
  const balanceCurrency=target?.kind==="SUPPLIER"?target.invoice.currency:"ARS";
  const max=target?.kind==="SUPPLIER"?target.invoice.balance:target?.expense.balance_ars??0;
  const paymentAlloc=amount(value);const conversion=currency===balanceCurrency?1:Number(rate);
- const paid=paymentAlloc===null||!Number.isFinite(conversion)||conversion<=0?null:currency===balanceCurrency?paymentAlloc:currency==="ARS"?roundArs(paymentAlloc,conversion):roundArs(paymentAlloc,1/conversion);
- const canPost=!!target&&!!date&&!!reference.trim()&&checked&&paymentAlloc!==null&&paymentAlloc>0&&paymentAlloc<=max&&paid!==null&&paid>0&&Number.isFinite(conversion)&&conversion<=1e9&&(method!=="EFECTIVO_CAJA"||canCash&&currency==="ARS");
+ const validAdditional=additional.every(x=>{const n=amount(x.amount);return n!==null&&n>0&&n<=x.invoice.balance&&x.invoice.currency===balanceCurrency;});
+ const totalAllocation=paymentAlloc===null||!validAdditional?null:paymentAlloc+additional.reduce((sum,x)=>sum+amount(x.amount)!,0);
+ const paid=totalAllocation===null||!Number.isFinite(conversion)||conversion<=0?null:currency===balanceCurrency?roundArs(totalAllocation,1):currency==="ARS"?roundArs(totalAllocation,conversion):roundArs(totalAllocation,1/conversion);
+ const canPost=!!target&&!!date&&!!reference.trim()&&checked&&paymentAlloc!==null&&paymentAlloc>0&&paymentAlloc<=max&&validAdditional&&paid!==null&&paid>0&&Number.isFinite(conversion)&&conversion<=1e9&&(method!=="EFECTIVO_CAJA"||canCash&&currency==="ARS");
  const match=useQuery({queryKey:["supplier-payment-existing-cash",companyId,date,paid],enabled:!!target&&method==="EFECTIVO_CAJA"&&canLinkCash&&searchExisting&&paid!==null&&paid>0&&!!date,queryFn:()=>findExistingPurchaseExpense(companyId,date,paid!)});
  const dirty=!!target||!!credit||!!cancel;
  useEffect(()=>{onRisk({dirty,busy});return()=>onRisk({dirty:false,busy:false});},[dirty,busy,onRisk]);
  useEffect(()=>{
-  try{const raw=sessionStorage.getItem(draftKey);if(raw){const d=JSON.parse(raw);if(d.version===1){setTarget(d.target??null);setCredit(d.credit??null);setDate(d.date??today());setValue(d.value??"");setReference(d.reference??"");setNote(d.note??"");setMethod(d.method??"TRANSFERENCIA");setCurrency(d.currency==="USD"?"USD":"ARS");setRate(d.rate??"1");setExisting(d.existing??"");setExistingLabel(d.existingLabel??"");setSearchExisting(!!d.existing);setPending(d.pending===true);setChecked(d.checked===true);}}}
+  try{const raw=sessionStorage.getItem(draftKey);if(raw){const d=JSON.parse(raw);if(d.version===1){setTarget(d.target??null);setAdditional(Array.isArray(d.additional)?d.additional:[]);setCredit(d.credit??null);setDate(d.date??today());setValue(d.value??"");setReference(d.reference??"");setNote(d.note??"");setMethod(d.method??"TRANSFERENCIA");setCurrency(d.currency==="USD"?"USD":"ARS");setRate(d.rate??"1");setExisting(d.existing??"");setExistingLabel(d.existingLabel??"");setSearchExisting(!!d.existing);setPending(d.pending===true);setChecked(d.checked===true);}}}
   catch{sessionStorage.removeItem(draftKey);}setSaved(true);
  },[draftKey]);
  useEffect(()=>{if(!saved)return;if(!target&&!credit){sessionStorage.removeItem(draftKey);return;}
- try{sessionStorage.setItem(draftKey,JSON.stringify({version:1,target,credit,date,value,reference,note,method,currency,rate,existing,existingLabel,pending,checked}));}catch{/* In-memory draft remains, no promise of persistence. */}
- },[saved,draftKey,target,credit,date,value,reference,note,method,currency,rate,existing,existingLabel,pending,checked]);
+ try{sessionStorage.setItem(draftKey,JSON.stringify({version:1,target,additional,credit,date,value,reference,note,method,currency,rate,existing,existingLabel,pending,checked}));}catch{/* In-memory draft remains, no promise of persistence. */}
+ },[saved,draftKey,target,additional,credit,date,value,reference,note,method,currency,rate,existing,existingLabel,pending,checked]);
  function resetExisting(){setExisting("");setExistingLabel("");setSearchExisting(false);}
  const data=query.data;
  const rowsCount=tab==="invoices"?data?.invoice_count:tab==="expenses"?data?.external_count:tab==="payments"?data?.payment_count:data?.credit_count;
  const invoiceNames=useMemo(()=>new Map((data?.invoices??[]).map(x=>[x.invoice_id,x.invoice_number])),[data?.invoices]);
- function clear(){setTarget(null);setCredit(null);setCancel(null);setChecked(false);setPending(false);resetExisting();setReference("");setDate(today());setValue("");setNote("");}
+ function clear(){setTarget(null);setAdditional([]);setAvailableInvoices([]);setOtherInvoice("");setCredit(null);setCancel(null);setChecked(false);setPending(false);resetExisting();setReference("");setDate(today());setValue("");setNote("");}
  function startPay(t:PaymentTarget){clear();setError("");setMessage("");setTarget(t);setCurrency(t.kind==="SUPPLIER"?t.invoice.currency:"ARS");setRate("1");setMethod("TRANSFERENCIA");}
+ async function loadOtherInvoices(){if(!target||target.kind!=="SUPPLIER")return;
+  await run(async()=>{const rows:PayableInvoice[]=[];let page=1;for(;;){const result=await fetchSupplierPurchaseAccount(companyId,supplierId,page);rows.push(...result.invoices);if(rows.length>=result.invoice_count||!result.invoices.length)break;page++;if(page>100)throw new Error("Más de 2.000 facturas: acotá la operación antes de continuar.");}setAvailableInvoices(rows.filter(x=>x.balance>0&&x.currency===target.invoice.currency));});
+ }
  function startCredit(i:PayableInvoice){clear();setError("");setMessage("");setCredit(i);}
  async function run(fn:()=>Promise<void>){if(busy)return;setBusy(true);setError("");setMessage("");try{await fn();}catch(err){setError(getMessage(err));}finally{setBusy(false);}}
  async function refresh(cashDate?:string){await Promise.all([qc.invalidateQueries({queryKey:supplierAccountKeys.all(companyId)}),...(cashDate?[qc.invalidateQueries({queryKey:queryKeys.cash.expenses(companyId,cashDate)}),qc.invalidateQueries({queryKey:queryKeys.cash.closure(companyId,cashDate)}),qc.invalidateQueries({queryKey:queryKeys.cash.closuresHistory(companyId)}),qc.invalidateQueries({queryKey:["cash-totals",companyId]}),qc.invalidateQueries({queryKey:["dashboard-overview",companyId]}),qc.invalidateQueries({queryKey:["dashboard"]})]:[])]); }
  async function postPayment(){if(!target||!canPost||paid===null||paymentAlloc===null)return;
   await run(async()=>{setPending(true);const i=target.kind==="SUPPLIER"?target.invoice:target.expense;
    try{await registerSupplierPayment({company:companyId,supplier:supplierId,date,method,currency,paid,rate:conversion,reference:reference.trim(),
-    allocations:[{invoice_id:i.invoice_id,amount:paymentAlloc,revision:i.revision}],party:target.kind,expenseKey:target.kind==="EXTERNAL_EXPENSE"?target.expense.expense_key:null,existingCash:method==="EFECTIVO_CAJA"?existing||null:null});}catch(err){if(err instanceof PurchaseAccountRpcError&&err.definite)setPending(false);throw err;}
+    allocations:[{invoice_id:i.invoice_id,amount:paymentAlloc,revision:i.revision},...additional.map(x=>({invoice_id:x.invoice.invoice_id,amount:amount(x.amount)!,revision:x.invoice.revision}))].sort((a,b)=>a.invoice_id.localeCompare(b.invoice_id)),party:target.kind,expenseKey:target.kind==="EXTERNAL_EXPENSE"?target.expense.expense_key:null,existingCash:method==="EFECTIVO_CAJA"?existing||null:null});}catch(err){if(err instanceof PurchaseAccountRpcError&&err.definite)setPending(false);throw err;}
    clear();await refresh(method==="EFECTIVO_CAJA"?date:undefined);setMessage(method==="EFECTIVO_CAJA"?"Pago real y gasto de Caja vinculados una sola vez.":"Pago registrado. No modifica el efectivo de Caja.");
   });
  }
@@ -88,6 +97,14 @@ export function SupplierPurchaseAccountPanel({companyId,supplierId,userId,canEdi
      {currency!==balanceCurrency&&<label className="grid gap-1 text-xs">Tipo de cambio ARS/USD<Input type="number" step="any" value={rate} onChange={e=>{setRate(e.target.value);resetExisting();setChecked(false);}}/></label>}
      <label className="grid gap-1 text-xs">Referencia del pago<Input value={reference} onChange={e=>{setReference(e.target.value);setChecked(false);}}/></label>
     </fieldset>
+
+    {target.kind==="SUPPLIER"&&<div className="rounded-md border p-3 space-y-2">
+      <div className="flex flex-wrap gap-2 items-center"><div className="flex-1"><b className="text-sm">Imputar a más facturas</b><p className="text-xs text-muted-foreground">Una sola referencia de pago para varios comprobantes de la misma moneda.</p></div><Button size="sm" variant="outline" disabled={busy||pending} onClick={()=>void loadOtherInvoices()}>Buscar facturas pendientes</Button></div>
+      {!!availableInvoices.length&&<div className="flex gap-2"><select aria-label="Otra factura" value={otherInvoice} disabled={busy||pending} className="border rounded-md bg-background h-9 flex-1 min-w-0" onChange={e=>setOtherInvoice(e.target.value)}><option value="">Seleccionar factura</option>{availableInvoices.filter(x=>!additional.some(a=>a.invoice.invoice_id===x.invoice_id)&&x.invoice_id!==target.invoice.invoice_id).map(i=><option key={i.invoice_id} value={i.invoice_id}>{i.invoice_number} · {money(i.currency,i.balance)}</option>)}</select><Button type="button" size="sm" variant="outline" disabled={!otherInvoice||busy||pending} onClick={()=>{const i=availableInvoices.find(x=>x.invoice_id===otherInvoice);if(i){setAdditional(old=>[...old,{invoice:i,amount:""}]);setOtherInvoice("");setChecked(false);resetExisting();}}}>Agregar</Button></div>}
+      {additional.map(a=><div key={a.invoice.invoice_id} className="flex flex-wrap items-center gap-2 p-2 rounded border"><span className="flex-1 min-w-32 text-sm">{a.invoice.invoice_number} · {money(a.invoice.currency,a.invoice.balance)} pendiente</span><label className="text-xs">Importe<Input className="w-32" type="number" min="0" step="0.01" max={a.invoice.balance} value={a.amount} disabled={busy||pending} onChange={e=>{setAdditional(old=>old.map(x=>x.invoice.invoice_id===a.invoice.invoice_id?{...x,amount:e.target.value}:x));setChecked(false);resetExisting();}}/></label><Button size="sm" variant="ghost" disabled={busy||pending} onClick={()=>{setAdditional(old=>old.filter(x=>x.invoice.invoice_id!==a.invoice.invoice_id));setChecked(false);resetExisting();}}>Quitar</Button></div>)}
+      <p className="text-xs text-muted-foreground">Importe total imputado: {totalAllocation===null?"Sin confirmar":money(balanceCurrency,totalAllocation)}</p>
+    </div>}
+
     <MetricCard label="Importe realmente pagado" value={paid===null?"Sin confirmar":money(currency,paid)} format="plain"/>
     {method==="EFECTIVO_CAJA"&&<div className="rounded-md border p-2 text-sm space-y-2"><p>Solo si salió dinero físico de Caja. Registra un gasto de la jornada o vincula uno que ya exista.</p>{existing&&<p className="font-medium">Gasto seleccionado: {existingLabel||"Vinculación conservada"}</p>}{canLinkCash&&<Button variant="outline" size="sm" disabled={busy||pending||paid===null} onClick={()=>setSearchExisting(true)}>Buscar gasto ya cargado</Button>}
       {searchExisting&&(match.isError?<p role="alert">No se pudieron verificar gastos coincidentes.</p>:match.isLoading?<p>Buscando…</p>:<div className="space-y-1"><label className="flex gap-2"><input type="radio" name="existing-expense" disabled={pending} checked={!existing} onChange={()=>{setExisting("");setExistingLabel("");setChecked(false);}}/> Registrar nuevo gasto</label>{match.data?.map(e=><label className="flex gap-2 text-xs" key={e.id}><input type="radio" name="existing-expense" disabled={pending} checked={existing===e.id} onChange={()=>{setExisting(e.id);setExistingLabel(e.description);setChecked(false);}}/>{e.description} · {money("ARS",e.amount_total)} · {e.receipt_reference??"Sin referencia"}</label>)}</div>)}</div>}

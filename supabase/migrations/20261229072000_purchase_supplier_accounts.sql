@@ -29,6 +29,7 @@ create table public.purchase_payments (
  check((method='EFECTIVO_CAJA' and cash_expense_id is not null and payment_currency='ARS' and cash_link_origin is not null) or (method<>'EFECTIVO_CAJA' and cash_expense_id is null and cash_link_origin is null)),
  check((cancelled_at is null and cancelled_by is null and cancel_reason is null) or (cancelled_at is not null and cancelled_by is not null and cancel_reason is not null))
 );
+create unique index purchase_active_payment_reference on public.purchase_payments(company_id,supplier_id,party_kind,payment_date,method,payment_currency,payment_amount,lower(btrim(reference))) where cancelled_at is null;
 create unique index purchase_active_cash_expense_link on public.purchase_payments(cash_expense_id) where cancelled_at is null and cash_expense_id is not null;
 create table public.purchase_payment_allocations (
  payment_id uuid not null references public.purchase_payments(id),invoice_id uuid not null references public.purchase_cost_invoices(id),
