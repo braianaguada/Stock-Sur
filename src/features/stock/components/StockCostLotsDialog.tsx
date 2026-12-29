@@ -23,7 +23,7 @@ const kindLabel: Record<StockCostLot["kind"], string> = {
 };
 const dateLabel = (value: string) => new Intl.DateTimeFormat("es-AR", { dateStyle: "short", timeZone: "America/Argentina/Buenos_Aires" }).format(new Date(value));
 
-const sourceSchema = z.array(z.object({ lot_id:z.string(), order_id:z.string(), order_number:z.coerce.number(), receipt_id:z.string(), reference:z.string().nullable(), supplier:z.string(), currency:z.enum(["ARS","USD"]), net_cost_per_order_unit:z.coerce.number(), exchange_rate:z.coerce.number(), conversion_factor:z.coerce.number() }));
+const sourceSchema = z.array(z.object({ lot_id:z.string(), order_id:z.string().nullable(), order_number:z.number().nullable(), intake_id:z.string().nullable().optional(), receipt_id:z.string(), reference:z.string().nullable(), supplier:z.string(), currency:z.enum(["ARS","USD"]), net_cost_per_order_unit:z.number().nullable(), exchange_rate:z.number().nullable(), conversion_factor:z.coerce.number() }));
 
 type LotSubject = Pick<StockRow, "item_id" | "item_name" | "item_sku" | "item_unit"> & { total: number | null };
 export function StockCostLotsPanel({ companyId, item, canReadPurchaseSources = false, priceSeries, days = 90 }: {
@@ -47,7 +47,7 @@ export function StockCostLotsPanel({ companyId, item, canReadPurchaseSources = f
   const variation = totals.variationPct === null ? "Sin comparación equivalente" : `${totals.variationPct>0?"+":""}${totals.variationPct.toLocaleString("es-AR",{maximumFractionDigits:1})}% vs. compra anterior`;
   const quantity = (value: number) => `${formatStockBalance(value)} ${item.item_unit}`.trim();
   const columns = useMemo<ColumnDef<StockCostLot, unknown>[]>(() => [
-    { id: "origin", header: "Origen", cell: ({ row: { original: lot } }) => { const source=sources.get(lot.id); return <div className="space-y-1"><PrimaryCell title={lot.supplier || kindLabel[lot.kind]} metadata={dateLabel(lot.acquired_at)} />{source && <div className="break-words text-xs text-muted-foreground">Pedido #{source.order_number}{source.reference ? ` · ${source.reference}` : ""}{source.currency==="USD" ? ` · USD · TC ${source.exchange_rate.toLocaleString("es-AR")}` : ""}</div>}{lot.supplier ? <CategoryBadge>{kindLabel[lot.kind]}</CategoryBadge> : null}</div>; } },
+    { id: "origin", header: "Origen", cell: ({ row: { original: lot } }) => { const source=sources.get(lot.id); return <div className="space-y-1"><PrimaryCell title={lot.supplier || kindLabel[lot.kind]} metadata={dateLabel(lot.acquired_at)} />{source && <div className="break-words text-xs text-muted-foreground">{source.order_number===null?"Compra directa":`Pedido #${source.order_number}`}{source.reference ? ` · ${source.reference}` : ""}{source.currency==="USD" && source.exchange_rate!==null ? ` · USD · TC ${source.exchange_rate.toLocaleString("es-AR")}` : ""}</div>}{lot.supplier ? <CategoryBadge>{kindLabel[lot.kind]}</CategoryBadge> : null}</div>; } },
     { id: "cost", header: "Costo unitario (ARS)", meta: { className: "text-right", cellClassName: "text-right" }, cell: ({ row }) => row.original.unit_cost_ars === null
       ? <span className="text-xs text-muted-foreground">Sin costo registrado</span> : <MoneyCell value={row.original.unit_cost_ars} /> },
     { id: "received", header: "Cantidad de origen", meta: { className: "text-right", cellClassName: "text-right" }, cell: ({ row }) =>
