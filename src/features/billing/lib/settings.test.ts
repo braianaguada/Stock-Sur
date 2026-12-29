@@ -6,7 +6,7 @@ describe("billing settings controls", () => {
   it("builds the internal enable payload without fiscal credentials", () => {
     expect(buildEnableBillingSettingsPayload("company-1")).toEqual({
       company_id: "company-1",
-      provider: "AFIPSDK",
+      provider: "ARCA_DIRECT",
       environment: "dev",
       default_currency: "ARS",
       default_concept: "PRODUCTS",

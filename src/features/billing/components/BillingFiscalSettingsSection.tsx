@@ -45,6 +45,8 @@ type BillingFiscalSettingsSectionProps = {
   canEdit: boolean;
   diagnostics?: BillingDiagnosticsResult | null;
   diagnosticsLoading?: boolean;
+  onPreflight?: () => void;
+  preflightPending?: boolean;
 };
 
 type PointForm = Record<string, { description: string; isEnabled: boolean }>;
@@ -69,9 +71,11 @@ export function BillingFiscalSettingsSection({
   canEdit,
   diagnostics,
   diagnosticsLoading = false,
+  onPreflight,
+  preflightPending = false,
 }: BillingFiscalSettingsSectionProps) {
   const devSettings = useMemo(
-    () => settings.find((setting) => setting.provider === "AFIPSDK" && setting.environment === "dev") ?? null,
+    () => settings.find((setting) => setting.provider === "ARCA_DIRECT" && setting.environment === "dev") ?? null,
     [settings],
   );
   const [settingsForm, setSettingsForm] = useState({
@@ -144,7 +148,7 @@ export function BillingFiscalSettingsSection({
         setNewPoint({ pointOfSale: "", description: "", isEnabled: true });
         toast({
           title: "Punto de venta creado",
-          description: "Ya queda disponible para autorizacion AFIPSDK dev.",
+          description: "Punto de venta guardado; la emisión requiere homologación configurada.",
         });
       },
       onError: (error) => {
@@ -185,16 +189,16 @@ export function BillingFiscalSettingsSection({
       <CardHeader>
         <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
           <div>
-            <CardTitle>Configuracion fiscal AFIPSDK dev</CardTitle>
+            <CardTitle>Configuracion fiscal ARCA directo dev</CardTitle>
             <CardDescription>
-              Datos no secretos y puntos de venta para homologacion. Los tokens y certificados viven en secretos de Supabase.
+              Datos no secretos y puntos de venta para homologacion. Los tokens y certificados viven en secretos del servidor Vercel Preview.
             </CardDescription>
           </div>
           <div className="flex flex-wrap gap-2">
             <StatusBadge tone={settingsForm.isEnabled ? "success" : "muted"}>
               {settingsForm.isEnabled ? "Interna activa" : "Interna apagada"}
             </StatusBadge>
-            <InfoBadge>Provider AFIPSDK</InfoBadge>
+            <InfoBadge>Proveedor ARCA directo</InfoBadge>
             <InfoBadge>Ambiente dev</InfoBadge>
             <CategoryBadge>WSFE</CategoryBadge>
           </div>
@@ -205,7 +209,7 @@ export function BillingFiscalSettingsSection({
           <div className="rounded-lg border bg-muted/25 p-3">
             <p className="text-xs text-muted-foreground">Estado credenciales</p>
             <p className="mt-1 font-medium">{CREDENTIALS_LABEL[devSettings?.credentials_status ?? "NOT_CONFIGURED"]}</p>
-            <p className="mt-1 text-xs text-muted-foreground">Validacion pendiente por Edge Function.</p>
+            <p className="mt-1 text-xs text-muted-foreground">La comprobación se realiza en el servidor.</p>
           </div>
           <div className="rounded-lg border bg-muted/25 p-3">
             <p className="text-xs text-muted-foreground">Secretos</p>
@@ -227,19 +231,19 @@ export function BillingFiscalSettingsSection({
             <StatusBadge
               tone={diagnosticsLoading ? "info" : diagnostics?.edgeFunctionAvailable ? "success" : "warning"}
             >
-              {diagnosticsLoading ? "Verificando" : diagnostics?.edgeFunctionAvailable ? "Edge OK" : "Sin diagnostico"}
+              {diagnosticsLoading ? "Verificando" : diagnostics?.edgeFunctionAvailable ? "Servidor OK" : "Sin diagnostico"}
             </StatusBadge>
           </div>
           <div className="mt-4 grid gap-2 text-sm md:grid-cols-2 xl:grid-cols-4">
             {[
               ["Facturacion interna", diagnostics?.billingEnabled ?? settingsForm.isEnabled],
-              ["Provider AFIPSDK", (diagnostics?.provider ?? "AFIPSDK") === "AFIPSDK"],
+              ["Proveedor ARCA directo", (diagnostics?.provider ?? "ARCA_DIRECT") === "ARCA_DIRECT"],
               ["Environment dev", (diagnostics?.environment ?? "dev") === "dev"],
               ["CUIT emisor valido", diagnostics?.issuerTaxIdValid ?? isValidCuitFormat(settingsForm.issuerTaxId)],
               ["POS dev habilitado", diagnostics?.posConfigured ?? pointsOfSale.some((point) => point.is_enabled)],
-              ["Secret AFIPSDK token", diagnostics?.afipSdkAccessTokenConfigured ?? false],
-              ["Secret base URL", diagnostics?.afipSdkBaseUrlConfigured ?? false],
-              ["Secret environment dev", diagnostics?.afipSdkEnvironmentConfigured ?? false],
+              ["Certificado y cifrado del servidor", diagnostics?.credentialsConfigured ?? false],
+              ["Conexión verificada (24 h)", diagnostics?.preflightReady ?? false],
+              ["Listo para homologación", diagnostics?.emissionReady ?? false],
             ].map(([label, ok]) => (
               <div key={String(label)} className="flex items-center justify-between gap-3 rounded-md border bg-background px-3 py-2">
                 <span>{label}</span>
@@ -247,6 +251,7 @@ export function BillingFiscalSettingsSection({
               </div>
             ))}
           </div>
+          {canEdit && onPreflight ? <Button type="button" variant="outline" className="mt-3" disabled={preflightPending || !diagnostics?.credentialsConfigured || !diagnostics?.posConfigured} onClick={onPreflight}>{preflightPending ? "Verificando conexión..." : "Probar conexión ARCA (sin emitir)"}</Button> : null}
           {diagnostics?.lastAuthorizedAt || diagnostics?.lastErrorAt ? (
             <div className="mt-3 grid gap-2 text-xs text-muted-foreground md:grid-cols-2">
               <p>Ultima autorizacion dev: {diagnostics.lastAuthorizedAt ?? "Sin autorizaciones"}</p>
@@ -373,7 +378,7 @@ export function BillingFiscalSettingsSection({
               {isLoading ? (
                 <TableEmptyState colSpan={6} variant="loading" title="Cargando puntos de venta..." />
               ) : pointsOfSale.length === 0 ? (
-                <TableEmptyState colSpan={6} title="No hay puntos de venta configurados para AFIPSDK dev." />
+                <TableEmptyState colSpan={6} title="No hay puntos de venta configurados para ARCA directo dev." />
               ) : pointsOfSale.map((point) => {
                 const form = pointForms[point.id] ?? { description: point.description ?? "", isEnabled: point.is_enabled };
                 return (

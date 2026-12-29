@@ -28,11 +28,11 @@ function formatDocumentNumber(pointOfSale: number | null | undefined, number: nu
   return `${String(pointOfSale).padStart(5, "0")}-${String(number).padStart(8, "0")}`;
 }
 
-function buildRows(lines: BillingDocumentLineRow[]) {
+function buildRows(lines: BillingDocumentLineRow[],standardA=false) {
   if (!lines.length) {
     return `
       <tr>
-        <td colspan="5" class="empty">Sin lineas para mostrar.</td>
+        <td colspan="${standardA?7:5}" class="empty">Sin lineas para mostrar.</td>
       </tr>
     `;
   }
@@ -41,8 +41,10 @@ function buildRows(lines: BillingDocumentLineRow[]) {
     <tr>
       <td class="description">${escapeHtml(line.description)}</td>
       <td class="right nowrap">${Number(line.quantity).toLocaleString("es-AR")}</td>
-      <td class="right">${formatMoney(line.unit_price)}</td>
+      <td class="right">${formatMoney(standardA?Number(line.unit_price)/(1+Number(line.vat_rate)/100):line.unit_price)}</td>
+      ${standardA?`<td class="right">${formatMoney(line.net_amount)}</td>`:""}
       <td class="right nowrap">${Number(line.vat_rate).toLocaleString("es-AR", { minimumFractionDigits: 2 })}%</td>
+      ${standardA?`<td class="right">${formatMoney(line.vat_amount)}</td>`:""}
       <td class="right">${formatMoney(line.total)}</td>
     </tr>
   `).join("");
@@ -51,9 +53,12 @@ function buildRows(lines: BillingDocumentLineRow[]) {
 export function buildBillingPrintHtml({ document, lines, remito, relatedDocument, qrDataUrl }: BuildBillingPrintHtmlParams) {
   const documentTypeLabel = getBillingDocumentTypeLabel(document);
   const isCreditNote = document.document_kind === "CREDIT_NOTE";
-  const isInvoiceADraft = document.document_kind === "INVOICE" && document.invoice_type === "FACTURA_A";
-  const documentLetter = document.invoice_type === "FACTURA_A" ? "A" : "B";
-  const documentCode = isCreditNote ? "008" : document.invoice_type === "FACTURA_A" ? "001" : "006";
+  const isInvoiceADraft = document.document_kind === "INVOICE" && document.invoice_type === "FACTURA_A" && document.fiscal_status!=="AUTHORIZED";
+  const documentLetter = ["FACTURA_A","NOTA_CREDITO_A"].includes(document.invoice_type) ? "A" : "B";
+  const standardA=document.provider==="ARCA_DIRECT"&&documentLetter==="A";
+  const fiscalSnapshot=(document.receiver_fiscal_snapshot&&typeof document.receiver_fiscal_snapshot==="object")?document.receiver_fiscal_snapshot as Record<string,unknown>:{};
+  const recipientAddress=standardA&&typeof fiscalSnapshot.fiscal_address==="string"?fiscalSnapshot.fiscal_address:"No informado";
+  const documentCode = document.invoice_type==="NOTA_CREDITO_A"?"003":isCreditNote?"008":document.invoice_type==="FACTURA_A"?"001":"006";
   const issuerName = document.issuer_name?.trim() || "Razon social no configurada";
   const issuerTaxId = document.issuer_tax_id?.trim() || "CUIT emisor no configurado";
   const issuerTaxCondition = document.issuer_tax_condition?.trim() || "Condicion IVA no configurada";
@@ -284,6 +289,7 @@ export function buildBillingPrintHtml({ document, lines, remito, relatedDocument
     <div class="screen-warning no-print">Completa razon social, CUIT y condicion IVA en Configuracion fiscal para mejorar la impresion.</div>
   ` : ""}
   <main class="page">
+    ${document.environment === "dev" ? '<div class="warning">HOMOLOGACIÓN — SIN VALIDEZ FISCAL</div>' : ""}
     ${document.fiscal_status !== "AUTHORIZED" || !document.cae ? `
       <div class="warning">${isInvoiceADraft ? "BORRADOR - No valido como comprobante fiscal. Factura A en preparacion." : "Este comprobante no esta autorizado fiscalmente. No debe entregarse como factura fiscal."}</div>
     ` : ""}
@@ -292,7 +298,7 @@ export function buildBillingPrintHtml({ document, lines, remito, relatedDocument
         <h1>${escapeHtml(issuerName)}</h1>
         <p><span class="label">CUIT:</span> ${escapeHtml(issuerTaxId)}</p>
         <p><span class="label">Condicion IVA:</span> ${escapeHtml(issuerTaxCondition)}</p>
-        <p><span class="label">Ambiente:</span> Homologacion AFIPSDK dev</p>
+        <p><span class="label">Ambiente:</span> ${document.provider === "ARCA_DIRECT" ? "ARCA directo — homologación" : "AFIPSDK — histórico"}</p>
       </div>
       <div class="letter-box">
         <div class="letter">${documentLetter}</div>
@@ -314,7 +320,7 @@ export function buildBillingPrintHtml({ document, lines, remito, relatedDocument
         <p><span class="label">Cliente:</span> ${escapeHtml(receiverName)}</p>
         <p><span class="label">Condicion IVA:</span> ${escapeHtml(document.receiver_tax_condition || "Consumidor Final")}</p>
         <p><span class="label">Documento:</span> ${escapeHtml(receiverDocument)}</p>
-        <p><span class="label">Domicilio:</span> No informado</p>
+        <p><span class="label">Domicilio:</span> ${escapeHtml(recipientAddress)}</p>
       </div>
       <div class="origin-box">
         <h2>Origen interno</h2>
@@ -331,7 +337,7 @@ export function buildBillingPrintHtml({ document, lines, remito, relatedDocument
     ${isCreditNote ? `
       <section class="section">
         <h2>Comprobante asociado</h2>
-        <p>Factura B: ${escapeHtml(originalVoucher)}</p>
+        <p>Factura ${documentLetter}: ${escapeHtml(originalVoucher)}</p>
         <p>Fecha: ${formatDate(relatedDocument?.voucher_date)}</p>
         <p class="muted">Esta nota de credito fiscal no devuelve stock ni modifica caja/cuenta corriente.</p>
       </section>
@@ -342,12 +348,14 @@ export function buildBillingPrintHtml({ document, lines, remito, relatedDocument
         <tr>
           <th class="description-col">Descripcion</th>
           <th class="right qty-col">Cantidad</th>
-          <th class="right money-col">Precio unitario</th>
+          <th class="right money-col">${standardA?"Unitario sin IVA":"Precio unitario"}</th>
+          ${standardA?'<th class="right money-col">Neto</th>':""}
           <th class="right vat-col">IVA</th>
+          ${standardA?'<th class="right money-col">IVA importe</th>':""}
           <th class="right money-col">Total</th>
         </tr>
       </thead>
-      <tbody>${buildRows(lines)}</tbody>
+      <tbody>${buildRows(lines,standardA)}</tbody>
     </table>
 
     <section class="bottom-grid">

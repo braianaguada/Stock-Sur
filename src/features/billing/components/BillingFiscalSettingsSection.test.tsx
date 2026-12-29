@@ -6,7 +6,7 @@ import type { BillingPointOfSaleRow, BillingSettingsRow } from "../types";
 const settings: BillingSettingsRow[] = [{
   id: "settings-1",
   company_id: "company-1",
-  provider: "AFIPSDK",
+  provider: "ARCA_DIRECT",
   environment: "dev",
   is_enabled: true,
   default_currency: "ARS",
@@ -45,14 +45,14 @@ function renderSection(options?: { canEdit?: boolean; onSaveSettings?: ReturnTyp
       canEdit={options?.canEdit ?? true}
       diagnostics={{
         billingEnabled: true,
-        provider: "AFIPSDK",
+        provider: "ARCA_DIRECT",
         environment: "dev",
         issuerTaxIdConfigured: true,
         issuerTaxIdValid: true,
         posConfigured: true,
-        afipSdkAccessTokenConfigured: true,
-        afipSdkBaseUrlConfigured: true,
-        afipSdkEnvironmentConfigured: true,
+        credentialsConfigured: true,
+        preflightReady: true,
+        emissionReady: true,
         edgeFunctionAvailable: true,
         lastAuthorizedAt: null,
         lastErrorAt: null,
@@ -110,8 +110,8 @@ describe("BillingFiscalSettingsSection", () => {
     renderSection();
 
     expect(screen.getByText("Estado de configuracion")).toBeInTheDocument();
-    expect(screen.getByText("Secret AFIPSDK token")).toBeInTheDocument();
-    expect(screen.getByText("Secret base URL")).toBeInTheDocument();
+    expect(screen.getByText("Certificado y cifrado del servidor")).toBeInTheDocument();
+    expect(screen.getByText("Conexión verificada (24 h)")).toBeInTheDocument();
     expect(screen.queryByText(/Bearer/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/access_token/i)).not.toBeInTheDocument();
   });
@@ -128,9 +128,9 @@ describe("BillingFiscalSettingsSection", () => {
       "text-success",
     );
     expect(
-      screen.getAllByText("Provider AFIPSDK").some((element) => element.classList.contains("text-primary")),
+      screen.getAllByText("Proveedor ARCA directo").some((element) => element.classList.contains("text-primary")),
     ).toBe(true);
-    expect(screen.getByText("Edge OK")).toHaveClass("text-success");
+    expect(screen.getByText("Servidor OK")).toHaveClass("text-success");
     for (const badge of screen.getAllByText("OK")) {
       expect(badge).toHaveClass("text-success");
     }

@@ -48,3 +48,13 @@ export function canUseCustomerForInvoiceA(customer: Pick<Customer, "is_occasiona
     reasons,
   };
 }
+
+// A standard homologación requires the current saved CUIT and a fresh direct profile, not old SDK data.
+export function canUseDirectHomoProfileForA(customer: Pick<Customer,"is_occasional"|"cuit">|null|undefined,profile:CustomerFiscalProfile|null|undefined,now=new Date()){
+  const result=canUseCustomerForInvoiceA(customer,profile),reasons=[...result.reasons];
+  if(!profile || profile.validation_source!=="ARCA_DIRECT_HOMO_WSCI")reasons.push("Se requiere constancia ARCA directa de homologación.");
+  if(!profile?.validated_at || !Number.isFinite(Date.parse(profile.validated_at)) || Date.parse(profile.validated_at)<now.getTime()-86400_000)reasons.push("Volvé a verificar la constancia (vigencia 24 h).");
+  if(normalizeCuit(customer?.cuit)!==profile?.tax_id)reasons.push("El CUIT guardado cambió.");
+  if(!profile?.fiscal_address?.trim())reasons.push("Falta domicilio fiscal oficial.");
+  return {allowed:reasons.length===0,reasons};
+}

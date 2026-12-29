@@ -2,11 +2,14 @@
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "entry": [
     "api/render-pdf.ts",
+    "api/billing-arca.ts",
+    "api/customer-fiscal-arca.ts",
     "src/App.tsx",
     "src/**/*.test.tsx"
   ],
   "project": [
     "api/**/*.ts",
+    "server/**/*.ts",
     "src/**/*.ts",
     "src/**/*.tsx"
   ],

@@ -67,7 +67,9 @@ vi.mock("@/lib/permissions", () => ({
 }));
 
 vi.mock("@/features/billing/hooks/useBillingData", () => ({
-  useBillingSettings: () => ({ billingEnabled: true }),
+  useBillingSettings: () => ({ billingEnabled: true, settings: [] }),
+  useBillingDiagnostics: () => ({ data: { emissionReady: true } }),
+  useBillingPointsOfSale: () => ({ data: [] }),
   useBillingDocuments: () => ({
     data: [billingDocument],
     isLoading: false,
@@ -101,6 +103,8 @@ vi.mock("@/features/billing/hooks/useBillingData", () => ({
 
 vi.mock("@/features/billing/hooks/useBillingActions", () => ({
   useBillingActions: () => ({
+    retryReservedBillingMutation: { isPending: false, mutate: vi.fn() },
+    assignBillingDocumentPointOfSaleMutation: { isPending: false, mutate: vi.fn() },
     createBillingCreditNoteMutation: { isPending: false, mutate: vi.fn() },
     authorizeBillingDocumentMutation: { isPending: false, mutate: vi.fn() },
     resetStaleAuthorizationMutation: { isPending: false, mutate: vi.fn() },

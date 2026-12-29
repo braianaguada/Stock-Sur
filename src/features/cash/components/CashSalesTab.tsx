@@ -182,7 +182,7 @@ export function CashSalesTab({
                     disabled={createBillingDraftPending || !readiness.allowed}
                   >
                     <FileText className="h-4 w-4" />
-                    <span>Crear borrador Factura A</span>
+                    <span>{readiness.allowed ? "Crear borrador Factura A" : "Factura A pendiente"}</span>
                   </Button></DialogClose>
                 );
               })()}
