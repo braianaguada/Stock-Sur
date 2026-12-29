@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { buildItemDisplayName } from "@/lib/item-display";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/common/VisualSystem";
@@ -47,6 +48,10 @@ export function ItemReadOnlyDetails({ item, companyId, canReadAliases }: {
       <h3 className="text-base font-semibold">Datos del producto</h3>
       <StatusBadge tone={item.is_active ? "success" : "muted"}>{item.is_active ? "Activo" : "Inactivo"}</StatusBadge>
     </div>
+    <div className="rounded-md border bg-muted/30 p-3 text-sm">
+      <p className="text-xs font-semibold text-muted-foreground">Texto en comprobantes nuevos</p>
+      <p className="mt-1 break-words font-medium">{buildItemDisplayName(item)}</p>
+    </div>
     <dl className="grid gap-x-5 sm:grid-cols-2 lg:grid-cols-1">
       {rows.map(([label, value]) => <div key={label} className="flex min-w-0 flex-wrap items-start justify-between gap-x-3 gap-y-1 border-b py-2 text-sm">
         <dt className="text-muted-foreground">{label}</dt>
@@ -54,12 +59,12 @@ export function ItemReadOnlyDetails({ item, companyId, canReadAliases }: {
       </div>)}
     </dl>
     <dl className="space-y-3 text-sm">
-      <div><dt className="font-semibold">Descripción completa</dt><dd className="whitespace-pre-wrap break-words text-muted-foreground">{text(item.description)}</dd></div>
+      <div><dt className="font-semibold">Descripción interna</dt><dd className="whitespace-pre-wrap break-words text-muted-foreground">{text(item.description)}</dd></div>
       <div><dt className="font-semibold">Características</dt><dd>{attributes.length
         ? <dl className="mt-1 divide-y">{attributes.map(([name, value]) => <div className="flex flex-wrap justify-between gap-x-3 py-1.5" key={name}><dt className="break-words text-muted-foreground">{name}</dt><dd className="min-w-0 break-words font-medium">{value}</dd></div>)}</dl>
         : <span className="text-muted-foreground">Sin dato</span>}</dd></div>
       <div><dt className="font-semibold">Observaciones técnicas</dt><dd className="whitespace-pre-wrap break-words text-muted-foreground">{text(item.technical_notes)}</dd></div>
-      <div><dt className="font-semibold">Atributos anteriores</dt><dd className="whitespace-pre-wrap break-words text-muted-foreground">{text(item.attributes)}</dd></div>
+      <div><dt className="font-semibold">Detalle comercial</dt><dd className="whitespace-pre-wrap break-words text-muted-foreground">{text(item.attributes)}</dd></div>
     </dl>
     <div className="space-y-2 border-t pt-3">
       <h3 className="text-sm font-semibold">Códigos alternativos</h3>

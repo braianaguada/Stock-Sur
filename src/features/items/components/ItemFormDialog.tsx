@@ -1,4 +1,5 @@
 import { useId, type ReactNode } from "react";
+import { buildItemDisplayName } from "@/lib/item-display";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -140,15 +141,6 @@ export function ItemFormDialog({
               onChange={(id,name) => onFormChange({ ...form, supplier_id: id, supplier: name })} />
           {!form.supplier_id && form.supplier && <p className="text-xs text-muted-foreground">Dato anterior: {form.supplier}. Seleccioná un proveedor para asociarlo.</p>}
         </div>
-        <div className="space-y-2">
-          <Label htmlFor="item-description">Descripción completa</Label>
-          <Textarea id="item-description" value={form.description} onChange={event => onFormChange({ ...form, description: event.target.value })} rows={2} className="min-h-[64px]" />
-          <p className="text-xs text-muted-foreground">Se muestra en la ficha del producto.</p>
-        </div>
-        <details className="rounded-md border p-3">
-          <summary className="cursor-pointer text-sm font-semibold">{editingItem ? "Datos técnicos y códigos alternativos" : "Datos técnicos y demanda"}</summary>
-          <p className="mt-1 text-xs text-muted-foreground">Opcional · los datos se muestran en la ficha.</p>
-          <div className="mt-4 space-y-4">
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-2">
             <Label htmlFor="item-brand">Marca</Label>
@@ -166,13 +158,30 @@ export function ItemFormDialog({
           </div>
         </div>
         <div className="space-y-2">
-          <Label htmlFor="item-legacy-attributes">Atributos anteriores (compatibilidad)</Label>
+          <Label htmlFor="item-legacy-attributes">Detalle comercial</Label>
           <Textarea id="item-legacy-attributes"
             value={form.attributes}
             onChange={(event) => onFormChange({ ...form, attributes: event.target.value })}
             placeholder="Ej: 18 x 21 MM x 2 M | CON ADHESIVO"
             rows={3}
           />
+          <p className="text-xs text-muted-foreground">Medidas, material u otra característica que deba leer el cliente. No repitas el nombre, la marca ni el modelo.</p>
+        </div>
+        <section aria-label="Vista previa en comprobantes" className="rounded-md border bg-muted/30 p-3 space-y-1">
+          <p className="text-xs font-semibold text-muted-foreground">Así se verá al agregarlo a un presupuesto o remito</p>
+          <p className="text-sm font-medium break-words">{form.name.trim() ? buildItemDisplayName(form) : "Completá el nombre del producto"}</p>
+          <p className="text-xs text-muted-foreground break-words">SKU: {form.sku || "Automático al guardar"} · Unidad: {form.unit}</p>
+          {editingItem ? <p className="text-xs text-muted-foreground">Los comprobantes ya guardados conservan sus datos.</p> : null}
+        </section>
+        {isDuplicating ? <p role="status" className="text-xs rounded-md border p-3 text-muted-foreground">Se copia la ficha. El nuevo código, stock, costo, precios y alias son independientes; no se copian del producto original.</p> : null}
+        <details className="rounded-md border p-3">
+          <summary className="cursor-pointer text-sm font-semibold">{editingItem ? "Datos técnicos y códigos alternativos" : "Datos técnicos y demanda"}</summary>
+          <p className="mt-1 text-xs text-muted-foreground">Opcional. Estos datos son internos y no se agregan a los comprobantes.</p>
+          <div className="mt-4 space-y-4">
+        <div className="space-y-2">
+          <Label htmlFor="item-description">Descripción interna</Label>
+          <Textarea id="item-description" value={form.description} onChange={event => onFormChange({ ...form, description: event.target.value })} rows={2} className="min-h-[64px]" />
+          <p className="text-xs text-muted-foreground">Solo en la ficha de ítems. No aparece en presupuestos ni remitos.</p>
         </div>
         <div className="space-y-2">
           <Label htmlFor="item-demand">Tipo de demanda</Label>

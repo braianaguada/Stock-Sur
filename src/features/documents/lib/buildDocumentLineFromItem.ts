@@ -1,4 +1,5 @@
 import { buildItemDisplayName } from "@/lib/item-display";
+import { normalizeSaleUnit } from "@/lib/stock-quantity";
 import { getOperationalPrice } from "@/features/pricing/operational-price";
 import type { LineDraft, LinePricingMode, PriceListItemRow } from "../types";
 import { calculatePriceFromCostBase } from "../utils";
@@ -57,20 +58,15 @@ export function buildDocumentLineFromItem({
   applyRounding,
   forceListPrice = false,
 }: BuildDocumentLineFromItemParams): LineDraft {
-  const baseLine: LineDraft = {
-    ...EMPTY_ITEM_LINE(item, quantity),
-    ...currentLine,
-    item_id: item.id,
-    sku_snapshot: item.sku,
-    description: buildItemDisplayName({
-      name: item.name,
-      brand: item.brand,
-      model: item.model,
-      attributes: item.attributes,
-    }),
-    unit: item.unit || "un",
-    quantity,
-  };
+  const isSameProduct = currentLine?.item_id === item.id;
+  // Refresh pricing, never a saved/selected product identity. In particular,
+  // a catalog unit change cannot reinterpret the quantity of an existing line.
+  if (isSameProduct && currentLine && normalizeSaleUnit(currentLine.unit) !== normalizeSaleUnit(item.unit || "un")) {
+    return { ...currentLine, quantity };
+  }
+  const baseLine: LineDraft = isSameProduct && currentLine
+    ? { ...currentLine, quantity }
+    : EMPTY_ITEM_LINE(item, quantity);
 
   if (!priceListRow) {
     return {

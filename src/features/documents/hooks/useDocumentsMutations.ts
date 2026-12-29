@@ -1,5 +1,5 @@
 import { normalizeSaleUnit } from '@/lib/stock-quantity';
-import { validateDraftDocumentLines, quotedLineTotal, quotedLinesTotal, roundQuotedPrice, roundQuotedQuantity } from '../lib/manual-budget-lines';
+import { validateCatalogLineUnits, validateDraftDocumentLines, quotedLineTotal, quotedLinesTotal, roundQuotedPrice, roundQuotedQuantity } from '../lib/manual-budget-lines';
 import { useEffect, useMemo, useRef } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -40,6 +40,7 @@ type UseDocumentsMutationsParams = {
   editingDocId: string | null;
   editorOpen?: boolean;
   remitoWorkflow?: RemitoCapability | null;
+  catalogItems?: ReadonlyArray<{ id: string; unit?: string | null }>;
   priceByItem: Map<string, number>;
   priceListItemByItemId: Map<string, PriceListItemRow>;
   priceRoundingConfig?: PriceRoundingConfig;
@@ -161,6 +162,7 @@ export function useDocumentsMutations({
   editingDocId,
   editorOpen,
   remitoWorkflow,
+  catalogItems,
   priceByItem,
   priceListItemByItemId,
   priceRoundingConfig,
@@ -234,6 +236,7 @@ export function useDocumentsMutations({
       }
 
       const valid = validateDraftDocumentLines(lines, draftForm);
+      if (catalogItems) validateCatalogLineUnits(valid, catalogItems);
       if (totalDraft <= 0) throw new Error("El documento no puede guardarse con total cero");
       if (draftForm.doc_type === "PRESUPUESTO" && draftForm.customer_kind === "INTERNO") {
         throw new Error("Los presupuestos no aplican a personal interno");

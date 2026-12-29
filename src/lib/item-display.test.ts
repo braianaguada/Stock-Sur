@@ -24,6 +24,10 @@ describe("item display helpers", () => {
       }),
     ).toBe("VAL-01 | Ramos | X200 | 1/2 inox");
   });
+  it("omits placeholder values and exact duplicate commercial details", () => {
+    expect(buildItemDisplayName({ name: "Válvula", brand: "VÁLVULA", model: "X200", attributes: "X200 | 2 mm | 2 mm | NaN | null" }))
+      .toBe("Válvula - X200 | 2 mm");
+  });
   it("uses a safe fallback when the item has no display fields", () => {
     expect(
       buildItemDisplayName({

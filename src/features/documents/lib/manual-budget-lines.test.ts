@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createManualBudgetLine, validateDraftDocumentLines, validateManualLineCatalogLink, quotedLinesTotal, quotedLineTotal } from "./manual-budget-lines";
+import { createManualBudgetLine, validateCatalogLineUnits, validateDraftDocumentLines, validateManualLineCatalogLink, quotedLinesTotal, quotedLineTotal } from "./manual-budget-lines";
 
 const line = { ...createManualBudgetLine("Producto de internet"), quantity: 2, unit_price: 121 };
 const quick = { doc_type: "PRESUPUESTO", price_list_id: "" } as const;
@@ -33,4 +33,12 @@ it("reconciles fractional-quantity free-text amounts with persisted cents", () =
   const fractional = { quantity: 0.5, unit_price: 1.01 };
   expect(quotedLineTotal(fractional)).toBe(0.51);
   expect(quotedLinesTotal([fractional, fractional])).toBe(1.02);
+});
+
+it("blocks a stale catalog unit and an unavailable product, never a free-text row", () => {
+    const line = createManualBudgetLine("Manguera");
+    const linked = { ...line, item_id: "item", unit: "m" };
+    expect(() => validateCatalogLineUnits([line, linked], [{ id: "item", unit: "metro" }])).not.toThrow();
+    expect(() => validateCatalogLineUnits([linked], [{ id: "item", unit: "kg" }])).toThrow(/unidad del catálogo cambió/);
+    expect(() => validateCatalogLineUnits([linked], [])).toThrow(/no está disponible/);
 });

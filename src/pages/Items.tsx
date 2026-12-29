@@ -28,7 +28,7 @@ import { invalidateItemQueries, invalidatePricingQueries, invalidateStockQueries
 import { queryKeys } from "@/lib/query-keys";
 import { catalogPageKey, fetchCatalogPage } from "@/features/items/catalog-page";
 import { type Item, type ItemAlias, type ItemOperationalMeta } from "@/features/items/types";
-import { createItemForm, productDetailsPayload } from "@/features/items/form";
+import { createDuplicateItemForm, createItemForm, productDetailsPayload } from "@/features/items/form";
 import { validateItemCode } from "@/features/items/utils";
 import { PageContainer, PageHeader } from "@/components/ui/page";
 import { Card } from "@/components/ui/card";
@@ -100,7 +100,6 @@ export default function ItemsPage() {
   const [stockFilter, setStockFilter] = useScopedTablePreference(preferences, "stock", "all", isOneOf(["all", "in_stock", "no_stock"] as const));
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<Item | null>(null);
-  const [duplicatingSourceSku, setDuplicatingSourceSku] = useState<string | null>(null);
   const [operationsItem, setOperationsItem] = useState<{ companyId: string; item: Item } | null>(null);
   const [discardOpen, setDiscardOpen] = useState(false);
   const [bulkAction, setBulkAction] = useState<"demand" | "deactivate" | null>(null);
@@ -115,6 +114,7 @@ export default function ItemsPage() {
   const [columnsHydratedKey, setColumnsHydratedKey] = useState<string | null>(null);
   const [draftHydratedKey, setDraftHydratedKey] = useState<string | null>(null);
   const [form, setForm] = useState(createItemForm);
+  const duplicatingSourceSku = form.duplicate_source_sku || null;
   const [aliasSupplierId, setAliasSupplierId] = useState("");
   const [newAlias, setNewAlias] = useState("");
   const [isSupplierCode, setIsSupplierCode] = useState(false);
@@ -357,7 +357,6 @@ export default function ItemsPage() {
       }
       if (activeScope.current !== savedScope) return;
       setDialogOpen(false);
-      setDuplicatingSourceSku(null);
       setEditingItem(null);
       setNewAlias("");
       setIsSupplierCode(false);
@@ -509,7 +508,7 @@ export default function ItemsPage() {
   useNavigationRisk({ dirty: hasUnsavedEdit, protectReload: true });
 
   const closeItemForm = () => {
-    setDialogOpen(false); setDiscardOpen(false); setDuplicatingSourceSku(null);
+    setDialogOpen(false); setDiscardOpen(false);
     if (newItemDraftStorageKey && !editingItem) sessionStorage.removeItem(newItemDraftStorageKey);
   };
 
@@ -519,7 +518,6 @@ export default function ItemsPage() {
       sessionStorage.removeItem(newItemDraftStorageKey);
     }
     setEditingItem(null);
-    setDuplicatingSourceSku(null);
     setNewAlias("");
     setIsSupplierCode(false);
     setAliasSupplierId("");
@@ -537,7 +535,6 @@ export default function ItemsPage() {
       sessionStorage.removeItem(newItemDraftStorageKey);
     }
     setEditingItem(item);
-    setDuplicatingSourceSku(null);
     setNewAlias("");
     setIsSupplierCode(false);
     setAliasSupplierId("");
@@ -551,14 +548,13 @@ export default function ItemsPage() {
       sessionStorage.removeItem(newItemDraftStorageKey);
     }
     setEditingItem(null);
-    setDuplicatingSourceSku(item.sku ?? "");
     setNewAlias("");
     setIsSupplierCode(false);
     setAliasSupplierId("");
     try {
       const pending = loadItemCreationAttempt(attemptKey);
-      if (pending) { setForm({...createItemForm(),...pending.form}); setDuplicatingSourceSku(null); toast({ title: "Alta pendiente", description: "Confirmá primero el intento anterior." }); }
-      else setForm({ ...createItemForm(item), sku: "", initial_operation_id:crypto.randomUUID() });
+      if (pending) { setForm({...createItemForm(),...pending.form}); toast({ title: "Alta pendiente", description: "Confirmá primero el intento anterior." }); }
+      else setForm(createDuplicateItemForm(item, crypto.randomUUID()));
     } catch (e) { toast({ title: "No se pudo recuperar el alta", description: (e as Error).message, variant: "destructive" }); return; }
     setDialogOpen(true);
   };

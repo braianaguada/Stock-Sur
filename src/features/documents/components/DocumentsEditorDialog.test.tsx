@@ -25,11 +25,6 @@ vi.mock("@/features/documents/utils", async () => ({
   changeDocumentRecipientType: (form: DocumentFormState) => form,
   changeRemitoUsage: (form: DocumentFormState) => form,
 }));
-vi.mock("@/lib/item-display", () => ({
-  buildItemDisplayMeta: () => "",
-  buildItemDisplayName: (item: { name?: string }) => item.name ?? "",
-}));
-
 vi.mock("@/components/ui/select", () => ({
   Select: ({ children }: { children: ReactNode }) => <div>{children}</div>,
   SelectContent: ({ children }: { children: ReactNode }) => <div>{children}</div>,
@@ -65,6 +60,9 @@ function renderDialog(
       id: string;
       sku: string;
       name: string;
+      brand?: string;
+      model?: string;
+      attributes?: string;
       unit?: string | null;
       available_stock?: number;
     }>;
@@ -121,6 +119,14 @@ function renderDialog(
 }
 
 describe("DocumentsEditorDialog", () => {
+  it("shows the commercial identity once with SKU and stock on a separate line", () => {
+    renderDialog({ ...baseForm, price_list_id: "list-1" }, vi.fn(), {
+      availableItems: [{ id: "item", sku: "123", name: "Manguera", brand: "Marca", model: "X3", attributes: "X3 | 2 mm", unit: "m", available_stock: 4 }],
+    });
+    fireEvent.change(screen.getByPlaceholderText(/Buscar por SKU/), { target: { value: "Manguera" } });
+    expect(screen.getByText("Manguera - Marca | X3 | 2 mm")).toBeInTheDocument();
+    expect(screen.getByText(/SKU 123 · Unidad: m/)).not.toHaveTextContent("Marca");
+  });
   it("finds a product by a distinct supplier alias", () => {
     renderDialog({ ...baseForm, price_list_id: "list-1" }, vi.fn(), {
       availableItems: [{ id: "i", sku: "ABC", name: "Caño", available_stock: 7 }],

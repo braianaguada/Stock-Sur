@@ -47,6 +47,20 @@ export function validateDraftDocumentLines(
   return lines;
 }
 
+/** Prevent a stale draft from assigning its quantity to a different sale unit. */
+export function validateCatalogLineUnits(lines: LineDraft[], items: ReadonlyArray<{ id: string; unit?: string | null }>) {
+  const byId = new Map(items.map(item => [item.id, item]));
+  for (const [index, line] of lines.entries()) {
+    if (!line.item_id) continue;
+    const item = byId.get(line.item_id);
+    if (!item) throw new Error(`Línea ${index + 1}: el producto no está disponible en el catálogo. Revisá la línea antes de guardar.`);
+    const unit = normalizeSaleUnit(item.unit || "un");
+    if (normalizeSaleUnit(line.unit) !== unit) {
+      throw new Error(`Línea ${index + 1}: la unidad del catálogo cambió a ${unit}. Quitá y volvé a agregar el producto verificando cantidad y precio.`);
+    }
+  }
+}
+
 export function validateManualLineCatalogLink(line: LineDraft, itemUnit: string | null | undefined) {
   const unit = normalizeSaleUnit(itemUnit || "un");
   if (normalizeSaleUnit(line.unit) !== unit) {
