@@ -1,0 +1,7 @@
+# Recepción desde comprobante (compras, fase 2)
+- Cargar PDF/foto de manera privada (límite 20 MiB; SHA-256 del archivo calculado en navegador). Storage privado, acceso por empresa y permisos.
+- Lectura del PDF local; escaneo/foto por Tesseract local. Límites de páginas y tiempo, la lectura incompleta se informa. No se envía contenido a servicios de IA.
+- Coincidir código exacto de proveedor solo si único; sugerir cantidad y costo cuando la aritmética es consistente. Revisar unidad, moneda, conversión, costo neto y equivalencia antes de confirmar.
+- Compra directa y recepción parcial de pedido existentes, nuevos ítems explícitos; borrador no afecta stock, precios ni Caja. Confirmación atómica UUID y comprobante único. Sin costo confirmado queda null, no cero. Precio de lista y pagos se actualizan sólo desde los flujos correspondientes.
+- Guardar revisión, reabrir F5 y verificar respuesta perdida. Pruebas UI sintéticas en desktop y mobile, sin escrituras reales. Validación SQL transaccional en esquema real staging incluyendo privacidad, duplicado, permiso y FIFO. Carga de archivo real vía navegador/Storage autorizado aún deberá comprobarse en staging con documento de prueba no comercial.
+- Fases siguientes: valuación de costo con factura y gastos reales, historial de costo neto/puesto, conciliación/pagos/devoluciones y actualización de precio controlada. No inventar comprobantes, costos, movimientos ni obligaciones.

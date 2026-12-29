@@ -24,9 +24,10 @@ export type ReceiptLineInput = {
 };
 export type ReceiptInput = { companyId: string; orderId: string; requestId: string; reference: string; lines: ReceiptLineInput[] };
 export type Receipt = { id: string; request_id: string; reference: string | null; received_at: string; received_by: string };
-export type ReceiptLine = ReceiptLineInput & {
+export type ReceiptLine = Omit<ReceiptLineInput,"net_cost_per_order_unit"|"exchange_rate"|"order_line_id"> & {
+  order_line_id: string|null;net_cost_per_order_unit:number|null;exchange_rate:number|null;
   id: string; receipt_id: string; item_sku_snapshot: string; item_name_snapshot: string;
-  stock_unit_snapshot: string; stock_quantity: number; unit_cost_ars: number; movement_id: string;
+  stock_unit_snapshot: string; stock_quantity: number; unit_cost_ars: number|null; movement_id: string;
 };
 export function remaining(line: SupplierPurchaseOrderLine) { return Number(line.quantity) - Number(line.received_quantity ?? 0); }
 export function validateReceiptLine(line: ReceiptLineInput, orderLine: SupplierPurchaseOrderLine) {
