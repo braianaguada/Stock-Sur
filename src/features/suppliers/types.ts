@@ -55,6 +55,8 @@ export interface SupplierCatalogVersion {
   file_name: string;
   file_type: string;
   line_count: number;
+  original_status?:"AVAILABLE"|"MISSING"|"UNVERIFIED";
+  original_byte_size?:number;
 }
 
 export interface CatalogLine {

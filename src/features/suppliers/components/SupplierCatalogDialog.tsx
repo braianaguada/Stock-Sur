@@ -1,7 +1,9 @@
+import { downloadSupplierOriginal } from "../original-files";
+import { useToast } from "@/hooks/use-toast";
 import { normalizeWhatsappNumber } from "@/lib/whatsapp";
 import { validQuantity } from "../cart";
 import { useEffect, useState,type ReactNode } from "react";
-import { Copy, Mail, MessageCircle, PackagePlus, Upload, ArrowLeft, ShoppingCart } from "lucide-react";
+import { Copy, Mail, MessageCircle, PackagePlus, Upload, ArrowLeft, ShoppingCart, Download } from "lucide-react";
 import { DataState } from "@/components/common/DataState";
 import { ClearableSearchInput } from "@/components/common/ClearableSearchInput";
 import { DataTablePagination } from "@/components/data-table/DataTablePagination";
@@ -36,6 +38,7 @@ type SupplierCatalogDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   selectedSupplier: Supplier | null;
+  companyId:string|null;
   catalogUiTab: "carga" | "historial" | "catalogo" | "pedidos" | "contacto";
   onCatalogUiTabChange: (value: "carga" | "historial" | "catalogo" | "pedidos" | "contacto") => void;
   documentTitle: string;
@@ -113,7 +116,7 @@ const NAV_ITEMS = [
 export function SupplierCatalogDialog({
   open,
   onOpenChange,
-  selectedSupplier,
+  selectedSupplier, companyId,
   catalogUiTab,
   onCatalogUiTabChange,
   documentTitle,
@@ -162,6 +165,9 @@ export function SupplierCatalogDialog({
   lastPurchaseOrder,
   onCreatePurchaseOrder,
 }: SupplierCatalogDialogProps) {
+  const {toast}=useToast();
+  const [downloading,setDownloading]=useState(false);
+  const downloadOriginal=async(version:SupplierCatalogVersion)=>{if(!companyId||downloading||version.original_status!=="AVAILABLE")return;setDownloading(true);try{await downloadSupplierOriginal(companyId,version.supplier_document_id);toast({title:"Descarga iniciada"});}catch(error){toast({title:"No se pudo descargar el original",description:error instanceof Error?error.message:"Reintentá más tarde.",variant:"destructive"});}finally{setDownloading(false);}};
   const [sheets,setSheets] = useState<string[]>([]);
   const [selectedSheet,setSelectedSheet] = useState<string>();
   const [sheetError,setSheetError] = useState<string>();
@@ -254,7 +260,7 @@ export function SupplierCatalogDialog({
                       <div>
                         <div className="font-medium">Archivo a procesar</div>
                         <div className="text-sm text-muted-foreground">
-                          Se soportan `.xlsx`, `.xls`, `.csv`, `.txt`, `.tsv` y `.pdf`.
+                          XLSX, XLS, CSV, TXT, TSV y PDF · hasta 20 MB. Al archivar, se conserva el original privado.
                         </div>
                       </div>
                       <Input
@@ -380,7 +386,7 @@ export function SupplierCatalogDialog({
                                     {activeVersionId === version.id ? <StatusBadge tone="success">Seleccionada</StatusBadge> : null}
                                   </div>
                                   <div className="mt-3 grid gap-1 text-xs text-muted-foreground">
-                                    <div>Origen: {version.file_name}</div>
+                                    <div>Origen: {version.file_name}</div><div>{version.original_status==="AVAILABLE"?"Archivo original conservado":version.original_status==="MISSING"?"Sin original disponible":"Original no verificado"}</div>
                                     <div>Tipo: {version.file_type.toUpperCase()}</div>
                                     <div>Ofertas importadas: {version.line_count}</div>
                                   </div>
@@ -398,7 +404,7 @@ export function SupplierCatalogDialog({
 
           {displayTab==="catalogo"&&<div className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_310px]">
             <div className="min-w-0 space-y-3">
-              {activeVersion?<div className="rounded-lg border bg-muted/20 p-3"><div className="flex flex-wrap items-center justify-between gap-2"><div><h2 className="font-semibold">{activeVersion.title??catalogTitleById.get(activeVersion.catalog_id)??"Listado"}</h2><p className="text-xs text-muted-foreground">Importado {formatDateTime(activeVersion.imported_at)} · {activeVersion.line_count} ofertas · {activeVersion.file_name}</p></div><StatusBadge tone="info">Versión seleccionada</StatusBadge></div></div>:!isHistoryLoading&&!historyError&&<DataState variant="empty" title="Elegí una lista" description="Seleccioná una versión disponible o importá una nueva lista."/>}
+              {activeVersion?<div className="rounded-lg border bg-muted/20 p-3"><div className="flex flex-wrap items-center justify-between gap-2"><div><h2 className="font-semibold">{activeVersion.title??catalogTitleById.get(activeVersion.catalog_id)??"Listado"}</h2><p className="text-xs text-muted-foreground">Importado {formatDateTime(activeVersion.imported_at)} · {activeVersion.line_count} ofertas · {activeVersion.file_name}</p></div><div className="flex flex-wrap items-center gap-2"><StatusBadge tone="info">Versión seleccionada</StatusBadge>{activeVersion.original_status==="AVAILABLE"?<Button variant="outline" size="sm" disabled={downloading} onClick={()=>void downloadOriginal(activeVersion)}><Download className="mr-1 size-4"/>{downloading?"Verificando…":"Descargar original"}</Button>:<span className="text-xs text-muted-foreground">{activeVersion.original_status==="MISSING"?"Sin original disponible":"Original no verificado"}</span>}</div></div></div>:!isHistoryLoading&&!historyError&&<DataState variant="empty" title="Elegí una lista" description="Seleccioná una versión disponible o importá una nueva lista."/>}
               {activeVersion&&<FilterToolbar className="flex flex-wrap items-center gap-2">
                 <div className="w-full min-w-0 md:flex-1 md:basis-48"><ClearableSearchInput aria-label="Buscar catálogo" value={catalogSearch} onValueChange={value=>onCatalogSearchChange(value.slice(0,300))} placeholder="Buscar producto, descripción o código…"/></div>
                 <Select value={linked} onValueChange={(value:"ALL"|"LINKED"|"UNLINKED")=>setLinked(value)}><SelectTrigger className="w-full sm:w-44" aria-label="Filtrar vínculo"><SelectValue/></SelectTrigger><SelectContent><SelectItem value="ALL">Todos los vínculos</SelectItem><SelectItem value="LINKED">Vinculados</SelectItem><SelectItem value="UNLINKED">Sin vínculo</SelectItem></SelectContent></Select>
