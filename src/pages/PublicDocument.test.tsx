@@ -31,9 +31,9 @@ describe("public document presentation", () => {
     expect(container.querySelector(".grand-total")?.textContent).toContain("121,00");
     if (query) expect(screen.queryByText("IVA incluido (21%)")).not.toBeInTheDocument();
     else expect(screen.getByText("IVA incluido (21%)")).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "Guardar PDF" }));
+    fireEvent.click(screen.getByRole("button", { name: "Descargar PDF" }));
     await waitFor(() => expect(savePdf).toHaveBeenCalledWith(expect.objectContaining({
-      html: expect.stringContaining(query ? ">Importe</th>" : "IVA<small>21 %</small>"),
+      html: expect.stringContaining(query ? ">Importe</th>" : "IVA 21%"),
       proof: { mode: "public", kind: "document", token: "demo-token" },
     })));
   });
@@ -41,6 +41,19 @@ describe("public document presentation", () => {
     payload.mockReturnValue({ status: "revoked" });
     renderLink("?iva=oculto");
     expect(screen.getByText("Este documento ya no está disponible")).toBeVisible();
-    expect(screen.queryByRole("button", { name: "Guardar PDF" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Descargar PDF" })).not.toBeInTheDocument();
+  });
+  it("preserves the registered public recipient without exposing their identifier and blocks internal links", () => {
+    const doc = { document_number: 4, point_of_sale: 1, doc_type: "PRESUPUESTO", status: "ENVIADO", customer_kind: "EMPRESA", customer_name: "Empresa demo registrada", issue_date: "2026-12-28", subtotal: 100, tax_total: 21, total: 121 };
+    payload.mockReturnValue({ status: "ok", document: doc, registered_customer: true, lines: [], company: { app_name: "Marca demo", phone: "123", whatsapp: "456" } });
+    const view = renderLink();
+    expect(screen.getByText("Empresa demo registrada")).toBeVisible();
+    expect(screen.getByText("WhatsApp")).toBeVisible();
+    expect(screen.queryByText("Consumidor Final")).not.toBeInTheDocument();
+    view.unmount();
+    payload.mockReturnValue({ status: "ok", document: { ...doc, customer_kind: "INTERNO" }, lines: [], company: {} });
+    renderLink();
+    expect(screen.getByText("Este documento ya no está disponible")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Descargar PDF" })).not.toBeInTheDocument();
   });
 });

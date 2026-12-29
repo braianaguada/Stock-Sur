@@ -58,6 +58,20 @@ describe("writePrintWindow", () => {
 });
 
 describe("requestPrintWhenReady", () => {
+  it("omits a failed company logo while preserving the configured name and manual print", async () => {
+    const doc = document.implementation.createHTMLDocument("print");
+    doc.body.innerHTML = '<h1>Marca de prueba</h1><img data-company-logo><img><button onclick="window.print()">Imprimir</button>';
+    const [logo, other] = Array.from(doc.querySelectorAll("img"));
+    Object.defineProperty(logo, "complete", { value: true });
+    Object.defineProperty(logo, "naturalWidth", { value: 0 });
+    Object.defineProperty(other, "complete", { value: true });
+    const print = vi.fn();
+    await requestPrintWhenReady({ closed: false, document: doc, print, focus: vi.fn(), close: vi.fn() } as unknown as Window);
+    expect(logo.hidden).toBe(true);
+    expect(other.hidden).toBe(false);
+    expect(doc.body.textContent).toContain("Marca de prueba");
+    expect(print).toHaveBeenCalledOnce();
+  });
   it("waits for final assets, requests print once and leaves a manual retry", async () => {
     const doc = document.implementation.createHTMLDocument("print");
     doc.body.innerHTML = '<button onclick="window.print()">Imprimir</button><img />';
