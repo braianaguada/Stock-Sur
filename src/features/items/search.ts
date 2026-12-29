@@ -1,4 +1,5 @@
 import { normalizeSearchText } from "@/lib/search";
+import { commercialCharacteristicParts, type ProductCharacteristic } from "./characteristics";
 
 export interface ItemSearchAliasRecord {
   item_id: string;
@@ -14,6 +15,7 @@ export interface ItemSearchFields {
   brand?: string | null;
   model?: string | null;
   attributes?: string | null;
+  characteristics_v2?: ProductCharacteristic[] | null;
   category?: string | null;
   unit?: string | null;
 }
@@ -83,6 +85,7 @@ function buildItemText(item: ItemSearchFields) {
     item.brand ?? "",
     item.model ?? "",
     item.attributes ?? "",
+    ...commercialCharacteristicParts(item.characteristics_v2),
     item.category ?? "",
     item.unit ?? "",
   ].join(" "));
