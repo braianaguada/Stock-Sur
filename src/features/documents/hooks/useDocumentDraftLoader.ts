@@ -1,5 +1,6 @@
 import { useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchAllPages } from "@/lib/supabase-pagination";
 import type { DocRow, DocumentFormState, LineDraft } from "../types";
 
 type UseDocumentDraftLoaderParams = {
@@ -31,17 +32,13 @@ export function useDocumentDraftLoader({ documentsById, currentCompanyId }: UseD
       throw new Error("El borrador que intentas editar ya no esta disponible. Recarga Documentos e intenta de nuevo");
     }
 
-    const { data: lineRows, error } = await supabase
+    const lineRows = await fetchAllPages(() => supabase
       .from("document_lines")
       .select("item_id, sku_snapshot, description, unit, quantity, unit_price, pricing_mode, suggested_unit_price, base_cost_snapshot, list_flete_pct_snapshot, list_utilidad_pct_snapshot, list_impuesto_pct_snapshot, manual_margin_pct, price_overridden_by, price_overridden_at")
       .eq("document_id", docId)
-      .order("line_order");
+      .order("line_order").order("id"));
 
-    if (error) {
-      throw new Error("No se pudo cargar el borrador");
-    }
-
-    const draftLines = (lineRows ?? []).map((line) => ({
+    const draftLines = lineRows.map((line) => ({
       item_id: line.item_id,
       sku_snapshot: line.sku_snapshot ?? "",
       description: line.description,
