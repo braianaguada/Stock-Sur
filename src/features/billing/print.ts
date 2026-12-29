@@ -28,6 +28,9 @@ function formatDocumentNumber(pointOfSale: number | null | undefined, number: nu
   return `${String(pointOfSale).padStart(5, "0")}-${String(number).padStart(8, "0")}`;
 }
 
+const taxConditionLabels: Record<string, string> = {RESPONSABLE_INSCRIPTO:"Responsable inscripto", CONSUMIDOR_FINAL:"Consumidor final", MONOTRIBUTO:"Monotributo", IVA_EXENTO:"IVA exento"};
+const humanTaxCondition = (condition: string) => taxConditionLabels[condition] ?? condition;
+
 function buildRows(lines: BillingDocumentLineRow[],standardA=false) {
   if (!lines.length) {
     return `
@@ -55,19 +58,22 @@ export function buildBillingPrintHtml({ document, lines, remito, relatedDocument
   const isCreditNote = document.document_kind === "CREDIT_NOTE";
   const isInvoiceADraft = document.document_kind === "INVOICE" && document.invoice_type === "FACTURA_A" && document.fiscal_status!=="AUTHORIZED";
   const documentLetter = ["FACTURA_A","NOTA_CREDITO_A"].includes(document.invoice_type) ? "A" : "B";
-  const standardA=document.provider==="ARCA_DIRECT"&&documentLetter==="A";
+  const direct=document.provider==="ARCA_DIRECT";
+  const standardA=direct&&documentLetter==="A";
   const fiscalSnapshot=(document.receiver_fiscal_snapshot&&typeof document.receiver_fiscal_snapshot==="object")?document.receiver_fiscal_snapshot as Record<string,unknown>:{};
   const recipientAddress=standardA&&typeof fiscalSnapshot.fiscal_address==="string"?fiscalSnapshot.fiscal_address:"No informado";
   const documentCode = document.invoice_type==="NOTA_CREDITO_A"?"003":isCreditNote?"008":document.invoice_type==="FACTURA_A"?"001":"006";
   const issuerName = document.issuer_name?.trim() || "Razon social no configurada";
   const issuerTaxId = document.issuer_tax_id?.trim() || "CUIT emisor no configurado";
-  const issuerTaxCondition = document.issuer_tax_condition?.trim() || "Condicion IVA no configurada";
+  const rawIssuerTaxCondition = document.issuer_tax_condition?.trim() || "Condicion IVA no configurada";
+  const issuerTaxCondition = direct ? humanTaxCondition(rawIssuerTaxCondition) : rawIssuerTaxCondition;
   const missingIssuerData = !document.issuer_name?.trim() || !document.issuer_tax_id?.trim() || !document.issuer_tax_condition?.trim();
   const voucherNumber = document.voucher_full_number ?? formatDocumentNumber(document.point_of_sale, document.voucher_number);
   const receiverName = document.receiver_name?.trim() || "Consumidor Final";
-  const receiverDocument = document.receiver_doc_number?.trim()
+  const rawReceiverDocument = document.receiver_doc_number?.trim()
     ? `${document.receiver_doc_type} ${document.receiver_doc_number}`
     : "No informado";
+  const receiverDocument = direct ? document.receiver_doc_type === "99" && document.receiver_doc_number === "0" ? "Sin identificación" : document.receiver_doc_type === "80" ? `CUIT ${document.receiver_doc_number ?? ""}` : document.receiver_doc_type === "96" ? `DNI ${document.receiver_doc_number ?? ""}` : rawReceiverDocument : rawReceiverDocument;
   const remitoNumber = formatDocumentNumber(remito?.point_of_sale, remito?.document_number);
   const originalVoucher = relatedDocument?.voucher_full_number ?? formatDocumentNumber(relatedDocument?.point_of_sale, relatedDocument?.voucher_number);
 
@@ -309,20 +315,19 @@ export function buildBillingPrintHtml({ document, lines, remito, relatedDocument
         <p><span class="label">Punto de venta:</span> ${escapeHtml(String(document.point_of_sale ?? "-"))}</p>
         <p><span class="label">Comprobante:</span> ${escapeHtml(voucherNumber)}</p>
         <p><span class="label">Fecha:</span> ${formatDate(document.voucher_date ?? document.created_at)}</p>
-        <p><span class="label">CUIT emisor:</span> ${escapeHtml(issuerTaxId)}</p>
-        <p><span class="label">Condicion IVA:</span> ${escapeHtml(issuerTaxCondition)}</p>
+        ${!direct ? `<p><span class="label">CUIT emisor:</span> ${escapeHtml(issuerTaxId)}</p><p><span class="label">Condicion IVA:</span> ${escapeHtml(issuerTaxCondition)}</p>` : ""}
       </div>
     </section>
 
-    <section class="section section-grid">
+    <section class="section ${!direct || remitoNumber !== "-" ? "section-grid" : ""}">
       <div class="receiver">
         <h2>Receptor</h2>
         <p><span class="label">Cliente:</span> ${escapeHtml(receiverName)}</p>
-        <p><span class="label">Condicion IVA:</span> ${escapeHtml(document.receiver_tax_condition || "Consumidor Final")}</p>
+        <p><span class="label">Condicion IVA:</span> ${escapeHtml(direct ? humanTaxCondition(document.receiver_tax_condition || "Consumidor Final") : document.receiver_tax_condition || "Consumidor Final")}</p>
         <p><span class="label">Documento:</span> ${escapeHtml(receiverDocument)}</p>
-        <p><span class="label">Domicilio:</span> ${escapeHtml(recipientAddress)}</p>
+        ${!direct || standardA ? `<p><span class="label">Domicilio:</span> ${escapeHtml(recipientAddress)}</p>` : ""}
       </div>
-      <div class="origin-box">
+      ${direct ? remitoNumber !== "-" ? `<div class="origin-box"><h2>Referencia comercial</h2><p><span class="label">Remito:</span> ${escapeHtml(remitoNumber)}</p></div>` : "" : `<div class="origin-box">
         <h2>Origen interno</h2>
         ${isCreditNote ? `
           <p><span class="label">Factura asociada:</span> ${escapeHtml(originalVoucher)}</p>
@@ -331,7 +336,7 @@ export function buildBillingPrintHtml({ document, lines, remito, relatedDocument
         <p><span class="label">Remito interno:</span> ${escapeHtml(remitoNumber)}</p>
         <p><span class="label">Caja / venta:</span> ${escapeHtml(document.source_id)}</p>
         <span class="status-pill">Homologacion / Dev</span>
-      </div>
+      </div>`}
     </section>
 
     ${isCreditNote ? `
@@ -339,7 +344,7 @@ export function buildBillingPrintHtml({ document, lines, remito, relatedDocument
         <h2>Comprobante asociado</h2>
         <p>Factura ${documentLetter}: ${escapeHtml(originalVoucher)}</p>
         <p>Fecha: ${formatDate(relatedDocument?.voucher_date)}</p>
-        <p class="muted">Esta nota de credito fiscal no devuelve stock ni modifica caja/cuenta corriente.</p>
+        ${!direct ? '<p class="muted">Esta nota de credito fiscal no devuelve stock ni modifica caja/cuenta corriente.</p>' : ""}
       </section>
     ` : ""}
 
@@ -365,20 +370,20 @@ export function buildBillingPrintHtml({ document, lines, remito, relatedDocument
           <p class="fiscal-title">Autorizacion fiscal</p>
           <p><span class="label">Tipo autorizacion:</span> CAE</p>
           <p><span class="label">CAE:</span> ${escapeHtml(document.cae ?? "-")}</p>
-          <p><span class="label">Vencimiento CAE:</span> ${escapeHtml(document.cae_expires_at ?? "-")}</p>
-          <p class="muted">QR fiscal ARCA generado internamente.</p>
+          <p><span class="label">Vencimiento CAE:</span> ${escapeHtml(direct ? formatDate(document.cae_expires_at) : document.cae_expires_at ?? "-")}</p>
+          ${!direct ? '<p class="muted">QR fiscal ARCA generado internamente.</p>' : ""}
         </div>
       </div>
       <div class="totals-box">
         <div class="total-row"><span>Subtotal</span><strong>${formatMoney(document.subtotal)}</strong></div>
         <div class="total-row"><span>IVA</span><strong>${formatMoney(document.tax_total)}</strong></div>
-        <div class="total-row"><span>Descuento</span><strong>${formatMoney(document.discount_total)}</strong></div>
+        ${!direct || Number(document.discount_total) !== 0 ? `<div class="total-row"><span>Descuento</span><strong>${formatMoney(document.discount_total)}</strong></div>` : ""}
         <div class="total-row strong"><span>Total</span><span>${formatMoney(document.total)}</span></div>
       </div>
     </section>
 
     <footer class="footer">
-      Comprobante autorizado en ambiente de homologacion/dev. Vista imprimible interna de Stock Sur.
+      ${direct ? "Documento de homologación de Stock Sur. Sin validez fiscal." : "Comprobante autorizado en ambiente de homologacion/dev. Vista imprimible interna de Stock Sur."}
     </footer>
   </main>
 </body>

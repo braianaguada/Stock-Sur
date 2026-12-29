@@ -172,6 +172,10 @@ describe("standard A direct homologation output, synthetic",()=>{
     const html=buildBillingPrintHtml({document:a,lines:fiscalLines,qrDataUrl:"data:image/png;base64,qr"});
     for(const term of ["Factura A","Cod. 001","CALLE DEMO 1","Unitario sin IVA","IVA importe","HOMOLOGACIÓN","SIN VALIDEZ FISCAL","12345678901234"])expect(html).toContain(term);
     expect(html).not.toContain("BORRADOR");
+    expect(html).toContain("Responsable inscripto");
+    expect(html).not.toContain(a.source_id);
+    expect(html).not.toContain("Caja / venta:");
+    expect(html).not.toContain("Origen interno");
     expect(buildFiscalQrPayload(a)).toMatchObject({tipoCmp:1,tipoDocRec:80,nroDocRec:30999999995,importe:121});
   });
   it("NC A has type 3 and preserves the associated invoice",()=>{

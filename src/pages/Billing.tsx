@@ -132,7 +132,8 @@ export default function BillingPage() {
   const [authorizationPreparing, setAuthorizationPreparing] = useState(false);
   const authorizationBusy = authorizationPending || authorizationPreparing;
   const isStandardA=Boolean(selectedDocument&&["FACTURA_A","NOTA_CREDITO_A"].includes(selectedDocument.invoice_type));
-  const canOperateSelected=Boolean(diagnosticsQuery.data?.emissionReady&&(!isStandardA||(arcaStandardAHomologationEnabled&&diagnosticsQuery.data?.standardAReady)));
+  const linesReady=Boolean(!linesQuery.isLoading&&!linesQuery.isFetching&&!linesQuery.isError&&linesQuery.data?.length);
+  const canOperateSelected=Boolean(!documentsQuery.isError&&!diagnosticsQuery.isError&&diagnosticsQuery.data?.emissionReady&&(!isStandardA||(arcaStandardAHomologationEnabled&&diagnosticsQuery.data?.standardAReady)));
   const summary = useMemo(
     () => ({
       authorized: documents.filter((document) => document.fiscal_status === "AUTHORIZED").length,
@@ -172,12 +173,13 @@ export default function BillingPage() {
       meta:{className:"w-[120px]"},
       cell: ({ row }) => {
         const selected = selectedDocument?.id === row.original.id;
-        return <div className="flex justify-end"><Button type="button" variant={selected ? "secondary" : "ghost"} size="sm" aria-pressed={selected} onClick={() => setSelectedDocumentId(row.original.id)}>{selected ? "Seleccionado" : "Ver detalle"}</Button></div>;
+        return <div className="flex justify-end"><Button type="button" variant={selected ? "outline" : "ghost"} className={selected ? "bg-muted/50" : undefined} size="sm" aria-pressed={selected} aria-controls="billing-document-detail" onClick={() => { setSelectedDocumentId(row.original.id); requestAnimationFrame(() => { const detail=window.document.getElementById("billing-document-detail"); detail?.scrollIntoView?.({block:"start",behavior:"auto"}); detail?.focus({preventScroll:true}); }); }}>{selected ? "Seleccionado" : "Ver detalle"}</Button></div>;
       },
     },
   ], [remitosQuery.data, selectedDocument?.id]);
 
   const authorizeDocument = (document: BillingDocumentRow) => {
+    if (!linesReady || !canOperateSelected || selectedDocument?.id!==document.id) { toast({title:"No se puede verificar el comprobante",description:"Volvé a cargar el detalle antes de autorizar.",variant:"destructive"}); return; }
     void (async () => {
       setAuthorizationPreparing(true);
       try {
@@ -220,13 +222,14 @@ export default function BillingPage() {
   };
 
   const createCreditNote = (document: BillingDocumentRow) => {
+    if (!linesReady || !canOperateSelected || selectedDocument?.id!==document.id) { toast({title:"No se puede verificar la factura",description:"Reintentá la carga del detalle.",variant:"destructive"}); return; }
     createBillingCreditNoteMutation.mutate({ billingDocumentId: document.id,invoiceType:document.invoice_type }, {
       onSuccess: (creditNote) => {
         setCreditNoteDialogDocument(null);
         setSelectedDocumentId(creditNote.id);
         toast({
           title: "Nota de crédito total creada",
-          description: "Se creo un borrador total vinculado a la Factura B autorizada.",
+          description: `Se creó un borrador total vinculado a la ${getBillingDocumentTypeLabel(document)} autorizada.`,
         });
       },
       onError: (error) => {
@@ -412,7 +415,7 @@ export default function BillingPage() {
                 </CardContent>
               </Card>
 
-              <Card className="h-fit border-border/70 shadow-none xl:sticky xl:top-4">
+              <Card id="billing-document-detail" tabIndex={-1} className="h-fit scroll-mt-20 border-border/70 shadow-none focus:outline-none xl:sticky xl:top-4">
                 <CardHeader>
                   <CardTitle>{selectedDocument ? getBillingDocumentTypeLabel(selectedDocument) : "Detalle del comprobante"}</CardTitle>
                   <CardDescription>
@@ -518,13 +521,13 @@ export default function BillingPage() {
                             <Button
                               type="button"
                               onClick={() => setAuthorizeDialogDocument(selectedDocument)}
-                              disabled={authorizationBusy}
+                              disabled={authorizationBusy || !linesReady}
                             >
                               {selectedDocument.fiscal_status==="AUTHORIZING" ? "Continuar reserva sin enviar" : "Autorizar en homologación"}
                             </Button>
                           ) : null}
                           {canShowPrintBillingDocumentAction(selectedDocument, roles, billingAccessContext) ? (
-                            <Button type="button" variant="outline" onClick={() => openPrint(selectedDocument)}>
+                            <Button type="button" variant="outline" disabled={!linesReady} onClick={() => openPrint(selectedDocument)}>
                               Imprimir / Guardar PDF
                             </Button>
                           ) : null}
@@ -533,7 +536,7 @@ export default function BillingPage() {
                               type="button"
                               variant="outline"
                               onClick={() => setCreditNoteDialogDocument(selectedDocument)}
-                              disabled={creditNotePending}
+                              disabled={creditNotePending || !linesReady}
                             >
                               Crear Nota de Crédito {selectedDocument.invoice_type==="FACTURA_A"?"A":"B"}
                             </Button>
@@ -549,23 +552,25 @@ export default function BillingPage() {
                             </Button>
                           ) : null}
                           {billingDirectOperationsEnabled && canOperateSelected && canShowResetStaleAuthorizationAction(selectedDocument, roles, billingAccessContext) ? (
-                            <Button type="button" variant="outline" onClick={()=>setRetryDialogDocument(selectedDocument)} disabled={retryReservedBillingMutation.isPending}>Reintentar el mismo número</Button>
+                            <Button type="button" variant="outline" onClick={()=>setRetryDialogDocument(selectedDocument)} disabled={retryReservedBillingMutation.isPending || !linesReady}>Reintentar el mismo número</Button>
                           ) : null}
                         </div>
                       </div>
 
                       <div className="rounded-xl border">
                         <div className="border-b bg-muted/45 px-3 py-2 text-xs font-medium text-muted-foreground">
-                          {selectedDocument.document_kind === "CREDIT_NOTE" ? "Lineas copiadas de la factura original" : "Lineas copiadas del remito"}
+                          {selectedDocument.document_kind === "CREDIT_NOTE" ? "Líneas de la factura original" : "Líneas del remito"}
                         </div>
-                        {linesQuery.isLoading ? (
-                          <p className="p-4 text-sm text-muted-foreground">Cargando lineas...</p>
+                        {linesQuery.isLoading || linesQuery.isFetching ? (
+                          <p role="status" className="p-4 text-sm text-muted-foreground">Cargando líneas…</p>
+                        ) : linesQuery.isError || !linesQuery.data?.length ? (
+                          <div role="alert" className="p-4 space-y-2 text-sm"><p className="text-destructive">No se pudieron verificar las líneas del comprobante. No se puede emitir ni imprimir.</p><Button variant="outline" size="sm" onClick={() => void linesQuery.refetch()}>Reintentar</Button></div>
                         ) : (
                           <div className="divide-y">
                             {(linesQuery.data ?? []).map((line) => (
                               <div key={line.id} className="grid grid-cols-[1fr_auto] gap-3 px-3 py-2 text-sm">
                                 <div className="min-w-0">
-                                  <p className="truncate font-medium">{line.description}</p>
+                                  <p className="break-words font-medium">{line.description}</p>
                                   <p className="text-xs text-muted-foreground">
                                     {Number(line.quantity)} x ${Number(line.unit_price).toLocaleString("es-AR", { minimumFractionDigits: 2 })}
                                   </p>
@@ -627,7 +632,7 @@ export default function BillingPage() {
             <AlertDialogFooter>
               <AlertDialogCancel disabled={authorizationBusy}>Cancelar</AlertDialogCancel>
               <AlertDialogAction
-                disabled={!authorizeDialogDocument || authorizationBusy}
+                disabled={!authorizeDialogDocument || authorizationBusy || !linesReady || !canOperateSelected}
                 onClick={(event) => {
                   event.preventDefault();
                   if (authorizeDialogDocument) authorizeDocument(authorizeDialogDocument);
@@ -649,8 +654,7 @@ export default function BillingPage() {
             <AlertDialogHeader>
               <AlertDialogTitle>Crear nota de crédito total</AlertDialogTitle>
               <AlertDialogDescription>
-                Se creara una Nota de crédito total total vinculada a esta Factura B. Esta accion no devuelve stock, no
-                modifica caja y no modifica cuenta corriente.
+                Se creará una nota de crédito total vinculada a esta {creditNoteDialogDocument ? getBillingDocumentTypeLabel(creditNoteDialogDocument) : "factura"}. No devuelve stock ni modifica Caja o cuenta corriente.
               </AlertDialogDescription>
             </AlertDialogHeader>
             {creditNoteDialogDocument ? (
@@ -671,7 +675,7 @@ export default function BillingPage() {
             <AlertDialogFooter>
               <AlertDialogCancel disabled={creditNotePending}>Cancelar</AlertDialogCancel>
               <AlertDialogAction
-                disabled={!creditNoteDialogDocument || creditNotePending || (creditNoteDialogDocument ? hasActiveTotalCreditNoteForInvoice(creditNoteDialogDocument, documents) : true)}
+                disabled={!creditNoteDialogDocument || creditNotePending || !linesReady || !canOperateSelected || (creditNoteDialogDocument ? hasActiveTotalCreditNoteForInvoice(creditNoteDialogDocument, documents) : true)}
                 onClick={(event) => {
                   event.preventDefault();
                   if (creditNoteDialogDocument) createCreditNote(creditNoteDialogDocument);
@@ -687,7 +691,7 @@ export default function BillingPage() {
           <AlertDialogContent>
             <AlertDialogHeader><AlertDialogTitle>Reintentar la misma solicitud fiscal</AlertDialogTitle><AlertDialogDescription>Se consulta primero el comprobante reservado y el último número autorizado. Solo si ARCA confirma que no existe y la secuencia coincide, se envía exactamente el mismo número e importes. No se crea otra factura ni se modifica Caja o Stock.</AlertDialogDescription></AlertDialogHeader>
             <AlertDialogFooter><AlertDialogCancel disabled={retryReservedBillingMutation.isPending}>Cancelar</AlertDialogCancel>
-              <AlertDialogAction disabled={!retryDialogDocument||retryReservedBillingMutation.isPending} onClick={event=>{event.preventDefault();if(retryDialogDocument)retryReservedBillingMutation.mutate({billingDocumentId:retryDialogDocument.id},{onSuccess:()=>{setRetryDialogDocument(null);toast({title:"CAE confirmado en homologación"});},onError:error=>toast({title:"No se pudo confirmar",description:getErrorMessage(error),variant:"destructive"})});}}>Consultar y reintentar</AlertDialogAction>
+              <AlertDialogAction disabled={!retryDialogDocument||retryReservedBillingMutation.isPending||!linesReady||!canOperateSelected||selectedDocument?.id!==retryDialogDocument.id} onClick={event=>{event.preventDefault();if(retryDialogDocument)retryReservedBillingMutation.mutate({billingDocumentId:retryDialogDocument.id},{onSuccess:()=>{setRetryDialogDocument(null);toast({title:"CAE confirmado en homologación"});},onError:error=>toast({title:"No se pudo confirmar",description:getErrorMessage(error),variant:"destructive"})});}}>Consultar y reintentar</AlertDialogAction>
             </AlertDialogFooter>
           </AlertDialogContent>
         </AlertDialog>
