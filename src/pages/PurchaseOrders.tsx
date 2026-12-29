@@ -11,11 +11,11 @@ import { EntityDialog } from "@/components/common/EntityDialog";
 import { UnsavedChangesDialog } from "@/components/common/UnsavedChangesDialog";
 import { useNavigationRisk } from "@/hooks/use-navigation-risk";
 import { RowActionButton, RowActions } from "@/components/common/RowActions";
-import { CountBadge, MoneyCell, PrimaryCell, StatusBadge } from "@/components/common/VisualSystem";
+import { MoneyCell, PrimaryCell, StatusBadge } from "@/components/common/VisualSystem";
 import { DataTable } from "@/components/data-table/DataTable";
 import { DataTablePagination } from "@/components/data-table/DataTablePagination";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { FilterToolbar, PageContainer, PageHeader } from "@/components/ui/page";
@@ -103,7 +103,7 @@ export default function PurchaseOrders() {
       accessorKey: "unit_cost",
       header: () => <span className="block text-right">Costo</span>,
       cell: ({ row }) => <MoneyCell value={money(row.original.currency, row.original.unit_cost)} format="plain" />,
-      meta: { className: "hidden sm:table-cell text-right", cellClassName: "hidden sm:table-cell text-right" },
+      meta: { className: "text-right", cellClassName: "text-right" },
     },
     {
       id: "subtotal",
@@ -125,9 +125,9 @@ export default function PurchaseOrders() {
   useEffect(() => setPage(1), [search, status, companyId]);
 
   const columns = useMemo<ColumnDef<SupplierPurchaseOrder, unknown>[]>(() => [
-    { accessorKey: "order_number", header: () => "Orden", cell: ({ row }) => <PrimaryCell title={`OC #${row.original.order_number}`} metadata={row.original.supplier_name_snapshot} /> },
-    { accessorKey: "supplier_name_snapshot", header: () => "Proveedor", cell: ({ row }) => row.original.supplier_name_snapshot, meta: { className: "hidden md:table-cell", cellClassName: "hidden md:table-cell" } },
-    { accessorKey: "created_at", header: () => "Creada", cell: ({ row }) => new Date(row.original.created_at).toLocaleDateString("es-AR"), meta: { className: "hidden lg:table-cell", cellClassName: "hidden lg:table-cell text-muted-foreground" } },
+    { accessorKey: "order_number", header: () => "Orden", cell: ({ row }) => <PrimaryCell title={`OC #${row.original.order_number}`} /> },
+    { accessorKey: "supplier_name_snapshot", header: () => "Proveedor", cell: ({ row }) => row.original.supplier_name_snapshot },
+    { accessorKey: "created_at", header: () => "Creada", cell: ({ row }) => new Date(row.original.created_at).toLocaleDateString("es-AR") },
     {
       id: "total",
       header: () => <span className="block text-right">Total</span>,
@@ -138,11 +138,10 @@ export default function PurchaseOrders() {
       accessorKey: "status",
       header: () => "Estado",
       cell: ({ row }) => <StatusBadge tone={row.original.status === "SENT" ? "success" : row.original.status === "CANCELLED" ? "muted" : "warning"}>{PURCHASE_ORDER_STATUS_LABELS[row.original.status]}</StatusBadge>,
-      meta: { className: "hidden sm:table-cell", cellClassName: "hidden sm:table-cell" },
     },
     {
       id: "actions",
-      header: () => <span className="sr-only">Acciones</span>,
+      header: () => <span className="block text-right">Acciones</span>,
       cell: ({ row }) => {
         const actions = purchaseOrderActions(row.original.status);
         return <RowActions>
@@ -229,16 +228,9 @@ export default function PurchaseOrders() {
           </Select>
         </FilterToolbar>
 
-        <Card className="min-w-0 border-border/70 shadow-none">
-          <CardHeader className="flex flex-row items-start justify-between gap-3">
-            <div className="space-y-1">
-              <CardTitle>Historial de órdenes</CardTitle>
-
-            </div>
-            <CountBadge>{filtered.length} {filtered.length === 1 ? "registro" : "registros"}</CountBadge>
-          </CardHeader>
-          <CardContent className="p-0">
-            <DataTable
+        <Card className="min-w-0 border-0 bg-transparent shadow-none md:border md:border-border/70 md:bg-card">
+          <CardContent className="min-w-0 p-0">
+            <DataTable tableId="purchase-orders-list" pattern="list" mobile={{primary:"order_number",labels:{"supplier_name_snapshot":"Proveedor","created_at":"Fecha","total":"Total","status":"Estado"},wide:["supplier_name_snapshot"]}}
               columns={columns}
               data={pagination.pagedItems}
               isLoading={ordersQuery.isLoading}
@@ -248,8 +240,9 @@ export default function PurchaseOrders() {
               onRetry={() => ordersQuery.refetch()}
             />
           </CardContent>
-        </Card>
+
         {!ordersQuery.isError ? <DataTablePagination {...pagination} pageSize={pageSize} pageSizeOptions={[20, 50, 100]} onPageChange={setPage} onPageSizeChange={(nextPageSize) => { setPageSize(nextPageSize); setPage(1); }} itemLabel="órdenes" /> : null}
+        </Card>
       </PageContainer>
 
       <EntityDialog
@@ -266,7 +259,7 @@ export default function PurchaseOrders() {
           {selected.status === "DRAFT" ? <p className="text-sm text-muted-foreground">Guardá los cambios antes de imprimir o descargar.</p> : null}
           <Input aria-label="Notas de la orden" value={draftNotes} disabled={selected.status !== "DRAFT" || saveMutation.isPending} placeholder="Notas de la orden" onChange={(event) => setDraftNotes(event.target.value)} />
           <div className="rounded-xl border">
-            <DataTable
+            <DataTable tableId="purchase-order-detail-lines" pattern="editor"
               columns={lineColumns}
               data={lines}
               emptyMessage="La orden no tiene productos."

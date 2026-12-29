@@ -56,7 +56,7 @@ function stockChip(total: number | undefined, demand?: string | null) {
       </HealthBadge>
     );
   }
-  
+
   if (total < 0) return <HealthBadge tone="danger">{total.toLocaleString("es-AR")} (Negativo)</HealthBadge>;
   if (total === 0) {
     return (
@@ -189,7 +189,7 @@ function ItemsDataTableComponent({
       ),
       meta: {
         className: "w-[44px]",
-        cellClassName: "py-1.5",
+
       },
     },
     {
@@ -204,7 +204,7 @@ function ItemsDataTableComponent({
       cell: ({ row }) => <span className="block break-all font-mono text-[11px]">{row.original.sku}</span>,
       meta: {
         className: "w-[130px]",
-        cellClassName: "py-1.5",
+
       },
     },
     {
@@ -219,12 +219,12 @@ function ItemsDataTableComponent({
       cell: ({ row }) => (
         <PrimaryCell
           title={<OverflowTooltip text={row.original.name} className="block break-words" />}
-          metadata={row.original.attributes ? <OverflowTooltip text={row.original.attributes} className="block truncate" /> : undefined}
+          metadata={row.original.attributes && columnVisibility.attributes === false ? <OverflowTooltip text={row.original.attributes} className="block truncate" /> : undefined}
         />
       ),
       meta: {
         className: "w-[300px]",
-        cellClassName: "py-1.5",
+
       },
     },
     {
@@ -251,7 +251,7 @@ function ItemsDataTableComponent({
       },
       meta: {
         className: "w-[130px]",
-        cellClassName: "py-1.5",
+
       },
     },
     {
@@ -263,7 +263,7 @@ function ItemsDataTableComponent({
       },
       meta: {
         className: "w-[120px]",
-        cellClassName: "py-1.5",
+
       },
     },
     {
@@ -273,12 +273,12 @@ function ItemsDataTableComponent({
         const meta = operationalMetaByItemId.get(row.original.id);
         return <div className="text-right">
           <MoneyCell value={formatMoney(meta?.main_price)} format="plain" />
-          <p className="truncate text-xs text-muted-foreground" title={meta?.main_price_list_name ?? undefined}>
+          <p className="break-words text-xs text-muted-foreground" title={meta?.main_price_list_name ?? undefined}>
             {meta?.main_price_unverified ? "Sin verificar · " : meta?.main_price_pending ? "Pendiente · " : ""}{meta?.main_price_source ? `${meta.main_price_source} · ` : ""}{meta?.main_price_list_name ?? "Sin lista"}
           </p>
         </div>;
       },
-      meta: { className: "w-[170px]", cellClassName: "py-1.5" },
+      meta: { className: "w-[170px]", },
     },
     {
       id: "margin_pct",
@@ -289,7 +289,7 @@ function ItemsDataTableComponent({
       },
       meta: {
         className: "w-[90px]",
-        cellClassName: "py-1.5",
+
       },
     },
     {
@@ -301,10 +301,10 @@ function ItemsDataTableComponent({
           onToggleSort={() => onSort("supplier")}
         />
       ),
-      cell: ({ row }) => <span className="block truncate text-xs">{row.original.supplier ?? "-"}</span>,
+      cell: ({ row }) => <span className="block break-words text-xs">{row.original.supplier ?? "-"}</span>,
       meta: {
         className: "w-[140px]",
-        cellClassName: "py-1.5",
+
       },
     },
     {
@@ -316,10 +316,10 @@ function ItemsDataTableComponent({
           onToggleSort={() => onSort("brand")}
         />
       ),
-      cell: ({ row }) => <span className="block truncate text-xs">{row.original.brand ?? "-"}</span>,
+      cell: ({ row }) => <span className="block break-words text-xs">{row.original.brand ?? "-"}</span>,
       meta: {
         className: "w-[120px]",
-        cellClassName: "py-1.5",
+
       },
     },
     {
@@ -331,10 +331,10 @@ function ItemsDataTableComponent({
           onToggleSort={() => onSort("model")}
         />
       ),
-      cell: ({ row }) => <span className="block truncate text-xs">{row.original.model ?? "-"}</span>,
+      cell: ({ row }) => <span className="block break-words text-xs">{row.original.model ?? "-"}</span>,
       meta: {
         className: "w-[120px]",
-        cellClassName: "py-1.5",
+
       },
     },
     {
@@ -346,10 +346,10 @@ function ItemsDataTableComponent({
           onToggleSort={() => onSort("attributes")}
         />
       ),
-      cell: ({ row }) => <span className="block truncate text-xs text-muted-foreground">{row.original.attributes ?? "-"}</span>,
+      cell: ({ row }) => <span className="block break-words text-xs text-muted-foreground">{row.original.attributes ?? "-"}</span>,
       meta: {
         className: "w-[200px]",
-        cellClassName: "py-1.5",
+
       },
     },
     {
@@ -361,10 +361,10 @@ function ItemsDataTableComponent({
           onToggleSort={() => onSort("category")}
         />
       ),
-      cell: ({ row }) => <span className="block truncate text-xs">{row.original.category ?? "-"}</span>,
+      cell: ({ row }) => <span className="block break-words text-xs">{row.original.category ?? "-"}</span>,
       meta: {
         className: "w-[150px]",
-        cellClassName: "py-1.5",
+
       },
     },
     {
@@ -373,7 +373,7 @@ function ItemsDataTableComponent({
       cell: ({ row }) => <span className="text-xs">{row.original.unit}</span>,
       meta: {
         className: "w-[80px]",
-        cellClassName: "py-1.5",
+
       },
     },
     {
@@ -386,7 +386,7 @@ function ItemsDataTableComponent({
       ),
       meta: {
         className: "w-[100px]",
-        cellClassName: "py-1.5",
+
       },
     },
     {
@@ -414,14 +414,14 @@ function ItemsDataTableComponent({
       ),
       meta: {
         className: "w-[200px]",
-        cellClassName: "py-1.5",
+
       },
     },
-  ], [allVisibleSelected, items, onDelete, onDuplicate, onEdit, onOperations, onRestore, onSelectionChange, onSort, operationalMetaByItemId, selectedItemIds, sortBy, sortDirection, stockByItemId]);
+  ], [allVisibleSelected, items, onDelete, onDuplicate, onEdit, onOperations, onRestore, onSelectionChange, onSort, operationalMetaByItemId, selectedItemIds, sortBy, sortDirection, stockByItemId, columnVisibility.attributes]);
 
   return (
     <>
-      <div data-testid="items-mobile-list" className="grid gap-3 lg:hidden">
+      <div data-testid="items-mobile-list" data-table-id="items-list" data-table-pattern="list" data-table-layout="custom-cards" className="stock-table-cards lg:hidden">
         {isLoading ? (
           <DataState variant="loading" title="Cargando ítems…" />
         ) : items.length === 0 ? (
@@ -432,7 +432,7 @@ function ItemsDataTableComponent({
           const isSelected = selectedItemIds.includes(item.id);
 
           return (
-            <article key={item.id} data-testid="item-mobile-card" className="rounded-xl border bg-card p-3 shadow-sm">
+            <article key={item.id} data-testid="item-mobile-card" className="stock-table-card">
               <div className="flex items-start gap-3">
                 <Checkbox
                   checked={isSelected}
@@ -455,7 +455,7 @@ function ItemsDataTableComponent({
                     </StatusBadge>
                   </div>
                   {(item.brand || item.category) ? (
-                    <p className="mt-1 truncate text-xs text-muted-foreground">
+                    <p className="mt-1 break-words text-xs text-muted-foreground">
                       {[item.brand, item.category].filter(Boolean).join(" · ")}
                     </p>
                   ) : null}
@@ -512,7 +512,7 @@ function ItemsDataTableComponent({
       </div>
 
       <div className="hidden overflow-x-auto lg:block">
-        <DataTable
+        <DataTable tableId="items-list" pattern="list"
           columns={columns}
           data={items}
           isLoading={isLoading}
@@ -520,11 +520,8 @@ function ItemsDataTableComponent({
           onEmptyAction={onClearFilters}
           loadingMessage="Cargando..."
           emptyMessage="No se encontraron ítems"
-          className="min-w-[1180px] table-auto"
           sorting={sorting}
           columnVisibility={columnVisibility}
-          rowClassName="h-11"
-          cellClassName="h-11 py-1"
           reserveEmptyRows={pageSize}
         />
       </div>

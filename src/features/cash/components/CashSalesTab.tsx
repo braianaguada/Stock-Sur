@@ -71,7 +71,7 @@ export function CashSalesTab({
       accessorKey: "sold_at",
       header: () => "Hora",
       cell: ({ row }) => <span className="font-mono text-xs">{formatTime(row.original.sold_at)}</span>,
-      meta: { className: "w-[78px]", cellClassName: "py-2.5" },
+      meta: { className: "w-[78px]", },
     },
     {
       accessorKey: "display_amount",
@@ -82,7 +82,7 @@ export function CashSalesTab({
           className={row.original.display_amount < 0 ? "text-right text-destructive" : "text-right"}
         />
       ),
-      meta: { className: "w-[132px]", cellClassName: "py-2.5" },
+      meta: { className: "w-[132px]", },
     },
     {
       accessorKey: "customer_name_snapshot",
@@ -90,13 +90,13 @@ export function CashSalesTab({
       cell: ({ row }) => (
         <PrimaryCell title={row.original.customer_name_snapshot ?? "Consumidor final"} className="max-w-[160px]" />
       ),
-      meta: { className: "w-[170px]", cellClassName: "py-2.5" },
+      meta: { className: "w-[170px]", },
     },
     {
       accessorKey: "payment_method",
       header: () => "Pago",
       cell: ({ row }) => <span className="text-sm">{PAYMENT_LABEL[row.original.payment_method]}</span>,
-      meta: { className: "w-[150px]", cellClassName: "py-2.5" },
+      meta: { className: "w-[150px]", },
     },
     {
       accessorKey: "receipt_kind",
@@ -110,11 +110,11 @@ export function CashSalesTab({
           {row.original.receipt_reference ? <p className="break-all font-mono text-xs text-muted-foreground">{row.original.receipt_reference}</p> : null}
         </div>
       ),
-      meta: { className: "w-[160px]", cellClassName: "py-2.5" },
+      meta: { className: "w-[160px]", },
     },
     {
       id: "closure_situation",
-      header: () => "Situacion",
+      header: () => "Situación",
       cell: ({ row }) => {
         const closureSituation = getClosureSituationWithClosure(row.original, effectiveClosure);
         return (
@@ -123,7 +123,7 @@ export function CashSalesTab({
           </StatusBadge>
         );
       },
-      meta: { className: "w-[150px]", cellClassName: "py-2.5" },
+      meta: { className: "w-[150px]", },
     },
     {
       id: "actions",
@@ -204,7 +204,7 @@ export function CashSalesTab({
         </RowActions>
         );
       },
-      meta: { className: "w-[96px]", cellClassName: "py-2.5" },
+      meta: { className: "w-[96px]", },
     },
   ], [
     billedSourceIds,
@@ -246,17 +246,16 @@ export function CashSalesTab({
           </Select>
         </div>
       </CardHeader>
-      <CardContent>
+      <CardContent className="p-0">
       {salesLoading || filteredSales.length > 0 ? (
-        <div className="max-h-[560px] overflow-y-auto rounded-xl border">
-          <DataTable
+        <div className="min-w-0">
+          <DataTable tableId="cash-sales-list" pattern="list" mobile={{primary:"customer_name_snapshot",labels:{"sold_at":"Hora","display_amount":"Importe","payment_method":"Pago","receipt_kind":"Comprobante","closure_situation":"Situación"}}}
             columns={columns}
             data={filteredSales}
             isLoading={salesLoading}
             loadingMessage="Cargando ventas..."
             emptyMessage="Todavia no hay ventas registradas para esta fecha."
             className="table-auto"
-            rowClassName="h-11"
           />
         </div>
       ) : (
@@ -265,7 +264,7 @@ export function CashSalesTab({
         </div>
       )}
       {filteredSales.length > 0 ? (
-        <div className="mt-4">
+        <div>
           <DataTablePagination
             page={page}
             totalPages={totalPages}

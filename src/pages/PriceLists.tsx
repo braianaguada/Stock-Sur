@@ -516,7 +516,6 @@ export default function PriceListsPage() {
                 renderUserName={renderUserName}
                 onSaveDraftValue={handleSaveBaseCost}
               />
-            </Card>
             <DataTablePagination
               page={basePagination.page}
               totalPages={basePagination.totalPages}
@@ -529,6 +528,7 @@ export default function PriceListsPage() {
               onPageSizeChange={(value) => setBasePageSize(value as (typeof PAGE_SIZE_OPTIONS)[number])}
               itemLabel="productos"
             />
+            </Card>
           </TabsContent>
 
           <TabsContent value="lists" className="space-y-5 pt-1">

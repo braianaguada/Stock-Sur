@@ -5,6 +5,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { TableEmptyState } from "@/components/common/TableEmptyState";
 import { getErrorMessage } from "@/lib/errors";
 import { isValidCuitFormat, normalizeCuit } from "@/lib/cuit";
 import type { BillingDiagnosticsResult, BillingPointOfSaleRow, BillingSettingsRow } from "../types";
@@ -355,70 +357,73 @@ export function BillingFiscalSettingsSection({
             </Button>
           </div>
 
-          {pointsOfSale.length === 0 ? (
-            <div className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
-              No hay puntos de venta configurados para AFIPSDK dev.
-            </div>
-          ) : (
-            <div className="overflow-x-auto rounded-lg border">
-              <table className="w-full min-w-[720px] text-sm">
-                <thead className="border-b bg-muted/45 text-xs text-muted-foreground">
-                  <tr>
-                    <th className="px-3 py-2 text-left">Punto</th>
-                    <th className="px-3 py-2 text-left">Ambiente</th>
-                    <th className="px-3 py-2 text-left">AFIP WS</th>
-                    <th className="px-3 py-2 text-left">Descripcion</th>
-                    <th className="px-3 py-2 text-left">Estado</th>
-                    <th className="px-3 py-2 text-right">Accion</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {pointsOfSale.map((point) => {
-                    const form = pointForms[point.id] ?? { description: point.description ?? "", isEnabled: point.is_enabled };
-                    return (
-                      <tr key={point.id} className="border-b last:border-b-0">
-                        <td className="px-3 py-2 font-mono">{point.point_of_sale}</td>
-                        <td className="px-3 py-2">dev</td>
-                        <td className="px-3 py-2">wsfe</td>
-                        <td className="px-3 py-2">
-                          <Input
-                            value={form.description}
-                            onChange={(event) => setPointForms((current) => ({
-                              ...current,
-                              [point.id]: { ...form, description: event.target.value },
-                            }))}
-                          />
-                        </td>
-                        <td className="px-3 py-2">
-                          <label className="flex items-center gap-2">
-                            <Checkbox
-                              checked={form.isEnabled}
-                              onCheckedChange={(checked) => setPointForms((current) => ({
-                                ...current,
-                                [point.id]: { ...form, isEnabled: checked === true },
-                              }))}
-                            />
-                            {form.isEnabled ? "Activo" : "Inactivo"}
-                          </label>
-                        </td>
-                        <td className="px-3 py-2 text-right">
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            onClick={() => updatePoint(point)}
-                            disabled={updatingPointOfSale}
-                          >
-                            Guardar
-                          </Button>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
+          <div className="min-w-0 rounded-lg border border-border/70">
+          <Table tableId="billing-points" pattern="editor" keyboardScroll className="min-w-[720px]">
+            <TableHeader>
+              <TableRow>
+                <TableHead scope="col">Punto</TableHead>
+                <TableHead scope="col">Ambiente</TableHead>
+                <TableHead scope="col">AFIP WS</TableHead>
+                <TableHead scope="col">Descripción</TableHead>
+                <TableHead scope="col">Estado</TableHead>
+                <TableHead scope="col" className="text-right">Acción</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {isLoading ? (
+                <TableEmptyState colSpan={6} variant="loading" title="Cargando puntos de venta..." />
+              ) : pointsOfSale.length === 0 ? (
+                <TableEmptyState colSpan={6} title="No hay puntos de venta configurados para AFIPSDK dev." />
+              ) : pointsOfSale.map((point) => {
+                const form = pointForms[point.id] ?? { description: point.description ?? "", isEnabled: point.is_enabled };
+                return (
+                  <TableRow key={point.id}>
+                    <TableCell className="font-semibold tabular-nums">{point.point_of_sale}</TableCell>
+                    <TableCell><CategoryBadge>dev</CategoryBadge></TableCell>
+                    <TableCell>wsfe</TableCell>
+                    <TableCell>
+                      <Input
+                        aria-label={`Descripción del punto de venta ${point.point_of_sale}`}
+                        value={form.description}
+                        onChange={(event) => setPointForms((current) => ({
+                          ...current,
+                          [point.id]: { ...form, description: event.target.value },
+                        }))}
+                      />
+                    </TableCell>
+                    <TableCell>
+                      <label className="flex items-center gap-2">
+                        <Checkbox
+                          aria-label={`Estado del punto de venta ${point.point_of_sale}`}
+                          checked={form.isEnabled}
+                          onCheckedChange={(checked) => setPointForms((current) => ({
+                            ...current,
+                            [point.id]: { ...form, isEnabled: checked === true },
+                          }))}
+                        />
+                        <StatusBadge tone={form.isEnabled ? "success" : "muted"}>
+                          {form.isEnabled ? "Activo" : "Inactivo"}
+                        </StatusBadge>
+                      </label>
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="min-h-11 sm:min-h-9"
+                        onClick={() => updatePoint(point)}
+                        disabled={updatingPointOfSale}
+                      >
+                        Guardar
+                      </Button>
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
+          </div>
         </div> : null}
       </CardContent>
     </Card>

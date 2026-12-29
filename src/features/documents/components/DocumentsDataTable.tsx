@@ -92,7 +92,7 @@ export function DocumentsDataTable({
   const renderDocumentActionMenu = useCallback((doc: DocRow) => (
     <Dialog>
       <DialogTrigger asChild>
-        <Button type="button" variant="ghost" size="icon" className="h-10 w-auto gap-1 rounded-lg px-2 md:w-10 md:px-0" aria-label="Más acciones" title="Más acciones">
+        <Button type="button" variant="ghost" size="icon" className="min-h-11 w-auto gap-1 rounded-md px-2 md:min-h-9 md:h-9 md:w-9 md:px-0" aria-label="Más acciones" title="Más acciones">
           <MoreHorizontal className="h-4 w-4" /><span className="md:sr-only">Más acciones</span>
         </Button>
       </DialogTrigger>
@@ -190,12 +190,12 @@ export function DocumentsDataTable({
       header: () => "Tipo",
       cell: ({ row }) => (
         <CategoryBadge>
-          {row.original.doc_type === "REMITO_DEVOLUCION" ? "Devolucion" : DOC_LABEL[row.original.doc_type]}
+          {row.original.doc_type === "REMITO_DEVOLUCION" ? "Devolución" : DOC_LABEL[row.original.doc_type]}
         </CategoryBadge>
       ),
       meta: {
         className: "w-[120px]",
-        cellClassName: "py-2.5",
+
       },
     },
     {
@@ -208,7 +208,7 @@ export function DocumentsDataTable({
       ),
       meta: {
         className: "w-[150px]",
-        cellClassName: "py-2.5",
+
       },
     },
     {
@@ -228,7 +228,7 @@ export function DocumentsDataTable({
       },
       meta: {
         className: "w-[220px]",
-        cellClassName: "py-2.5",
+
       },
     },
     {
@@ -250,7 +250,7 @@ export function DocumentsDataTable({
         </div>
       ),
       meta: {
-        cellClassName: "py-2.5",
+
       },
     },
     {
@@ -261,7 +261,7 @@ export function DocumentsDataTable({
       ),
       meta: {
         className: "w-[140px]",
-        cellClassName: "py-2.5",
+
       },
     },
     {
@@ -270,7 +270,7 @@ export function DocumentsDataTable({
       cell: ({ row }) => formatBusinessDate(row.original.issue_date),
       meta: {
         className: "w-[120px]",
-        cellClassName: "py-2.5",
+
       },
     },
     {
@@ -311,13 +311,13 @@ export function DocumentsDataTable({
 
   return (
     <>
-      <div className="grid gap-3 md:hidden" data-testid="documents-mobile-list">
+      <div className="stock-table-cards md:hidden" data-testid="documents-mobile-list" data-table-id="documents-list" data-table-pattern="list" data-table-layout="custom-cards">
         {!isLoading && !errorMessage && documents.map((doc) => {
           const recipient = resolveDocumentRecipient(doc);
           return (
-            <Card key={doc.id} className={`space-y-3 border-border/70 p-4 shadow-none ${documentRowHighlight(doc, cashRegisteredDocumentIds.has(doc.id))}`}>
+            <Card key={doc.id} className={`stock-table-card space-y-3 ${documentRowHighlight(doc, cashRegisteredDocumentIds.has(doc.id))}`}>
               <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0"><p className="font-mono text-sm font-semibold">{formatNumber(doc.document_number, doc.point_of_sale)}</p><p className="break-words text-sm text-muted-foreground">{recipient.primaryName}</p></div>
+                <div className="min-w-0"><p className="font-mono text-sm font-semibold">{formatNumber(doc.document_number, doc.point_of_sale)}</p><p className="text-xs font-medium text-muted-foreground">{doc.doc_type === "REMITO_DEVOLUCION" ? "Devolución" : DOC_LABEL[doc.doc_type]}</p><p className="break-words text-sm text-muted-foreground">{recipient.primaryName}</p></div>
                 <StatusBadge tone={STATUS_TONE[doc.status]}>{STATUS_LABEL[doc.status]}</StatusBadge>
               </div>
               {doc.doc_type === "REMITO" && doc.status === "EMITIDO" && cashRegisteredDocumentIds.has(doc.id) ? (
@@ -336,9 +336,9 @@ export function DocumentsDataTable({
         })}
         {isLoading ? <DataState variant="loading" title="Cargando documentos" /> : errorMessage ? <DataState variant="error" title="No se pudieron cargar los documentos" description={errorMessage} actionLabel="Reintentar" onAction={onRetry} /> : documents.length === 0 ? <Card className="border-dashed p-6 text-center text-sm text-muted-foreground">No hay documentos para mostrar</Card> : null}
       </div>
-      <Card className="hidden min-w-0 overflow-x-auto border-border/70 shadow-none md:block">
-        <DataTable columns={columns} data={documents} isLoading={isLoading} errorMessage={errorMessage} onRetry={onRetry} emptyMessage="No hay documentos para mostrar" className="min-w-[940px] table-auto" rowClassName={(doc) => `h-11 ${documentRowHighlight(doc, cashRegisteredDocumentIds.has(doc.id))}`} cellClassName="h-11 py-0" reserveEmptyRows={pageSize} />
-      </Card>
+      <div className="hidden min-w-0 md:block">
+        <DataTable tableId="documents-list" pattern="list" columns={columns} data={documents} isLoading={isLoading} errorMessage={errorMessage} onRetry={onRetry} emptyMessage="No hay documentos para mostrar" rowClassName={(doc) => `${documentRowHighlight(doc, cashRegisteredDocumentIds.has(doc.id))}`} reserveEmptyRows={pageSize} />
+      </div>
     </>
   );
 }

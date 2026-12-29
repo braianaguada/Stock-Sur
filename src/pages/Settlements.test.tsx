@@ -243,10 +243,10 @@ describe("SettlementsPage", () => {
 
     renderPage();
 
-    expect(await screen.findByRole("columnheader", { name: "FECHA COBRO" })).toBeInTheDocument();
-    expect(screen.getByRole("columnheader", { name: "OT Nº" })).toBeInTheDocument();
-    expect(screen.getByRole("columnheader", { name: "TRANSF/TARJ/CHEQ" })).toBeInTheDocument();
-    expect(screen.getByRole("columnheader", { name: "FC Nº" })).toBeInTheDocument();
+    expect(await screen.findByRole("columnheader", { name: "Fecha de cobro" })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "OT n.º" })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Transferencia / tarjeta / cheque" })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Factura n.º" })).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText("Mostrar desde"), { target: { value: "2026-06-18" } });
 

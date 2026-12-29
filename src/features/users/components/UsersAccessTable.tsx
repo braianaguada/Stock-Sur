@@ -23,7 +23,7 @@ export function UsersAccessTable(props: {
       accessorKey: "email",
       header: () => "Usuario",
       cell: ({ row }) => (
-        <div className="flex min-w-[13rem] items-start gap-2">
+        <div className="flex min-w-0 items-start gap-2">
           <User2 className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
           <div className="min-w-0 space-y-1.5">
             <PrimaryCell
@@ -62,7 +62,7 @@ export function UsersAccessTable(props: {
       accessorKey: "companies",
       header: () => "Empresas",
       cell: ({ row }) => (
-        <div className="min-w-[18rem] divide-y divide-border/60">
+        <div className="min-w-0 divide-y divide-border/60">
           {row.original.companies?.length ? (
             row.original.companies.map((company) => (
               <div
@@ -132,13 +132,14 @@ export function UsersAccessTable(props: {
         </div>
         <CountBadge>{users.length} {users.length === 1 ? "usuario" : "usuarios"}</CountBadge>
       </CardHeader>
-      <CardContent className="p-0">
-        <DataTable
+      <CardContent className="min-w-0 p-0">
+        <DataTable tableId="users-access" pattern="list" mobile={{primary:"email",labels:{"global_roles":"Roles globales","companies":"Empresas"},wide:["companies"]}}
           columns={columns}
-          data={error ? [] : users}
+          data={users}
           isLoading={isLoading}
           loadingMessage="Cargando usuarios..."
-          emptyMessage={error ? getErrorMessage(error) : "No se encontraron usuarios con ese filtro."}
+          errorMessage={error ? getErrorMessage(error) : undefined}
+          emptyMessage="No se encontraron usuarios con ese filtro."
         />
       </CardContent>
     </Card>

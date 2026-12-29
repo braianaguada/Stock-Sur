@@ -21,6 +21,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { CompanySettings } from "@/contexts/company-brand-context";
 import { CUSTOMER_KIND_LABEL, DOC_LABEL, INTERNAL_REMITO_LABEL, STATUS_LABEL } from "@/features/documents/constants";
 import { canDuplicateDocumentType } from "@/features/documents/lib/duplicate";
@@ -285,45 +286,52 @@ export function DocumentsPreviewDialog(props: DocumentsPreviewDialogProps) {
                       {canShowVat && onVatDisplayChange ? <DocumentVatDisplayButton value={vatDisplay} onChange={onVatDisplayChange} /> : null}
                     </div>
 
-                    <div className="overflow-x-auto rounded-lg border border-slate-200">
-                      <table className="w-full table-fixed border-collapse text-sm max-xl:block">
-                        <thead className="max-xl:sr-only bg-slate-50 text-xs font-semibold text-slate-700">
-                          <tr className="border-slate-200">
-                            <th className="w-12 px-3 py-3 text-left">#</th>
-                            <th className="px-3 py-3 text-left">Descripción</th>
-                            <th className="w-20 px-3 py-3 text-right">Cant.</th>
-                            <th className="w-20 px-3 py-3 text-left">Unidad</th>
-                            {showPrices ? <th className="w-28 px-3 py-3 text-right">{vat ? "Unitario sin IVA" : "P. unit."}</th> : null}
-                            {vat ? <><th className="w-28 px-3 py-3 text-right">Subtotal sin IVA</th><th className="w-28 px-3 py-3 text-right">IVA 21%</th></> : null}
-                            {showPrices ? <th className="w-28 px-3 py-3 text-right">{vat ? "Total con IVA" : "Importe"}</th> : null}
-                          </tr>
-                        </thead>
-                        <tbody className="max-xl:block divide-y divide-slate-100 bg-white">
-                          {selectedLines.length === 0 ? (
-                            <tr>
-                              <td colSpan={colSpan} className="px-3 py-8 text-center text-sm text-slate-500">
-                                Sin productos para mostrar
-                              </td>
-                            </tr>
-                          ) : (
-                            selectedLines.map((line, index) => (
-                              <tr key={line.id} className="hover:bg-muted/30 max-xl:grid max-xl:grid-cols-2 max-xl:gap-2 max-xl:p-3 max-xl:[&>td]:p-0">
-                                <td className="px-3 py-3 text-xs font-bold text-slate-500 max-xl:hidden">{line.line_order}</td>
-                                <td className="max-xl:col-span-2 break-words px-3 py-3 font-medium leading-5 text-slate-900">{line.description}</td>
-                                <td className="px-3 py-3 text-right font-semibold text-slate-800 max-xl:text-left max-xl:before:block max-xl:before:text-xs max-xl:before:font-normal max-xl:before:text-muted-foreground max-xl:before:content-['Cantidad']">{Number(line.quantity).toLocaleString("es-AR")}</td>
-                                <td className="px-3 py-3 text-slate-600 max-xl:before:block max-xl:before:text-xs max-xl:before:content-['Unidad']">{line.unit ?? "un"}</td>
-                                {showPrices ? <td className="px-3 py-3 text-right tabular-nums text-xs text-slate-700 max-xl:text-left max-xl:before:block max-xl:before:content-['Unitario']">{formatPrintUnitPrice(Number(line.unit_price) / (vat ? 1.21 : 1), "ARS")}</td> : null}
-                                {vat ? <><td className="px-3 py-3 text-right tabular-nums text-xs text-slate-700 max-xl:text-left max-xl:before:block max-xl:before:content-['Subtotal_sin_IVA']">{formatMoney(vat.rows[index].net)}</td><td className="px-3 py-3 text-right tabular-nums text-xs text-slate-700 max-xl:text-left max-xl:before:block max-xl:before:content-['IVA_21%']">{formatMoney(vat.rows[index].vat)}</td></> : null}
-                                {showPrices ? <td className="px-3 py-3 text-right tabular-nums text-sm font-semibold text-slate-950 max-xl:before:block max-xl:before:text-xs max-xl:before:font-normal max-xl:before:content-['Importe_final']">{formatMoney(line.line_total)}</td> : null}
-                              </tr>
-                            ))
-                          )}
-                          {adjustment && (adjustment.net !== 0 || adjustment.vat !== 0) ? (
-                            <tr className="bg-muted/40"><td colSpan={5} className="px-3 py-2 text-xs">Ajuste de redondeo</td><td className="px-3 py-2 text-right text-xs">{formatMoney(adjustment.net)}</td><td className="px-3 py-2 text-right text-xs">{formatMoney(adjustment.vat)}</td><td className="px-3 py-2 text-right text-xs">{formatMoney(adjustment.gross)}</td></tr>
-                          ) : null}
-                        </tbody>
-                      </table>
-                    </div>
+                    <Table tableId="documents-preview-lines" pattern="preview" role="table"
+                      scrollContainerClassName="rounded-md border border-border" className="table-fixed text-sm max-xl:block">
+                      <TableHeader role="rowgroup" className="max-xl:sr-only">
+                        <TableRow role="row">
+                          <TableHead className="w-12">#</TableHead>
+                          <TableHead>Descripción</TableHead>
+                          <TableHead className="w-20 text-right">Cant.</TableHead>
+                          <TableHead className="w-20">Unidad</TableHead>
+                          {showPrices ? <TableHead className="w-28 text-right">{vat ? "Unitario sin IVA" : "P. unit."}</TableHead> : null}
+                          {vat ? <><TableHead className="w-28 text-right">Subtotal sin IVA</TableHead><TableHead className="w-28 text-right">IVA 21%</TableHead></> : null}
+                          {showPrices ? <TableHead className="w-28 text-right">{vat ? "Total con IVA" : "Importe"}</TableHead> : null}
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody role="rowgroup" className="max-xl:block">
+                        {selectedLines.length === 0 ? (
+                          <TableRow role="row" className="max-xl:block">
+                            <TableCell role="cell" colSpan={colSpan} className="py-8 text-center text-muted-foreground max-xl:block">
+                              Sin productos para mostrar
+                            </TableCell>
+                          </TableRow>
+                        ) : (
+                          selectedLines.map((line, index) => (
+                            <TableRow role="row" key={line.id} className="max-xl:grid max-xl:grid-cols-2 max-xl:gap-x-3 max-xl:gap-y-2 max-xl:p-3">
+                              <TableCell role="cell" className="text-xs font-semibold text-muted-foreground max-xl:col-span-2 max-xl:h-auto max-xl:p-0 max-xl:before:content-['#_']">{line.line_order}</TableCell>
+                              <TableCell role="cell" className="min-w-0 break-words text-sm font-semibold leading-5 text-foreground max-xl:col-span-2 max-xl:h-auto max-xl:p-0">{line.description}</TableCell>
+                              <TableCell role="cell" data-label="Cantidad" className="text-right font-medium tabular-nums max-xl:h-auto max-xl:p-0 max-xl:text-left max-xl:before:block max-xl:before:text-xs max-xl:before:font-normal max-xl:before:text-muted-foreground max-xl:before:content-[attr(data-label)]">{Number(line.quantity).toLocaleString("es-AR")}</TableCell>
+                              <TableCell role="cell" data-label="Unidad" className="text-muted-foreground max-xl:h-auto max-xl:p-0 max-xl:before:block max-xl:before:text-xs max-xl:before:content-[attr(data-label)]">{line.unit ?? "un"}</TableCell>
+                              {showPrices ? <TableCell role="cell" data-label={vat ? "Unitario sin IVA" : "Precio unitario"} className="break-words text-right tabular-nums max-xl:h-auto max-xl:p-0 max-xl:text-left max-xl:before:block max-xl:before:text-xs max-xl:before:text-muted-foreground max-xl:before:content-[attr(data-label)]">{formatPrintUnitPrice(Number(line.unit_price) / (vat ? 1.21 : 1), "ARS")}</TableCell> : null}
+                              {vat ? <>
+                                <TableCell role="cell" data-label="Subtotal sin IVA" className="break-words text-right tabular-nums max-xl:h-auto max-xl:p-0 max-xl:text-left max-xl:before:block max-xl:before:text-xs max-xl:before:text-muted-foreground max-xl:before:content-[attr(data-label)]">{formatMoney(vat.rows[index].net)}</TableCell>
+                                <TableCell role="cell" data-label="IVA 21%" className="break-words text-right tabular-nums max-xl:h-auto max-xl:p-0 max-xl:text-left max-xl:before:block max-xl:before:text-xs max-xl:before:text-muted-foreground max-xl:before:content-[attr(data-label)]">{formatMoney(vat.rows[index].vat)}</TableCell>
+                              </> : null}
+                              {showPrices ? <TableCell role="cell" data-label={vat ? "Total con IVA" : "Importe final"} className="break-words text-right font-semibold tabular-nums text-foreground max-xl:h-auto max-xl:p-0 max-xl:before:block max-xl:before:text-xs max-xl:before:font-normal max-xl:before:text-muted-foreground max-xl:before:content-[attr(data-label)]">{formatMoney(line.line_total)}</TableCell> : null}
+                            </TableRow>
+                          ))
+                        )}
+                        {adjustment && (adjustment.net !== 0 || adjustment.vat !== 0) ? (
+                          <TableRow role="row" className="bg-muted/40 max-xl:grid max-xl:grid-cols-2 max-xl:gap-2 max-xl:p-3">
+                            <TableCell role="cell" colSpan={5} className="text-xs font-medium max-xl:col-span-2 max-xl:h-auto max-xl:p-0">Ajuste de redondeo</TableCell>
+                            <TableCell role="cell" data-label="Subtotal sin IVA" className="break-words text-right tabular-nums max-xl:h-auto max-xl:p-0 max-xl:text-left max-xl:before:block max-xl:before:text-xs max-xl:before:text-muted-foreground max-xl:before:content-[attr(data-label)]">{formatMoney(adjustment.net)}</TableCell>
+                            <TableCell role="cell" data-label="IVA 21%" className="break-words text-right tabular-nums max-xl:h-auto max-xl:p-0 max-xl:text-left max-xl:before:block max-xl:before:text-xs max-xl:before:text-muted-foreground max-xl:before:content-[attr(data-label)]">{formatMoney(adjustment.vat)}</TableCell>
+                            <TableCell role="cell" data-label="Total con IVA" className="break-words text-right font-semibold tabular-nums max-xl:col-span-2 max-xl:h-auto max-xl:p-0 max-xl:before:block max-xl:before:text-xs max-xl:before:font-normal max-xl:before:text-muted-foreground max-xl:before:content-[attr(data-label)]">{formatMoney(adjustment.gross)}</TableCell>
+                          </TableRow>
+                        ) : null}
+                      </TableBody>
+                    </Table>
 
                     {showPrices ? <div className="mt-5 ml-auto w-full max-w-[320px]">
                       <div className="overflow-hidden rounded-lg border border-slate-200">

@@ -6,10 +6,10 @@ import { Link, useSearchParams } from "react-router-dom";
 import { CalendarClock, CircleDollarSign, Search, WalletCards } from "lucide-react";
 import { AppLayout } from "@/components/AppLayout";
 import { DataTablePagination } from "@/components/data-table/DataTablePagination";
-import { CountBadge, MetricCard, MetricGrid, MoneyCell, PrimaryCell, StatusBadge } from "@/components/common/VisualSystem";
+import { MetricCard, MetricGrid, MoneyCell, PrimaryCell, StatusBadge } from "@/components/common/VisualSystem";
 import { DataTable } from "@/components/data-table/DataTable";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { FilterToolbar, PageContainer, PageHeader } from "@/components/ui/page";
@@ -166,14 +166,11 @@ export default function CustomerAccountPage() {
         </MetricGrid> : <p role={statementQuery.isError ? "alert" : "status"} className="text-sm text-muted-foreground">{statementQuery.isError ? "No se pudo calcular el saldo." : "Calculando saldos…"}</p>}
 
         <Card className="min-w-0 border-border/70 shadow-none">
-          <CardHeader className="flex flex-row items-start justify-between gap-3">
-            <div><CardTitle>Movimientos de cuenta</CardTitle></div>
-            {!statementQuery.isError && !statementQuery.isLoading ? <CountBadge>{summary.movementsCount} {summary.movementsCount === 1 ? "registro" : "registros"}</CountBadge> : null}
-          </CardHeader>
-          <CardContent>
-            <DataTable columns={columns} data={pagination.pagedItems} isLoading={statementQuery.isLoading} emptyMessage="No hay movimientos para mostrar con los filtros actuales." errorMessage={statementQuery.isError ? "No se pudieron cargar los movimientos" : undefined} onRetry={() => void statementQuery.refetch()} getRowId={(row) => row.id} density="compact" />
+          <h2 className="sr-only">Movimientos de cuenta</h2>
+          <CardContent className="min-w-0 p-0">
+            <DataTable tableId="customer-account-ledger" pattern="ledger" columns={columns} data={pagination.pagedItems} isLoading={statementQuery.isLoading} emptyMessage="No hay movimientos para mostrar con los filtros actuales." errorMessage={statementQuery.isError ? "No se pudieron cargar los movimientos" : undefined} onRetry={() => void statementQuery.refetch()} getRowId={(row) => row.id} density="compact" />
           </CardContent>
-        </Card>
+
         <DataTablePagination
           page={pagination.page}
           totalPages={pagination.totalPages}
@@ -186,6 +183,7 @@ export default function CustomerAccountPage() {
           onPageSizeChange={(value) => setPageSize(value as (typeof PAGE_SIZE_OPTIONS)[number])}
           itemLabel="movimientos"
         />
+        </Card>
       </PageContainer>
     </AppLayout>
   );

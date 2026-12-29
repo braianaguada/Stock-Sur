@@ -128,8 +128,8 @@ export function CompaniesManagementCard() {
           </div>
           <CountBadge>{companiesQuery.data?.length ?? 0} {(companiesQuery.data?.length ?? 0) === 1 ? "empresa" : "empresas"}</CountBadge>
         </CardHeader>
-        <CardContent className="p-0">
-          <DataTable
+        <CardContent className="min-w-0 p-0">
+          <DataTable tableId="companies-list" pattern="list" mobile={{primary:"name",labels:{"status":"Estado"}}}
             columns={columns}
             data={companiesQuery.data ?? []}
             isLoading={companiesQuery.isLoading}

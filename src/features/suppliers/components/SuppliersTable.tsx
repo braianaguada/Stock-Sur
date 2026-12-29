@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Pencil, RotateCcw, Trash2, Upload } from "lucide-react";
 import { RowActionButton, RowActions } from "@/components/common/RowActions";
@@ -10,6 +10,7 @@ import type { Supplier } from "@/features/suppliers/types";
 
 export function SuppliersTable(props: {
   suppliers: Supplier[];
+  footer?: ReactNode;
   isLoading: boolean;
   errorMessage?: string;
   onRetry?: () => void;
@@ -18,31 +19,28 @@ export function SuppliersTable(props: {
   onDelete: (supplier: Supplier) => void;
   onRestore: (supplierId: string) => void;
 }) {
-  const { suppliers, isLoading, errorMessage, onRetry, onOpenCatalog, onOpenEdit, onDelete, onRestore } = props;
+  const { footer, suppliers, isLoading, errorMessage, onRetry, onOpenCatalog, onOpenEdit, onDelete, onRestore } = props;
 
   const columns = useMemo<ColumnDef<Supplier, unknown>[]>(() => [
     {
       accessorKey: "name",
       header: () => "Proveedor",
-      cell: ({ row }) => <PrimaryCell title={row.original.name} metadata={row.original.contact_name ?? "Sin contacto asignado"} />,
+      cell: ({ row }) => <PrimaryCell title={row.original.name} />,
     },
     {
       accessorKey: "contact_name",
       header: () => "Contacto",
       cell: ({ row }) => row.original.contact_name ?? "-",
-      meta: { className: "hidden lg:table-cell", cellClassName: "hidden lg:table-cell" },
     },
     {
       accessorKey: "email",
-      header: () => "Email",
+      header: () => "Correo",
       cell: ({ row }) => row.original.email ?? "-",
-      meta: { className: "hidden md:table-cell", cellClassName: "hidden md:table-cell" },
     },
     {
       accessorKey: "whatsapp",
       header: () => "WhatsApp",
       cell: ({ row }) => row.original.whatsapp ? `+${normalizeWhatsappNumber(row.original.whatsapp)}` : "-",
-      meta: { className: "hidden xl:table-cell", cellClassName: "hidden xl:table-cell" },
     },
     {
       accessorKey: "is_active",
@@ -57,8 +55,8 @@ export function SuppliersTable(props: {
       id: "actions",
       header: () => "Acciones",
       cell: ({ row }) => (
-        <RowActions align="start">
-          <RowActionButton label="Catalogos" tone="view" onClick={() => onOpenCatalog(row.original)}>
+        <RowActions>
+          <RowActionButton label="Catálogos" tone="view" onClick={() => onOpenCatalog(row.original)}>
             <Upload className="h-4 w-4" />
           </RowActionButton>
           <RowActionButton label="Editar" tone="edit" onClick={() => onOpenEdit(row.original)}>
@@ -83,15 +81,15 @@ export function SuppliersTable(props: {
   ], [onDelete, onOpenCatalog, onOpenEdit, onRestore]);
 
   return (
-    <Card className="min-w-0 border-border/70 shadow-none">
-      <CardHeader className="flex flex-row items-start justify-between gap-3">
+    <Card className="min-w-0 overflow-hidden border-0 bg-transparent shadow-none md:border md:border-border/70 md:bg-card">
+      <CardHeader className="sr-only">
         <div className="space-y-1">
           <CardTitle>Directorio de proveedores</CardTitle>
         </div>
         <CountBadge>{suppliers.length} {suppliers.length === 1 ? "registro" : "registros"}</CountBadge>
       </CardHeader>
-      <CardContent className="p-0">
-        <DataTable
+      <CardContent className="min-w-0 p-0">
+        <DataTable tableId="suppliers-list" pattern="list" mobile={{primary:"name",labels:{"contact_name":"Contacto","email":"Correo","whatsapp":"WhatsApp","is_active":"Estado"}}}
           columns={columns}
           data={suppliers}
           isLoading={isLoading}
@@ -101,6 +99,7 @@ export function SuppliersTable(props: {
           emptyMessage="No hay proveedores que coincidan con los filtros."
         />
       </CardContent>
+      {footer}
     </Card>
   );
 }

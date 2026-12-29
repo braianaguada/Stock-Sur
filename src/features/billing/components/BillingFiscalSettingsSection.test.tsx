@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { BillingFiscalSettingsSection } from "./BillingFiscalSettingsSection";
 import type { BillingPointOfSaleRow, BillingSettingsRow } from "../types";
@@ -29,7 +29,7 @@ const pointsOfSale: BillingPointOfSaleRow[] = [{
   updated_at: "2026-06-02T00:00:00Z",
 }];
 
-function renderSection(options?: { canEdit?: boolean; onSaveSettings?: ReturnType<typeof vi.fn> }) {
+function renderSection(options?: { canEdit?: boolean; onSaveSettings?: ReturnType<typeof vi.fn>; onUpdatePointOfSale?: ReturnType<typeof vi.fn> }) {
   return render(
     <BillingFiscalSettingsSection
       settings={settings}
@@ -37,7 +37,7 @@ function renderSection(options?: { canEdit?: boolean; onSaveSettings?: ReturnTyp
       isLoading={false}
       onSaveSettings={options?.onSaveSettings ?? vi.fn()}
       onCreatePointOfSale={vi.fn()}
-      onUpdatePointOfSale={vi.fn()}
+      onUpdatePointOfSale={options?.onUpdatePointOfSale ?? vi.fn()}
       savingSettings={false}
       creatingPointOfSale={false}
       updatingPointOfSale={false}
@@ -63,6 +63,17 @@ function renderSection(options?: { canEdit?: boolean; onSaveSettings?: ReturnTyp
 }
 
 describe("BillingFiscalSettingsSection", () => {
+  it("uses the shared editor table and preserves row save callbacks", () => {
+    const onUpdatePointOfSale = vi.fn();
+    renderSection({ onUpdatePointOfSale });
+    const table = screen.getByRole("table");
+    expect(table).toHaveAttribute("data-table-id", "billing-points");
+    expect(table).toHaveAttribute("data-table-pattern", "editor");
+    fireEvent.change(within(table).getByRole("textbox", { name: "Descripción del punto de venta 1" }), { target: { value: "Mostrador" } });
+    fireEvent.click(within(table).getByRole("button", { name: "Guardar" }));
+    expect(onUpdatePointOfSale).toHaveBeenCalledWith({ id: "pos-1", description: "Mostrador", isEnabled: true }, expect.any(Object));
+  });
+
   it("saves issuer CUIT normalized without separators", () => {
     const onSaveSettings = vi.fn();
     renderSection({ onSaveSettings });

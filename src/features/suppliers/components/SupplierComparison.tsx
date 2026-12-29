@@ -184,7 +184,7 @@ function ComparisonGroup({ group, hasFx, selectedIds, onSelectOffer }: {
           </p>
         ) : null}
       </header>
-      <div className="divide-y" role="list" aria-label={`Ofertas para ${group.title}`}>
+      <div data-table-id="supplier-comparison-offers" data-table-pattern="ledger" data-table-layout="comparison" className="divide-y border-t" role="list" aria-label={`Ofertas para ${group.title}`}>
         {visibleOffers.map((offer) => (
           <ComparisonOfferRow key={offer.id} offer={offer} hasFx={hasFx} taxComparable={group.taxComparable} selected={selectedIds.has(offer.id)} onSelect={() => onSelectOffer(offer)} />
         ))}
@@ -201,11 +201,11 @@ function ComparisonGroup({ group, hasFx, selectedIds, onSelectOffer }: {
 
 function ComparisonOfferRow({ offer, hasFx, taxComparable, selected, onSelect }: { offer: RankedComparisonOffer; hasFx: boolean; taxComparable: boolean; selected: boolean; onSelect: () => void }) {
   return (
-    <div className="grid gap-3 px-4 py-3 sm:px-5 md:grid-cols-[minmax(12rem,1fr)_minmax(9rem,auto)_minmax(9rem,auto)_auto] md:items-center" role="listitem">
+    <div className="stock-list-row grid gap-3 px-3 py-2.5 md:grid-cols-[minmax(12rem,1fr)_minmax(9rem,auto)_minmax(9rem,auto)_auto] md:items-center" role="listitem">
       <div className="min-w-0">
-        <p className="truncate text-sm font-medium" title={offer.supplierName}>{offer.supplierName}</p>
-        <p className="truncate text-xs text-muted-foreground" title={offer.listName}>{offer.listName}{offer.supplierCode ? ` · Cód. ${offer.supplierCode}` : ""}</p>
-        <p className="mt-1 line-clamp-2 text-xs text-muted-foreground" title={offer.description}>{offer.description}</p>
+        <p className="break-words text-sm font-semibold" title={offer.supplierName}>{offer.supplierName}</p>
+        <p className="break-words text-xs text-muted-foreground" title={offer.listName}>{offer.listName}{offer.supplierCode ? ` · Cód. ${offer.supplierCode}` : ""}</p>
+        <p className="mt-1 break-words text-xs text-muted-foreground" title={offer.description}>{offer.description}</p>
         <p className="mt-1 text-xs font-medium text-muted-foreground">{taxTreatmentLabel(offer.taxTreatment)}</p>
       </div>
       <div className="md:text-right">
@@ -219,7 +219,7 @@ function ComparisonOfferRow({ offer, hasFx, taxComparable, selected, onSelect }:
             : <span className="tabular-nums text-muted-foreground">+{(offer.referenceDifferencePercent ?? 0).toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}% convertido</span>
         ) : offer.rank === 1 ? <span className="font-medium text-emerald-700 dark:text-emerald-300">Mejor precio en {offer.currency}</span> : <span className="tabular-nums text-muted-foreground">+{offer.differencePercent.toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}% en {offer.currency}</span>}
       </div>
-      <Button type="button" variant={selected ? "secondary" : "outline"} className="w-full md:w-auto" onClick={onSelect} disabled={selected}>
+      <Button type="button" variant={selected ? "secondary" : "outline"} className="h-11 w-full md:h-9 md:w-auto" onClick={onSelect} disabled={selected}>
         {selected ? <><Check className="mr-2 size-4" />Seleccionada</> : "Seleccionar"}
       </Button>
     </div>

@@ -56,7 +56,7 @@ export function CashClosureSalesTable({ movements }: CashClosureSalesTableProps)
   ], []);
 
   return (
-    <DataTable
+    <DataTable tableId="cash-closure-sales" pattern="ledger" density="compact"
       columns={columns}
       data={movements}
       emptyMessage="Sin movimientos registrados en este cierre"

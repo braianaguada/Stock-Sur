@@ -40,12 +40,12 @@ export function DashboardPeriodInsights({ data, loading }: { data: PeriodPayload
       </Card>
       <Card className="shadow-none xl:col-span-7">
         <div className="flex items-center gap-3 border-b p-4"><BarChart3 className="h-5 w-5" aria-hidden="true" /><div><h2 className="font-semibold">Productos por venta neta</h2><p className="text-xs text-muted-foreground">Hasta 10, descontando devoluciones; cada cantidad conserva su unidad</p></div></div>
-        <div className="divide-y px-4">
+        <div data-table-id="dashboard-top-products" data-table-pattern="ledger" data-table-layout="ranked-list" className="divide-y px-3">
           {topItems.length ? topItems.map((item) => {
             const known = number(item.knownCostLines), total = number(item.lineCount);
             const cost = known ? money.format(number(item.cost)) : "—";
             const profit = known ? money.format(number(item.grossProfit)) : "—";
-            return <div key={JSON.stringify([item.itemId, item.name, item.sku, item.unit, item.brand, item.model, item.attributes])} className="grid gap-2 py-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] sm:items-center">
+            return <div key={JSON.stringify([item.itemId, item.name, item.sku, item.unit, item.brand, item.model, item.attributes])} className="stock-list-row grid gap-2 py-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] sm:items-center">
               <div className="min-w-0"><p className="break-words text-sm font-semibold">{buildItemDisplayName({ name: String(item.name ?? "Producto"), brand: typeof item.brand === "string" ? item.brand : null, model: typeof item.model === "string" ? item.model : null, attributes: typeof item.attributes === "string" ? item.attributes : null })}</p><p className="text-xs text-muted-foreground">{String(item.sku ?? "Sin SKU")}</p></div>
               <div className="grid grid-cols-2 gap-3 text-right text-xs [&>span]:min-w-0 [&_b]:break-words"><span><small className="block text-muted-foreground">Cantidad vendida</small><b>{quantity.format(number(item.quantity))} {String(item.unit ?? "un")}</b></span><span><small className="block text-muted-foreground">Venta neta</small><b>{money.format(number(item.revenue))}</b></span><span><small className="block text-muted-foreground">Costo conocido</small><b>{cost}</b></span><span><small className="block text-muted-foreground">Ganancia conocida</small><b>{profit}</b></span>{known < total ? <span className="col-span-2 text-warning">Costos: {known}/{total} líneas</span> : null}</div>
             </div>;

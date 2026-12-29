@@ -221,14 +221,14 @@ export default function SuppliersPage() {
           onOpenEdit={openEdit}
           onDelete={setSupplierToDelete}
           onRestore={onRestoreSupplier}
-        />
-        <DataTablePagination
+          footer={<DataTablePagination
           {...pagination}
           pageSize={pageSize}
           pageSizeOptions={[20, 50, 100]}
           onPageChange={setPage}
           onPageSizeChange={(nextPageSize) => { setPageSize(nextPageSize); setPage(1); }}
           itemLabel="proveedores"
+        />}
         />
       </PageContainer>
 

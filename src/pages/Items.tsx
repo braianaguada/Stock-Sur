@@ -595,7 +595,7 @@ export default function ItemsPage() {
           )}
           meta={(
             <div className="flex gap-2">
-              <CountBadge>{(stockStats?.total ?? "—")} registrados</CountBadge>
+              <CountBadge>{stockStats?.total ?? "—"} {stockStats?.total === 1 ? "registrado" : "registrados"}</CountBadge>
               {selectedItemIds.length > 0 ? <CountBadge>{selectedItemIds.length} seleccionados</CountBadge> : null}
             </div>
           )}
@@ -707,7 +707,7 @@ export default function ItemsPage() {
             <Button variant="outline" onClick={() => itemsQuery.refetch()}>Reintentar</Button>
           </div>
         )}
-        {(!itemsQuery.isError || itemsQuery.data) && <Card className="min-w-0 border-border/70 shadow-none">
+        {(!itemsQuery.isError || itemsQuery.data) && <Card className="min-w-0 border-0 bg-transparent shadow-none lg:border lg:border-border/70 lg:bg-card">
           <ItemsDataTable
             items={visibleItems}
             isLoading={isLoading}
@@ -727,8 +727,7 @@ export default function ItemsPage() {
             onRestore={(itemId) => restoreMutation.mutate(itemId)}
             onDuplicate={openDuplicate}
           />
-        </Card>}
-        {(!itemsQuery.isError || itemsQuery.data) && <DataTablePagination
+        <DataTablePagination
           page={page}
           totalPages={visibleTotalPages}
           totalItems={visibleTotalItems}
@@ -739,7 +738,8 @@ export default function ItemsPage() {
           onPageChange={setPage}
           onPageSizeChange={(value) => setPageSize(value as (typeof PAGE_SIZE_OPTIONS)[number])}
           itemLabel="ítems"
-        />}
+        />
+        </Card>}
       </PageContainer>
 
       <ItemFormDialog

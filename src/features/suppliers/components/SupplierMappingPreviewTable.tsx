@@ -41,7 +41,7 @@ export function SupplierMappingPreviewTable({
   );
 
   return (
-    <DataTable
+    <DataTable tableId="supplier-mapping-preview" pattern="import"
       columns={columns}
       data={previewRows}
       emptyMessage="Sin filas para previsualizar"

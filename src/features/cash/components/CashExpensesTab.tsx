@@ -309,7 +309,7 @@ export function CashExpensesTab({
               <AmountDisplay value={summary.nonCash} size="sm" className="mt-1" />
             </div>
           </div>
-          <DataTable
+          <DataTable tableId="cash-expenses-list" pattern="list" mobile={{primary:"description",labels:{"spent_at":"Hora","category":"Categoría","expense_kind":"Medio","receipt":"Comprobante","amount_total":"Monto"}}}
             columns={columns}
             data={expenses}
             isLoading={expensesLoading}

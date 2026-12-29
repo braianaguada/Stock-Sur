@@ -357,19 +357,19 @@ export default function ServiceJobsPage() {
               </div>
             ) : (
               <>
-              <div className="grid gap-3 md:hidden" data-testid="service-job-mobile-list">
+              <div className="stock-table-cards md:hidden" data-testid="service-job-mobile-list" data-table-id="jobs-list" data-table-pattern="list" data-table-layout="custom-cards">
                 {jobs.map((job) => (
                   <button
                     key={job.id}
                     type="button"
                     aria-pressed={selectedJob?.id === job.id}
                     onClick={() => setSelectedJobId(job.id)}
-                    className={cn("min-w-0 w-full rounded-xl border p-4 text-left transition-colors", selectedJob?.id === job.id ? "border-primary/35 bg-primary/5" : "bg-card hover:bg-muted/30")}
+                    className={cn("stock-table-card min-w-0 w-full text-left transition-colors", selectedJob?.id === job.id ? "border-primary/35 bg-primary/5" : "bg-card hover:bg-muted/30")}
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
-                        <p className="truncate font-semibold">{job.title}</p>
-                        <p className="truncate text-sm text-muted-foreground">{job.customers?.name ?? "Sin cliente"}</p>
+                        <p className="break-words font-semibold">{job.title}</p>
+                        <p className="break-words text-sm text-muted-foreground">{job.customers?.name ?? "Sin cliente"}</p>
                       </div>
                       <JobStatusBadge status={job.status} />
                     </div>
@@ -377,13 +377,13 @@ export default function ServiceJobsPage() {
                       <span>{job.serviceCount} servicios · {job.pendingServiceCount} pendientes</span>
                       <span className="text-right">{job.remitoCount} remitos</span>
                       <span>{PRIORITY_LABEL[job.priority ?? "NORMAL"]}</span>
-                      <span className="truncate text-right">{job.technicianNames.join(", ") || "Sin técnico"}</span>
+                      <span className="break-words text-right">{job.technicianNames.join(", ") || "Sin técnico"}</span>
                     </div>
                   </button>
                 ))}
               </div>
-              <div className="hidden overflow-x-auto md:block">
-              <Table className="min-w-[840px]">
+              <div className="hidden min-w-0 md:block">
+              <Table tableId="jobs-list" pattern="list">
                 <TableHeader>
                   <TableRow>
                     <TableHead>Trabajo</TableHead>
@@ -411,7 +411,7 @@ export default function ServiceJobsPage() {
                         <div className="font-medium">{job.serviceCount} servicios · {job.remitoCount} remitos</div>
                         <div className="text-xs text-muted-foreground">{job.pendingServiceCount} pendientes · {PRIORITY_LABEL[job.priority ?? "NORMAL"]} · {formatMoney(job.estimatedMaterialCost)}</div>
                       </TableCell>
-                      <TableCell className="max-w-48 truncate">{job.technicianNames.join(", ") || "Sin técnico"}</TableCell>
+                      <TableCell className="max-w-48 break-words">{job.technicianNames.join(", ") || "Sin técnico"}</TableCell>
                       <TableCell>{formatDateTime(job.lastActivityAt ?? job.updated_at)}</TableCell>
                       <TableCell className="text-right">
                         <RowActions>

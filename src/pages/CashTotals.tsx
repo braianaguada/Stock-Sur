@@ -170,8 +170,8 @@ export default function CashTotalsPage() {
               <InfoBadge>{reportQuery.isFetching ? "Actualizando" : "Actualizado"}</InfoBadge>
             </div>
           </CardHeader>
-          <CardContent className="min-w-0">
-            <DataTable
+          <CardContent className="min-w-0 p-0">
+            <DataTable tableId="cash-totals" pattern="ledger"
               columns={columns}
               data={report.days}
               isLoading={reportQuery.isLoading}

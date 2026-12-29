@@ -1,9 +1,9 @@
 import { useMemo } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Eye, FileDown, Trash2 } from "lucide-react";
-import { StatusBadge } from "@/components/common/VisualSystem";
+import { StatusBadge, PrimaryCell, MoneyCell } from "@/components/common/VisualSystem";
 import { DataTable } from "@/components/data-table/DataTable";
-import { Button } from "@/components/ui/button";
+import { RowActionButton, RowActions } from "@/components/common/RowActions";
 import { QUOTE_STATUS_LABELS } from "@/features/quotes/constants";
 import { businessDateFromTimestamp } from "@/lib/formatters";
 import type { QuoteListRow } from "@/features/quotes/types";
@@ -26,14 +26,14 @@ export function QuotesTable({
   const columns = useMemo<ColumnDef<QuoteListRow, unknown>[]>(() => [
     {
       accessorKey: "quote_number",
-      header: () => "#",
+      header: () => "Número",
       cell: ({ row }) => <span className="font-mono">{row.original.quote_number}</span>,
     },
     {
       accessorKey: "customer_name",
       header: () => "Cliente",
       cell: ({ row }) => (
-        <span className="font-medium">{row.original.customer_name ?? row.original.customers?.name ?? "-"}</span>
+        <PrimaryCell title={row.original.customer_name ?? row.original.customers?.name ?? "—"} />
       ),
     },
     {
@@ -59,9 +59,7 @@ export function QuotesTable({
       accessorKey: "total",
       header: () => <div className="text-right">Total</div>,
       cell: ({ row }) => (
-        <div className="text-right font-mono">
-          ${Number(row.original.total).toLocaleString("es-AR", { minimumFractionDigits: 2 })}
-        </div>
+        <MoneyCell value={Number(row.original.total)} />
       ),
     },
     {
@@ -77,26 +75,26 @@ export function QuotesTable({
       id: "actions",
       header: () => "Acciones",
       cell: ({ row }) => (
-        <div className="flex gap-1">
-          <Button variant="ghost" size="icon" onClick={() => onView(row.original)}>
+        <RowActions>
+          <RowActionButton label="Ver presupuesto" tone="view" onClick={() => onView(row.original)}>
             <Eye className="h-4 w-4" />
-          </Button>
-          <Button variant="ghost" size="icon" onClick={() => onExport(row.original)}>
+          </RowActionButton>
+          <RowActionButton label="Descargar PDF" onClick={() => onExport(row.original)}>
             <FileDown className="h-4 w-4" />
-          </Button>
-          <Button variant="ghost" size="icon" onClick={() => onDelete(row.original)}>
+          </RowActionButton>
+          <RowActionButton label="Eliminar presupuesto" tone="danger" onClick={() => onDelete(row.original)}>
             <Trash2 className="h-4 w-4 text-destructive" />
-          </Button>
-        </div>
+          </RowActionButton>
+        </RowActions>
       ),
       meta: {
-        className: "w-[120px]",
+        className: "min-w-[136px] text-right",
       },
     },
   ], [onDelete, onExport, onView]);
 
   return (
-    <DataTable
+    <DataTable tableId="quotes-list" pattern="list" mobile={{primary:"customer_name",labels:{"quote_number":"Número","status":"Estado","total":"Total","created_at":"Fecha"}}}
       columns={columns}
       data={quotes}
       isLoading={isLoading}

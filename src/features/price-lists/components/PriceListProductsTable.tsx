@@ -60,7 +60,7 @@ export function PriceListProductsTable({ rows, isLoading, errorMessage, onRetry,
     {
       accessorKey: "attributes",
       header: () => "Atributos",
-      cell: ({ row }) => <OverflowTooltip text={row.original.attributes} className="block truncate text-xs text-muted-foreground" />,
+      cell: ({ row }) => <OverflowTooltip text={row.original.attributes} className="block break-words text-xs text-muted-foreground" />,
       meta: {
         className: "w-[260px]",
       },
@@ -172,12 +172,11 @@ export function PriceListProductsTable({ rows, isLoading, errorMessage, onRetry,
   ], [freightPct, onEditProductOverride, priceRoundingConfig, showAttributesInline, stockByItemId, taxPct]);
 
   return (
-    <DataTable
+    <DataTable tableId="price-list-products" pattern="ledger"
         isLoading={isLoading} errorMessage={errorMessage} onRetry={onRetry}
         columns={columns}
         data={rows}
         emptyMessage="No hay productos para mostrar."
-        className="table-auto min-w-[1440px]"
         columnVisibility={columnVisibility}
         density="compact"
       />

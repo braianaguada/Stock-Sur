@@ -37,7 +37,7 @@ export function SupplierDroppedRowsTable({ rows }: SupplierDroppedRowsTableProps
   ], []);
 
   return (
-    <DataTable
+    <DataTable tableId="supplier-dropped-rows" pattern="import"
       columns={columns}
       data={rows}
       emptyMessage="Sin muestra disponible"

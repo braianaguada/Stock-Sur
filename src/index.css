@@ -284,6 +284,33 @@
     .page-actions > :is(button, a[role="button"]) { min-height: 2.25rem; height: 2.25rem; }
   }
 
+  /* One visible table anatomy for UI only. Printed/customer-facing document
+     previews retain approved format/colors and are explicitly marked preview. */
+  .stock-ui-table:not([data-table-pattern="preview"]) { font-size: 13px; line-height: 1.35; border-spacing: 0; border-collapse: separate; }
+  .stock-ui-table:not([data-table-pattern="preview"]) > thead > tr > th { height: 40px; padding: 8px 12px; vertical-align: middle; font-size: 12px; font-weight: 600; line-height: 1.25; background: hsl(var(--panel)); border-bottom: 1px solid hsl(var(--border)); }
+  .stock-ui-table:not([data-table-pattern="preview"]) > tbody > tr > td { height: 48px; padding: 8px 12px; vertical-align: middle; border-bottom: 1px solid hsl(var(--border) / .68); overflow-wrap: anywhere; }
+  .stock-ui-table:not([data-table-pattern="preview"])[data-density="compact"] > tbody > tr > td { height: 40px; padding-block: 6px; }
+  .stock-ui-table:not([data-table-pattern="preview"]) tbody > tr:last-child > td { border-bottom: 0; }
+  .stock-ui-table :is(th,td)[data-table-actions] { width: 1%; min-width: max-content; white-space: nowrap; }
+  .stock-ui-table td[data-table-actions] > [data-row-actions] { width: max-content; margin-inline-start: auto; flex-wrap: nowrap; }
+  .stock-ui-table [data-row-actions] { flex-wrap: nowrap; }
+  .stock-ui-table [data-row-action] { width: 44px; height: 44px; min-width: 44px; }
+  .stock-editor-grid-head { background: hsl(var(--panel)); min-height:40px; align-items:center; }
+  .stock-list-row { min-height:48px; }
+  .stock-table-cards { @apply grid min-w-0 gap-2; }
+  .stock-table-card { @apply min-w-0 rounded-md border border-border bg-card p-3 text-[13px]; }
+  .stock-table-card-primary { @apply min-w-0 break-words text-sm font-semibold leading-5; }
+  .stock-table-card-fields { @apply mt-3 grid grid-cols-2 gap-x-3 gap-y-3; }
+  .stock-table-card-field { @apply min-w-0 space-y-1; }
+  .stock-table-card-field dt { @apply text-xs font-medium text-muted-foreground; }
+  .stock-table-card-field dd { @apply min-w-0 break-words; overflow-wrap: anywhere; }
+  .stock-table-card-field dd > span.tabular-nums { @apply overflow-x-auto text-left; }
+  .stock-table-card-actions { @apply mt-3 flex justify-end gap-1 border-t border-border pt-2; }
+  .stock-table-card-actions > div { @apply min-w-0; }
+  @media (min-width:768px) {
+    .stock-ui-table [data-row-action] { width: 36px; height: 36px; min-width:36px; }
+  }
+
   .cash-signal-surface {
     border-color: hsl(var(--border));
     background: hsl(var(--card));

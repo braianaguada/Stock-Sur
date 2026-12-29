@@ -77,10 +77,9 @@ export function SupplierCatalogLinesTable({ lines, activeVersionId, isLoading, q
   ], [onAdd, onQuantityChange, quantities]);
 
   return (
-    <DataTable
+    <DataTable tableId="supplier-catalog-lines" pattern="editor" mobile={{primary:"product",labels:{"price":"Precio","quantity":"Cantidad"}}}
       columns={columns}
       data={lines}
-      density="compact"
       isLoading={Boolean(activeVersionId && isLoading)}
       emptyMessage={activeVersionId ? "No encontramos productos. Probá con otra búsqueda." : "Elegí una versión en la sección Listas para consultar sus productos."}
       getRowId={(row) => row.id}
