@@ -52,12 +52,12 @@ export function SupplierExtractionReviewDialog({ open, onOpenChange, fileName, f
   const isPdf = file?.type === "application/pdf" || fileName?.toLowerCase().endsWith(".pdf");
 
   return (
-    <EntityDialog open={open} onOpenChange={onOpenChange} busy={isImporting} title="Revisar importación" description={fileName ? `Verificá los productos detectados en ${fileName}.` : "Verificá el listado antes de importarlo."} contentClassName="max-h-[calc(100dvh-1rem)] max-w-7xl" footer={<><Button variant="outline" onClick={onCancel} disabled={isImporting}>Cancelar</Button><Button onClick={onConfirm} disabled={isImporting || blocked || !validation.canImport || Boolean(ambiguous.length) || (defaults>0&&!confirmed) || history.isLoading || history.isError}>{isImporting ? "Importando…" : `Archivar ${lines.length} ofertas`}</Button></>}>
+    <EntityDialog open={open} onOpenChange={onOpenChange} busy={isImporting} title="Revisar importación" description={fileName ? `Verificá los productos detectados en ${fileName}.` : "Verificá el listado antes de importarlo."} contentClassName="max-h-[calc(100dvh-1rem)] max-w-7xl" footer={<><Button variant="outline" onClick={onCancel} disabled={isImporting}>Cancelar</Button><Button onClick={onConfirm} disabled={isImporting || blocked || !validation.canImport || Boolean(ambiguous.length) || (defaults>0&&!confirmed) || history.isLoading || history.isError}>{isImporting ? "Importando…" : `Archivar ${lines.length} ${lines.length===1?"oferta":"ofertas"}`}</Button></>}>
       <div className={isPdf && file ? "grid gap-4 xl:grid-cols-[minmax(20rem,0.85fr)_minmax(0,1.4fr)]" : "space-y-4"}>
         {isPdf && file ? <PdfDocumentPreview file={file} /> : null}
         <div className="min-w-0 space-y-4">
-          <p className="rounded-lg border p-3 text-sm">Oferta de proveedor: se archiva esta versión; no se modifica el precio de venta, costo base ni stock.</p>
-          {blocked&&<div className="rounded-lg border border-warning p-3 text-sm space-y-2"><p>Intento anterior pendiente de confirmar.</p><Button variant="outline" onClick={onRecover}>Consultar intento</Button><Button variant="ghost" onClick={onRelease}>Verificar y liberar</Button></div>}
+          <p className="rounded-lg border p-3 text-sm">Oferta de proveedor: se archiva esta versión junto con el archivo original privado; no se modifica el precio de venta, costo base ni stock.</p>
+          {blocked&&!isImporting&&<div className="rounded-lg border border-warning p-3 text-sm space-y-2"><p>Intento anterior pendiente de confirmar.</p><Button variant="outline" onClick={onRecover}>Consultar intento</Button><Button variant="ghost" onClick={onRelease}>Verificar y liberar</Button></div>}
           {history.isError&&<p role="alert">No se pudo consultar la versión anterior. <Button variant="link" onClick={()=>void history.refetch()}>Reintentar</Button></p>}
           {history.isLoading&&<p role="status">Comparando ofertas anteriores…</p>}
           {!!ambiguous.length&&<p role="alert" className="text-destructive">{ambiguous.length} filas con identidad repetida; corregí o quitá duplicados exactos antes de archivar.</p>}

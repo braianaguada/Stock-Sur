@@ -315,7 +315,7 @@ export default function SuppliersPage() {
           <SupplierCatalogDialog
             open={catalogDialogOpen}
             onOpenChange={open=>{if(!open)requestExit(()=>onCatalogDialogOpenChange(false));}}
-            selectedSupplier={selectedSupplier}
+            selectedSupplier={selectedSupplier} companyId={companyId}
             catalogUiTab={catalogUiTab}
             onCatalogUiTabChange={setCatalogUiTab}
             canEdit={canEdit}

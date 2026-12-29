@@ -1,3 +1,4 @@
+import { listSupplierOriginals } from "./original-files";
 import { z } from "zod";
 import { supabase } from "@/integrations/supabase/client";
 import { searchIncludes } from "@/lib/search";
@@ -107,6 +108,8 @@ export async function fetchSupplierCatalogVersions(companyId: string, supplierId
 
   if (versions.length === 0) return [];
 
+  const manifest=await listSupplierOriginals(companyId,supplierId).catch(()=>null);
+  const originals=new Map<string,number>((manifest??[]).map(row=>[row.supplier_document_id!,row.byte_size!]));
   const docs=await fetchAllPages(()=>supabase.from("supplier_documents").select("id, file_name, file_type").eq("company_id",companyId).eq("supplier_id",supplierId).order("id"));
   const docsById = new Map((docs ?? []).map((doc) => [doc.id, doc]));
 
@@ -132,6 +135,8 @@ export async function fetchSupplierCatalogVersions(companyId: string, supplierId
       file_name: doc?.file_name ?? "archivo",
       file_type: doc?.file_type ?? "-",
       line_count: countMap[version.id] ?? 0,
+      original_status: manifest===null?"UNVERIFIED":originals.has(version.supplier_document_id)?"AVAILABLE":"MISSING",
+      original_byte_size:originals.get(version.supplier_document_id),
     };
   }) as SupplierCatalogVersion[];
 }
