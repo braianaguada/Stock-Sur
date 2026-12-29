@@ -45,10 +45,10 @@ export function InternalMaterialWithdrawalDialog({companyId,scope,requestId,docu
  const deferredSearch=useDeferredValue(search.trim());
  const deferredService=useDeferredValue(serviceSearch.trim());
  const capability=useInternalMaterialCapability(companyId,scope);
- const draft=useQuery({queryKey:["internal-material-draft",companyId,scope,documentId??requestId],retry:false,queryFn:()=>fetchInternalMaterialDraft(companyId,documentId??requestId)});
+ const draft=useQuery({queryKey:["internal-material-draft",companyId,scope,documentId??requestId],retry:false,staleTime:0,refetchOnMount:"always",queryFn:()=>fetchInternalMaterialDraft(companyId,documentId??requestId)});
  useEffect(()=>{
-  if(!draft.isSuccess)return;
-  if(loaded.current&&(!draft.data||savedDraft?.document_id===draft.data.document_id))return;
+  if(!draft.isSuccess||draft.isFetching)return;
+  if(loaded.current&&(!draft.data||(savedDraft?.document_id===draft.data.document_id&&savedDraft?.status===draft.data.status)))return;
   loaded.current=true;
   if(draft.data){
    setSavedDraft(draft.data);
@@ -56,8 +56,8 @@ export function InternalMaterialWithdrawalDialog({companyId,scope,requestId,docu
    setForm(snapshot);initial.current=JSON.stringify(snapshot);
    sessionRemove(key);
   }
- },[draft.isSuccess,draft.data,draft.dataUpdatedAt,key,savedDraft?.document_id]);
- const editable=canEdit&&(!documentId||Boolean(savedDraft))&&(!savedDraft||savedDraft.status==="BORRADOR")&&!busy&&draft.isSuccess&&!capability.isError;
+ },[draft.isSuccess,draft.isFetching,draft.data,draft.dataUpdatedAt,key,savedDraft?.document_id,savedDraft?.status]);
+ const editable=canEdit&&(!documentId||Boolean(savedDraft))&&(!savedDraft||savedDraft.status==="BORRADOR")&&!busy&&draft.isSuccess&&!draft.isFetching&&!capability.isError;
  const dirty=JSON.stringify(form)!==initial.current;
  useNavigationRisk({dirty,busy,protectReload:true});
  useEffect(()=>{

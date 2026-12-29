@@ -59,7 +59,7 @@ async function mock(browser,variant,viewer=false,lose=false){
 try{
  for(const [name,variant] of Object.entries({desktop:{width:1440,height:900},mobile:{width:390,height:844}})){
   const f=await mock(browser,variant,false,name==='desktop'),page=await f.ctx.newPage(),errors=[];
-  page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error')console.log('BROWSER ERROR',m.text())});page.on('dialog',d=>d.accept());
+  page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
   await page.goto(origin+'/documents',{waitUntil:'domcontentloaded'});
   await page.getByRole('button',{name:'Retiro interno',exact:true}).click({timeout:20000});
   await page.locator('#material-technician').click();await page.getByRole('option',{name:tech.name}).click();
@@ -72,13 +72,13 @@ try{
   await page.waitForFunction(()=>document.querySelector('#material-destination')?.value==='Servicio sin orden QA');
   assert.equal(await page.getByRole('textbox',{name:/Cantidad Filtro secador/}).inputValue(),'3');
   await page.screenshot({path:path.join(out,name+'-draft.png')});
-  await page.getByRole('button',{name:'Guardar borrador',exact:true}).click();await page.waitForURL(/document_id=/,{timeout:20000});
+  await page.getByRole('button',{name:'Guardar borrador',exact:true}).click();await page.waitForURL(url=>url.searchParams.has('document_id')&&!url.searchParams.has('new'),{timeout:20000});
   assert.equal(f.calls.filter(x=>x.resource==='create_internal_material_withdrawal').length,1);
   assert.equal(f.getIssues(),0);assert.equal(f.getDraft().context.destination,'Servicio sin orden QA');
   assert.equal(f.getDraft().context.linked,name==='mobile');
   try{await page.getByRole('button',{name:'Editar borrador',exact:true}).click({timeout:15000});}catch(e){console.log('DRAFT DETAIL',page.url(),await page.locator('body').innerText(),errors);throw e;}
-  await page.locator('#material-destination').fill('Destino actualizado QA');await page.getByRole('button',{name:'Guardar y emitir retiro',exact:true}).click();
-  await page.getByRole('button',{name:'Confirmar salida',exact:true}).click();await page.waitForURL(/document_id=/,{timeout:20000});
+  try{await page.locator('#material-destination').fill('Destino actualizado QA',{timeout:12000});}catch(e){console.log('EDIT DEBUG',page.url(),await page.locator('body').innerText(),errors);await page.screenshot({path:path.join(out,'edit-debug.png')});throw e;}await page.getByRole('button',{name:'Guardar y emitir retiro',exact:true}).click();
+  await page.getByRole('button',{name:'Confirmar salida',exact:true}).click();await page.waitForURL(url=>url.searchParams.has('document_id')&&!url.searchParams.has('new'),{timeout:20000});
   assert.equal(f.getIssues(),1);assert.equal(f.getDraft().status,'EMITIDO');
   assert(f.calls.every(c=>['create_internal_material_withdrawal','update_internal_material_withdrawal','issue_document'].includes(c.resource)));
   await page.reload({waitUntil:'domcontentloaded'});await page.getByRole('button',{name:'Descargar PDF',exact:true}).waitFor({timeout:20000});
