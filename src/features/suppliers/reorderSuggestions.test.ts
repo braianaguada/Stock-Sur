@@ -39,3 +39,6 @@ describe("buildSupplierReorderSuggestions", () => {
     )).toEqual([]);
   });
 });
+it("does not recommend purchasing against a negative stock discrepancy",()=>{
+  expect(buildSupplierReorderSuggestions([line()],[stock({total:-3})])).toEqual([]);
+});

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cartTotals, putCartEntry, supplierCartGroups, validQuantity } from "./cart";
+import { cartTotals, putCartEntry, supplierCartGroups, validQuantity, supplierMoney } from "./cart";
 import type { SupplierComparisonOffer } from "./comparison/domain";
 const offer: SupplierComparisonOffer = {id:"a", versionId:"v1",supplierId:"s1",supplierName:"Demo",listName:"Lista",description:"Caño",normalizedDescription:null,supplierCode:null,matchedItemId:null,cost:121,currency:"ARS",taxTreatment:"INCLUDED"};
 
@@ -21,4 +21,8 @@ describe("Carrito de proveedores",()=>{
     expect(cartTotals(putCartEntry([],offer),{vat_rate:21,freight_rate:101})).toBeNull();
     expect(validQuantity(0)).toBe(false);expect(validQuantity(2.5)).toBe(false);
   });
+});
+it("never displays a positive sub-cent offer as zero",()=>{
+  expect(supplierMoney(.003,"USD")).toBe("USD 0,003");
+  expect(supplierMoney(.0000001,"USD")).toBe("< USD 0,000001");
 });

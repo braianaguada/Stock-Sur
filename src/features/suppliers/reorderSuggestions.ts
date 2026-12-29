@@ -65,6 +65,8 @@ export function buildSupplierReorderSuggestions(
     if (!match) return [];
 
     const row = match.row;
+    // Negative inventory requires movement reconciliation first, not a purchase forecast.
+    if(row.total<0)return [];
     const dailyOut = Math.max(
       row.avg_daily_out_365d,
       row.avg_daily_out_30d * 0.65 + row.avg_daily_out_90d * 0.35,
