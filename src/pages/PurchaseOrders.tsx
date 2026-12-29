@@ -1,3 +1,4 @@
+import { orderAmountBreakdown } from "@/features/purchase-orders/amounts";
 import { ClearableSearchInput } from "@/components/common/ClearableSearchInput";
 import { isOneOf, tablePreferenceScope, useScopedTablePreference } from "@/hooks/useScopedTablePreference";
 import { useEffect, useMemo, useState } from "react";
@@ -132,7 +133,7 @@ export default function PurchaseOrders() {
     {
       id: "total",
       header: () => <span className="block text-right">Total</span>,
-      cell: ({ row }) => <div className="space-y-1">{Object.entries(row.original.totals_by_currency).map(([currency, total]) => <MoneyCell key={currency} value={money(currency, total ?? 0)} format="plain" />)}</div>,
+      cell: ({ row }) => <div className="space-y-1">{Object.entries(row.original.totals_by_currency).map(([currency, total]) => <MoneyCell key={currency} value={money(currency, orderAmountBreakdown(total ?? 0,row.original).total)} format="plain" />)}</div>,
       meta: { className: "text-right", cellClassName: "text-right" },
     },
     {
@@ -268,7 +269,7 @@ export default function PurchaseOrders() {
               onRetry={() => linesQuery.refetch()}
             />
           </div>
-          <div className="flex flex-wrap justify-end gap-4">{Object.entries(selectedTotals).map(([currency, total]) => <div key={currency}><span className="mr-2 text-sm text-muted-foreground">Total {currency}</span><MoneyCell className="inline-block text-lg" value={money(currency, total)} format="plain" /></div>)}</div>
+          <div className="flex flex-wrap justify-end gap-4">{Object.entries(selectedTotals).map(([currency, net]) => { const amounts=orderAmountBreakdown(net,selected); return <dl key={currency} className="min-w-48 space-y-1 text-sm tabular-nums">{amounts.hasCharges && <><div className="flex justify-between gap-4"><dt>Neto</dt><dd>{money(currency,amounts.net)}</dd></div><div className="flex justify-between gap-4"><dt>IVA {selected.vat_rate_snapshot ?? 0}%</dt><dd>{money(currency,amounts.vat)}</dd></div><div className="flex justify-between gap-4"><dt>Flete {selected.freight_rate_snapshot ?? 0}%</dt><dd>{money(currency,amounts.freight)}</dd></div></>}<div className="flex justify-between gap-4 border-t pt-1 font-semibold"><dt>Total {currency}</dt><dd>{money(currency,amounts.total)}</dd></div></dl>; })}</div>
         </div> : null}
       </EntityDialog>
       <UnsavedChangesDialog open={pendingExit !== null} onOpenChange={open => { if (!open) setPendingExit(null); }} onDiscard={() => { const action = pendingExit; setPendingExit(null); action?.(); }} />

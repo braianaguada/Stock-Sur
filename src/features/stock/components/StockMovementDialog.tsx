@@ -1,5 +1,6 @@
 import { useId, useState, useEffect } from "react";
 import { ConfirmDeleteDialog } from "@/components/common/ConfirmDeleteDialog";
+import { isPositiveIngress } from "../purchase-cost";
 import { parsePriceDraft } from "@/features/price-lists/utils";
 import { normalizeSaleUnit } from "@/lib/stock-quantity";
 import { StockExistence } from "@/components/common/StockExistence";
@@ -61,18 +62,20 @@ export function StockMovementDialog({
   const quantity = parsePriceDraft(form.quantity);
   const validQuantity = quantity !== null && quantity > 0
     && (normalizeSaleUnit(selectedItem?.unit) !== "un" || Number.isInteger(quantity));
-  const isRemoval = form.type === "OUT" || (form.type === "ADJUSTMENT" && form.adjustment_direction === "REMOVE");
+  const isRemoval = !isPositiveIngress(form);
+  const rawCost = form.unit_cost_ars?.trim() ?? "";
+  const costInvalid = !isRemoval && Boolean(rawCost) && parsePriceDraft(rawCost) === null;
   const estimatedStock = selectedStock !== undefined && validQuantity && quantity !== null
     ? selectedStock + (isRemoval ? -quantity : quantity) : null;
   useEffect(() => setConfirmRemove(false), [open, form.item_id, form.type, form.adjustment_direction, form.quantity]);
 
   return (
     <>
-    <EntityDialog open={open} onOpenChange={(next) => { if (next) onOpenChange(true); else guard.requestClose(); }} title="Nuevo movimiento" busy={isSaving} footer={<EntityFormActions uxControl="stock.save" formId={formId} onCancel={guard.requestClose} isSaving={isSaving} disabled={!form.item_id || !validQuantity} label="Registrar" showRequired />}>
+    <EntityDialog open={open} onOpenChange={(next) => { if (next) onOpenChange(true); else guard.requestClose(); }} title="Nuevo movimiento" busy={isSaving} footer={<EntityFormActions uxControl="stock.save" formId={formId} onCancel={guard.requestClose} isSaving={isSaving} disabled={!form.item_id || !validQuantity || costInvalid} label="Registrar" showRequired />}>
       <form id={formId}
         onSubmit={(event) => {
           event.preventDefault();
-          if (isSaving || !validQuantity || !form.item_id) return;
+          if (isSaving || !validQuantity || !form.item_id || costInvalid) return;
           if (isRemoval) setConfirmRemove(true);
           else onSubmit();
         }}
@@ -110,7 +113,7 @@ export function StockMovementDialog({
                         type="button"
                         onClick={() => {
                           onSelectedItemChange(item);
-                          onFormChange({ ...form, item_id: item.id });
+                          onFormChange({ ...form, item_id: item.id, ...(item.id !== form.item_id ? { unit_cost_ars: "", purchase_supplier: "" } : {}) });
                           onItemSearchChange("");
                         }}
                         className={cn(
@@ -158,7 +161,7 @@ export function StockMovementDialog({
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-2">
             <Label htmlFor="movement-type">Tipo</Label>
-            <Select value={form.type} onValueChange={(value) => onFormChange({ ...form, type: value as MovementType })}>
+            <Select value={form.type} onValueChange={(value) => { const next = { ...form, type: value as MovementType }; onFormChange(isPositiveIngress(next) ? next : { ...next, unit_cost_ars: "", purchase_supplier: "" }); }}>
               <SelectTrigger id="movement-type">
                 <SelectValue />
               </SelectTrigger>
@@ -188,7 +191,7 @@ export function StockMovementDialog({
             <Label htmlFor="movement-adjustment">Sentido del ajuste</Label>
             <Select
               value={form.adjustment_direction}
-              onValueChange={(value) => onFormChange({ ...form, adjustment_direction: value as "ADD" | "REMOVE" })}
+              onValueChange={(value) => { const next = { ...form, adjustment_direction: value as "ADD" | "REMOVE" }; onFormChange(isPositiveIngress(next) ? next : { ...next, unit_cost_ars: "", purchase_supplier: "" }); }}
             >
               <SelectTrigger id="movement-adjustment">
                 <SelectValue />
@@ -212,6 +215,25 @@ export function StockMovementDialog({
           />
         </div>
 
+        {!isRemoval ? <section className="space-y-3 rounded-lg border bg-card p-3" aria-label="Costo de ingreso opcional">
+          <div><h3 className="text-sm font-semibold">Costo de ingreso (opcional)</h3>
+            <p className="text-xs text-muted-foreground">Registrá un costo documentado si lo conocés. No cambia el costo base ni el precio de venta.</p></div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="space-y-1">
+              <Label htmlFor="movement-cost">Costo unitario sin IVA (ARS)</Label>
+              <Input id="movement-cost" type="text" inputMode="decimal" disabled={isSaving} value={form.unit_cost_ars ?? ""}
+                onChange={event => onFormChange({ ...form, unit_cost_ars: event.target.value })}
+                placeholder="Ej. 450,50" aria-invalid={costInvalid || undefined} aria-describedby="movement-cost-help" />
+              <p id="movement-cost-help" className="text-xs text-muted-foreground">Vacío = sin costo registrado. 0 = costo cero. Sin separador de miles.</p>
+              {costInvalid ? <p role="alert" className="text-xs text-destructive">Ingresá un importe válido mayor o igual a cero.</p> : null}
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="movement-purchase-supplier">Proveedor de ingreso</Label>
+              <Input id="movement-purchase-supplier" disabled={isSaving} value={form.purchase_supplier ?? ""}
+                onChange={event => onFormChange({ ...form, purchase_supplier: event.target.value })} placeholder="Proveedor (opcional)" />
+            </div>
+          </div>
+        </section> : null}
         {estimatedStock !== null && selectedItem && <div className="rounded-lg border p-3 text-sm">
           <p className="text-muted-foreground">Existencia estimada después del movimiento</p>
           <p className="font-semibold tabular-nums">{formatStockBalance(selectedStock)} → {formatStockBalance(estimatedStock)} {selectedItem.unit}</p>

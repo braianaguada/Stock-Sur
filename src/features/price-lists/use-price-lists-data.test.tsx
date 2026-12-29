@@ -44,6 +44,14 @@ describe("pricing server pages", () => {
     expect(result.current.stockByItemId.get("visible-item")).toBe(5);
     expect(mocks.from.mock.calls.map(([table]) => table)).toEqual(["price_lists"]);
   });
+  it("does not report an UPDATED header as up-to-date when server counts show pending snapshots", async () => {
+    const builder = { select: () => builder, eq: () => builder, order: () => Promise.resolve({ data: [{ id: "list-a", name: "Lista A", status: "UPDATED" }], error: null }) };
+    mocks.from.mockReturnValue(builder);
+    mocks.rpc.mockImplementation(async (name: string) => ({ data: name === "get_price_list_metrics" ? { counts: [{ price_list_id: "list-a", total: 50, pending: 2 }], marginSummary: null } : { items: [], page: 1, totalItems: 0, totalPages: 1 }, error: null }));
+    const { result } = setup();
+    await waitFor(() => expect(result.current.selectedList?.pending_items_count).toBe(2));
+    expect(result.current.selectedList?.status).toBe("PENDING");
+  });
   it("loads only the opened list and replaces the company cache context", async () => {
     const { result, rerender } = setup({ ...params, baseEnabled: false, detailEnabled: true });
     await waitFor(() => expect(result.current.detailPagination.totalItems).toBe(1205));

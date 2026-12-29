@@ -1,3 +1,4 @@
+import { isPositiveIngress, optionalPurchaseCostFields } from "../purchase-cost";
 import { validateSaleQuantity } from '@/lib/stock-quantity';
 import { useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -24,6 +25,8 @@ const DEFAULT_STOCK_MOVEMENT_FORM: StockMovementForm = {
   adjustment_direction: "ADD",
   quantity: "",
   reference: "",
+  unit_cost_ars: "",
+  purchase_supplier: "",
 };
 
 type StockMovementDraft = {
@@ -88,11 +91,12 @@ export function normalizeStockMovementItem(item: SearchableItem | null | undefin
 }
 
 function normalizeMovementForm(form: Partial<StockMovementForm> | null | undefined): StockMovementForm {
-  return {
+  const normalized: StockMovementForm = {
     ...DEFAULT_STOCK_MOVEMENT_FORM,
     ...(form ?? {}),
     adjustment_direction: form?.adjustment_direction === "REMOVE" ? "REMOVE" : "ADD",
   };
+  return isPositiveIngress(normalized) ? normalized : { ...normalized, unit_cost_ars: "", purchase_supplier: "" };
 }
 
 export function useStockPage({ movementsEnabled = false, movementsPage = 1, movementsPageSize = 10 } = {}) {
@@ -257,6 +261,7 @@ export function useStockPage({ movementsEnabled = false, movementsPage = 1, move
 
       const signedQuantity = form.type === "ADJUSTMENT" && form.adjustment_direction === "REMOVE" ? -quantity : quantity;
 
+      const costFields = optionalPurchaseCostFields(form);
       const { error } = await supabase.from("stock_movements").insert({
         company_id: currentCompany.id,
         item_id: form.item_id,
@@ -264,6 +269,7 @@ export function useStockPage({ movementsEnabled = false, movementsPage = 1, move
         quantity: signedQuantity,
         reference: form.reference || null,
         created_by: user?.id ?? undefined,
+        ...costFields,
       });
       if (error) throw error;
     },
@@ -285,7 +291,9 @@ export function useStockPage({ movementsEnabled = false, movementsPage = 1, move
   });
 
   const handleFormChange = useCallback((nextForm: StockMovementForm) => {
-    setForm(nextForm);
+    setForm(previous => previous.item_id !== nextForm.item_id || !isPositiveIngress(nextForm)
+      ? { ...nextForm, unit_cost_ars: "", purchase_supplier: "" }
+      : nextForm);
   }, []);
 
   const handleItemSearchChange = useCallback((value: string) => {

@@ -1,3 +1,4 @@
+import { orderAmountBreakdown } from "./amounts";
 import { FileText } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { PurchaseOrderCurrency, SupplierPurchaseOrder } from "@/features/purchase-orders/types";
@@ -35,7 +36,7 @@ export function PurchaseOrderHistory({
           </div>
           <div className="flex flex-wrap gap-x-4 gap-y-1 tabular-nums sm:justify-end">
             {(Object.entries(order.totals_by_currency) as Array<[PurchaseOrderCurrency, number]>).map(([currency, total]) => (
-              <span key={currency} className="whitespace-nowrap text-sm font-semibold">{currencyFormatter(currency).format(total)}</span>
+              <span key={currency} className="whitespace-nowrap text-sm font-semibold">{currencyFormatter(currency).format(orderAmountBreakdown(total,order).total)}</span>
             ))}
           </div>
           {onOpen ? <Button type="button" variant="outline" size="sm" onClick={() => onOpen(order)}>Ver detalle</Button> : null}

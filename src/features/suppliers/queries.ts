@@ -204,3 +204,11 @@ export async function fetchSupplierReorderContext(params: {
     stockRows: buildStockRows(items as StockItemSource[], movements as StockMovementSource[]),
   };
 }
+
+/** Read live supplier pricing configuration; never infer missing VAT/freight. */
+export async function fetchSupplierPricing(companyId: string, supplierId: string) {
+  const { data, error } = await supabase.from("suppliers").select("*").eq("company_id", companyId).eq("id", supplierId).maybeSingle();
+  if (error) throw error;
+  if (!data) return null;
+  return data as Supplier;
+}

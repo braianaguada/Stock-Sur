@@ -210,6 +210,8 @@ export const queryKeys = {
     allCurrent: () => ["stock-current"] as const,
     movements: (companyId: string | null) => ["stock-movements", companyId ?? "no-company"] as const,
     allMovements: () => ["stock-movements"] as const,
+    costLots: (companyId: string, itemId: string) => ["stock-cost-lots", companyId, itemId] as const,
+    allCostLots: () => ["stock-cost-lots"] as const,
     allRecentItems: () => ["stock-recent-items"] as const,
     allItemSearch: () => ["stock-item-search"] as const,
   },

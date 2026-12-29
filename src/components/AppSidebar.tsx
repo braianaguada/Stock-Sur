@@ -1,3 +1,4 @@
+import { SupplierCartTrigger } from "@/features/suppliers/components/SupplierCartProvider";
 import { StatusBadge } from "@/components/common/VisualSystem";
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -356,6 +357,7 @@ export function AppSidebar({ showOperations = true }: { showOperations?: boolean
                 <StatusBadge tone="danger">Sin empresa activa</StatusBadge>
               )}
               {showOperations ? <GlobalQuickPriceConsultation placement="header" /> : null}
+              {showOperations ? <SupplierCartTrigger /> : null}
               {showOperations ? <OperationalNotificationCenter /> : null}
               <div className="hidden shrink-0 items-center gap-1.5 border-l pl-2 lg:flex">
                 <div className="flex h-8 w-8 items-center justify-center rounded-full bg-muted text-xs font-bold text-foreground" title={user?.email ?? "Usuario"} aria-hidden="true">{userInitial}</div>

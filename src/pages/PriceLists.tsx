@@ -113,7 +113,7 @@ export default function PriceListsPage() {
   const [quickListHydratedKey, setQuickListHydratedKey] = useState<string | null>(null);
   const [detailDialogOpen, setDetailDialogOpen] = useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
-  const [recalculateTarget, setRecalculateTarget] = useState<{ id: string; name: string; pending: number } | null>(null);
+  const [recalculateTarget, setRecalculateTarget] = useState<{ id: string; name: string; pending: number | null } | null>(null);
   const [selectedListId, setSelectedListId] = useState<string | null>(null);
   useEffect(() => { setDetailDialogOpen(false); setCreateDialogOpen(false); setDeleteDialogOpen(false); setSelectedListId(null); setRecalculateTarget(null); }, [preferenceScope]);
   const [detailTab, setDetailTab] = useState("products");
@@ -388,14 +388,15 @@ export default function PriceListsPage() {
     </div>
   );
 
+  const metricsUnavailable = metricsQuery.isLoading || Boolean(metricsQuery.error);
   const listColumns: ColumnDef<PriceListSummary, unknown>[] = [
     { accessorKey: "name", header: "Lista de precios", cell: ({ row }) => <PrimaryCell title={row.original.name} metadata={row.original.description} /> },
     { id: "configuration", header: "Configuración", cell: ({ row }) => renderPricingSummary(row.original) },
-    { accessorKey: "total_items_count", header: "Productos", meta: { className: "text-right", cellClassName: "text-right tabular-nums" } },
-    { accessorKey: "pending_items_count", header: "Pendientes", meta: { className: "text-right", cellClassName: "text-right tabular-nums" } },
+    { accessorKey: "total_items_count", header: "Productos", cell: ({ row }) => metricsUnavailable ? "—" : row.original.total_items_count, meta: { className: "text-right", cellClassName: "text-right tabular-nums" } },
+    { accessorKey: "pending_items_count", header: "Pendientes", cell: ({ row }) => metricsUnavailable ? "—" : row.original.pending_items_count, meta: { className: "text-right", cellClassName: "text-right tabular-nums" } },
     { accessorKey: "last_recalculated_at", header: "Último recálculo", cell: ({ row }) => <span className="text-muted-foreground">{formatDateTime(row.original.last_recalculated_at)}</span> },
-    { accessorKey: "status", header: "Estado", cell: ({ row }) => <StatusBadge tone={PRICE_LIST_STATUS_TONE[row.original.status]}>{PRICE_LIST_STATUS_LABEL[row.original.status]}</StatusBadge> },
-    { id: "actions", header: "Acciones", cell: ({ row }) => <RowActions><RowActionButton label="Ver lista" tone="view" data-ux-control="prices.list" onClick={() => openListDetail(row.original.id)}><Eye className="h-4 w-4" /></RowActionButton>{canEditPrices && <RowActionButton label="Recalcular" tone="edit" data-ux-control="prices.recalculate" disabled={recalculateMutation.isPending} onClick={() => setRecalculateTarget({ id: row.original.id, name: row.original.name, pending: row.original.pending_items_count })}><RefreshCcw className="h-4 w-4" /></RowActionButton>}</RowActions> },
+    { accessorKey: "status", header: "Estado", cell: ({ row }) => <StatusBadge tone={metricsUnavailable ? "muted" : PRICE_LIST_STATUS_TONE[row.original.status]}>{metricsUnavailable ? "Sin verificar" : PRICE_LIST_STATUS_LABEL[row.original.status]}</StatusBadge> },
+    { id: "actions", header: "Acciones", cell: ({ row }) => <RowActions><RowActionButton label="Ver lista" tone="view" data-ux-control="prices.list" onClick={() => openListDetail(row.original.id)}><Eye className="h-4 w-4" /></RowActionButton>{canEditPrices && <RowActionButton label="Revisar y recalcular pendientes" tone="edit" data-ux-control="prices.recalculate" disabled={recalculateMutation.isPending} onClick={() => setRecalculateTarget({ id: row.original.id, name: row.original.name, pending: metricsUnavailable ? null : row.original.pending_items_count })}><RefreshCcw className="h-4 w-4" /></RowActionButton>}</RowActions> },
   ];
 
   const clearQueryItem = () => {
@@ -558,6 +559,7 @@ export default function PriceListsPage() {
               </Card>
             ) : null}
 
+            <p className="text-sm text-muted-foreground">Los precios por fórmula se actualizan al guardar costos o porcentajes; los precios personalizados se conservan. Revisá los pendientes si una lista necesita recuperación.</p>
             <FilterToolbar><div className="flex-1 min-w-0 space-y-1"><Label htmlFor="price-list-search">Buscar</Label><ClearableSearchInput id="price-list-search" placeholder="Nombre o descripción de lista" value={listSearch} onValueChange={setListSearch} /></div></FilterToolbar>
             <Card className="min-w-0 border-0 bg-transparent shadow-none md:border md:border-border/70 md:bg-card">
               <DataTable tableId="price-lists-directory" pattern="list" mobile={{primary:"name",labels:{configuration:"Configuración",total_items_count:"Productos",pending_items_count:"Pendientes",last_recalculated_at:"Último recálculo",status:"Estado"},wide:["configuration","last_recalculated_at"]}}
@@ -601,6 +603,7 @@ export default function PriceListsPage() {
         allProducts={selectedListProducts}
         serverMarginSummary={marginSummary}
         isLoading={detailQuery.isLoading}
+        metricsUnavailable={metricsUnavailable}
         errorMessage={detailQuery.error || metricsQuery.error ? getErrorMessage(detailQuery.error ?? metricsQuery.error) : undefined}
         onRetry={() => { void detailQuery.refetch(); void metricsQuery.refetch(); }}
         pagedProducts={pagedSelectedListProducts}
@@ -636,7 +639,7 @@ export default function PriceListsPage() {
         }}
         onRecalculate={() => {
           if (!canEditPrices || !selectedList) return;
-          setRecalculateTarget({ id: selectedList.id, name: selectedList.name, pending: selectedList.pending_items_count });
+          setRecalculateTarget({ id: selectedList.id, name: selectedList.name, pending: metricsUnavailable ? null : selectedList.pending_items_count });
         }}
         onUpdateProductOverride={async (itemId, values) => {
           if (!canEditPrices || !selectedListId) throw new Error("No tenés permiso para modificar esta lista");
@@ -653,7 +656,7 @@ export default function PriceListsPage() {
 
       <AlertDialog open={Boolean(recalculateTarget) && canEditPrices} onOpenChange={open => { if (!open) setRecalculateTarget(null); }}>
         <AlertDialogContent>
-          <AlertDialogHeader><AlertDialogTitle>Recalcular lista de precios</AlertDialogTitle><AlertDialogDescription>{recalculateTarget ? `${recalculateTarget.name}: hay ${recalculateTarget.pending} productos pendientes según la última consulta. Se aplicará la configuración guardada; los precios personalizados se conservan.` : ""}</AlertDialogDescription></AlertDialogHeader>
+          <AlertDialogHeader><AlertDialogTitle>Recalcular lista de precios</AlertDialogTitle><AlertDialogDescription>{recalculateTarget ? `${recalculateTarget.name}: ${recalculateTarget.pending === null ? "no se pudo comprobar el número de pendientes" : recalculateTarget.pending === 0 ? "no hay pendientes registrados" : `${recalculateTarget.pending} ${recalculateTarget.pending === 1 ? "producto pendiente" : "productos pendientes"} según la última consulta`}. El servidor verificará las altas faltantes y recalculará solo los productos pendientes con la configuración guardada. Los precios personalizados se conservan.` : ""}</AlertDialogDescription></AlertDialogHeader>
           <AlertDialogFooter><AlertDialogCancel>Cancelar</AlertDialogCancel><AlertDialogAction disabled={recalculateMutation.isPending} onClick={() => { if (recalculateTarget && canEditPrices && !recalculateMutation.isPending) recalculateMutation.mutate(recalculateTarget.id); }}>Confirmar recálculo</AlertDialogAction></AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

@@ -32,6 +32,7 @@ import { getOperationalPrice } from "@/features/pricing/operational-price";
 type PriceListDetailDialogProps = {
   serverMarginSummary?: ReturnType<typeof summarizePriceListMargins> | null;
   isLoading?: boolean;
+  metricsUnavailable?: boolean;
   errorMessage?: string;
   onRetry?: () => void;
   open: boolean;
@@ -87,7 +88,7 @@ export function PriceListDetailDialog({
   selectedList,
   selectedListHistory,
   pagedProducts,
-  allProducts, serverMarginSummary, isLoading, errorMessage, onRetry,
+  allProducts, serverMarginSummary, isLoading, metricsUnavailable, errorMessage, onRetry,
   detailSearch,
   detailTab,
   detailPage,
@@ -231,8 +232,8 @@ export function PriceListDetailDialog({
                 <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border/60 bg-[hsl(var(--panel))]/42 px-3 py-2 text-xs">
                   <div className="flex flex-wrap items-center gap-1.5">
                     {renderPricingSummary(selectedList)}
-                    <StatusBadge tone={PRICE_LIST_STATUS_TONE[selectedList.status]}>
-                      {PRICE_LIST_STATUS_LABEL[selectedList.status]}
+                    <StatusBadge tone={metricsUnavailable ? "muted" : PRICE_LIST_STATUS_TONE[selectedList.status]}>
+                      {metricsUnavailable ? "Sin verificar" : PRICE_LIST_STATUS_LABEL[selectedList.status]}
                     </StatusBadge>
                   </div>
                   <div className="text-muted-foreground">
@@ -356,13 +357,18 @@ export function PriceListDetailDialog({
                       <p className="text-sm text-muted-foreground">{renderUserName(selectedList.last_recalculated_by)}</p>
                     </div>
                   </div>
+                  <div className="rounded-md border bg-muted/20 p-3 space-y-1 text-sm">
+                    <p className="font-semibold">Cálculo automático</p>
+                    <p className="text-muted-foreground">Los cambios en costo o porcentajes actualizan los precios por fórmula. Los importes personalizados se mantienen. La revisión manual recupera productos faltantes o pendientes; no vuelve a calcular toda la lista.</p>
+                    <p>{metricsUnavailable ? "No se pudo verificar la cantidad de pendientes todavía." : selectedList.pending_items_count === 0 ? "No hay pendientes registrados." : `${selectedList.pending_items_count} ${selectedList.pending_items_count === 1 ? "producto pendiente" : "productos pendientes"} de revisión.`}</p>
+                  </div>
                   {canEdit && <div className="flex flex-col gap-3 border-t pt-4 sm:flex-row sm:items-center sm:justify-between">
                     <div className="flex flex-wrap items-center gap-2">
-                      <Button onClick={onSaveConfig} disabled={isSavingConfig || !configChanged}>
+                      <Button onClick={onSaveConfig} disabled={configBusy || !configChanged}>
                         Guardar configuración
                       </Button>
-                      <Button title={configChanged ? "Guardá los cambios antes de recalcular" : undefined} data-ux-control="prices.recalculate" variant="outline" onClick={onRecalculate} disabled={isRecalculating || configChanged}>
-                        <RefreshCcw className="mr-2 h-4 w-4" /> Recalcular pendientes
+                      <Button title={configChanged ? "Guardá los cambios antes de recalcular" : undefined} data-ux-control="prices.recalculate" variant="outline" onClick={onRecalculate} disabled={configBusy || configChanged}>
+                        <RefreshCcw className="mr-2 h-4 w-4" /> Revisar y recalcular pendientes
                       </Button>
                     </div>
                     <Button

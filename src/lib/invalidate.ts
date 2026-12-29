@@ -55,6 +55,7 @@ export async function invalidateStockQueries(queryClient: QueryClient) {
     queryClient.invalidateQueries({ queryKey: queryKeys.pricing.quickSearchAll() }),
     queryClient.invalidateQueries({ queryKey: queryKeys.stock.allCurrent() }),
     queryClient.invalidateQueries({ queryKey: queryKeys.stock.allMovements() }),
+    queryClient.invalidateQueries({ queryKey: queryKeys.stock.allCostLots() }),
     queryClient.invalidateQueries({ queryKey: queryKeys.stock.allRecentItems() }),
     queryClient.invalidateQueries({ queryKey: ["items-stock-totals"] }),
     queryClient.invalidateQueries({ queryKey: ["documents-item-stock"] }),

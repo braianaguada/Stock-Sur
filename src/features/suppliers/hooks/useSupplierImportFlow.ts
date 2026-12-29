@@ -190,7 +190,7 @@ export function useSupplierImportFlow(params: {
   };
 
   const uploadCatalogMutation = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (selectedSheet?: string) => {
       if (!currentCompanyId) throw new Error("Selecciona una empresa para importar catalogos");
       if (!selectedSupplier) throw new Error("Selecciona un proveedor");
       if (!selectedFile) throw new Error("Selecciona un archivo");
@@ -219,7 +219,7 @@ export function useSupplierImportFlow(params: {
 
         let parsedSheet: ParsedSheetData;
         if (isXlsx) {
-          parsedSheet = await parseXlsxToRows(selectedFile);
+          parsedSheet = await parseXlsxToRows(selectedFile, selectedSheet);
         } else {
           const parsed = await parseImportFile(selectedFile);
           const rows = parsed.rows.map((row) =>

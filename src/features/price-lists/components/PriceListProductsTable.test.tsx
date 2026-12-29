@@ -74,7 +74,8 @@ describe("PriceListProductsTable", () => {
     );
 
     expect(screen.getByText("$2.100,00")).toBeInTheDocument();
-    expect(screen.getByText("Personalizado")).toBeInTheDocument();
+    expect(screen.getByText("Personalizado")).toHaveAttribute("data-pill-wrap", "false");
+    expect(screen.getByText("Personalizado")).toHaveAttribute("title", "Usa precio personalizado para esta lista");
     expect(screen.getByText("Fórmula: $1.256,35")).toBeInTheDocument();
   });
 

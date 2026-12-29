@@ -206,7 +206,8 @@ export function usePriceListsData({
         const counts = countsByListId.get(row.id) ?? { total: 0, pending: 0 };
         return {
           ...row,
-          status: row.status === "UPDATED" ? "UPDATED" : "PENDING",
+          // The legacy header may say UPDATED while individual snapshots are pending.
+          status: row.status === "UPDATED" && counts.pending === 0 ? "UPDATED" : "PENDING",
           pending_items_count: counts.pending,
           total_items_count: counts.total,
         };
@@ -277,8 +278,8 @@ export function usePriceListsData({
       });
       if (error) throw error;
     },
-    onSuccess: () => {
-      invalidatePricingQueries(queryClient);
+    onSuccess: async () => {
+      await invalidatePricingQueries(queryClient);
       toast({ title: "Lista creada" });
     },
     onError: (error: unknown) =>
@@ -304,8 +305,8 @@ export function usePriceListsData({
         .eq("id", priceListId);
       if (error) throw error;
     },
-    onSuccess: () => {
-      invalidatePricingQueries(queryClient);
+    onSuccess: async () => {
+      await invalidatePricingQueries(queryClient);
       toast({ title: "Configuración guardada" });
     },
     onError: (error: unknown) =>
@@ -322,9 +323,9 @@ export function usePriceListsData({
       if (error) throw error;
       return Number(data ?? 0);
     },
-    onSuccess: (updatedCount) => {
-      invalidatePricingQueries(queryClient);
-      toast({ title: "Lista recalculada", description: `${updatedCount} productos actualizados.` });
+    onSuccess: async (updatedCount) => {
+      await invalidatePricingQueries(queryClient);
+      toast({ title: "Revisión de precios completada", description: updatedCount === 0 ? "No se recalcularon productos. Verificá los pendientes en la lista." : `${updatedCount} ${updatedCount === 1 ? "producto actualizado" : "productos actualizados"}. Verificá los pendientes restantes en la lista.` });
     },
     onError: (error: unknown) =>
       toast({ title: "No se pudo recalcular la lista", description: getErrorMessage(error), variant: "destructive" }),

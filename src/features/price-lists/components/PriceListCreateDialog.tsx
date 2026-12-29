@@ -58,7 +58,7 @@ export function PriceListCreateDialog({
             <Input id="list-flete_pct" type="number" min={0} step="any" value={form.flete_pct} onChange={(event) => onFormChange((prev) => ({ ...prev, flete_pct: event.target.value }))} />
           </div>
           <div className="space-y-2">
-            <Label htmlFor="list-utilidad_pct">Ganancia sobre costo %</Label>
+            <Label htmlFor="list-utilidad_pct">Recargo sobre costo %</Label>
             <Input id="list-utilidad_pct" type="number" min={0} step="any" value={form.utilidad_pct} onChange={(event) => onFormChange((prev) => ({ ...prev, utilidad_pct: event.target.value }))} />
           </div>
           <div className="space-y-2">
@@ -66,6 +66,7 @@ export function PriceListCreateDialog({
             <Input id="list-impuesto_pct" type="number" min={0} step="any" value={form.impuesto_pct} onChange={(event) => onFormChange((prev) => ({ ...prev, impuesto_pct: event.target.value }))} />
           </div>
         </div>
+        <p className="text-sm text-muted-foreground">Al crear la lista, el sistema calcula los precios de los productos activos según estos porcentajes.</p>
       </form>
     </EntityDialog>
     <UnsavedChangesDialog open={guard.confirmOpen} onOpenChange={guard.setConfirmOpen} onDiscard={guard.discard} />

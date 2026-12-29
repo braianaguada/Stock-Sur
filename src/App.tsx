@@ -1,3 +1,4 @@
+import { SupplierCartProvider } from "@/features/suppliers/components/SupplierCartProvider";
 import { Suspense, lazy, useEffect, useState } from "react";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -115,6 +116,7 @@ const App = () => (
             <Toaster />
             <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
               <UxAnalyticsProvider>
+              <SupplierCartProvider>
               <Suspense fallback={<DelayedRouteLoader />}>
                 <Routes>
                   <Route path="/auth" element={<AuthRedirect />} />
@@ -153,6 +155,7 @@ const App = () => (
                   <Route path="*" element={<NotFound />} />
                 </Routes>
               </Suspense>
+              </SupplierCartProvider>
               </UxAnalyticsProvider>
             </BrowserRouter>
           </CompanyBrandProvider>

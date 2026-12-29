@@ -22,6 +22,14 @@ describe("document customer helpers", () => {
     );
   });
 
+  it.each(["Cliente final", "Cliente ocasional", "Consumidor final", "", null])("normalizes only the display of a generic occasional snapshot (%s)", (customer_name) => {
+    expect(resolveDocumentRecipient({ customer_id: null, customer_name })).toMatchObject({
+      primaryName: "Consumidor Final",
+      secondaryName: null,
+      isOccasional: true,
+    });
+  });
+
   it("keeps an occasional buyer name as secondary display", () => {
     expect(resolveDocumentRecipient({ customer_id: null, customer_name: "Juan Perez" })).toMatchObject({
       primaryName: OCCASIONAL_CUSTOMER_DISPLAY_NAME,

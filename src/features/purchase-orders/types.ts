@@ -11,6 +11,8 @@ export interface SupplierPurchaseOrder {
   status: PurchaseOrderStatus;
   supplier_name_snapshot: string;
   notes: string | null;
+  vat_rate_snapshot?: number | null;
+  freight_rate_snapshot?: number | null;
   totals_by_currency: Partial<Record<PurchaseOrderCurrency, number>>;
   created_by: string | null;
   created_at: string;
