@@ -30,6 +30,14 @@ describe("Alta integral de ítem",()=>{
     await expect(saveCompleteItem(key,"company",item,{...form,initial_stock:"2"})).rejects.toThrow("pendiente de confirmación");
     expect(rpc).toHaveBeenCalledTimes(1);
   });
+  it.each(["42501","PGRST202","22023"])("conserva una respuesta incierta previa aunque el reintento rechace con %s",async(code)=>{
+    rpc.mockRejectedValueOnce(new Error("red")).mockResolvedValueOnce({data:null,error:{code,message:"Rechazo posterior"}});
+    await expect(saveCompleteItem(key,"company",item,form)).rejects.toThrow("red");
+    const original=loadItemCreationAttempt(key);
+    await expect(saveCompleteItem(key,"company",item,form)).rejects.toThrow("El intento queda conservado");
+    expect(loadItemCreationAttempt(key)).toEqual(original);
+    expect(rpc.mock.calls[0][1]).toEqual(rpc.mock.calls[1][1]);
+  });
   it("permite corregir una validación SQL que rechazó la transacción",async()=>{
     rpc.mockResolvedValueOnce({data:null,error:{code:"22023",message:"Lista inválida"}});
     await expect(saveCompleteItem(key,"company",item,form)).rejects.toThrow("Lista inválida");

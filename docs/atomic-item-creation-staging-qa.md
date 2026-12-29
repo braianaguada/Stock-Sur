@@ -4,7 +4,7 @@
 
 El formulario incluye datos del ítem, alias genéricos, costo opcional, stock inicial opcional y precios particulares por lista. Una RPC ejecuta todo en una transacción con identificador de operación por empresa y actor, sin aceptar campos de identidad del cliente. Conserva la fórmula SQL original, utiliza el costo efectivamente almacenado y no recalcula otros productos. Un costo omitido conserva el comportamiento actual del esquema (base por defecto); no debe confundirse con un costo confirmado por usuario. El soporte de alias con proveedor continúa disponible en edición de la ficha.
 
-El cliente conserva el intento pendiente entre pestañas y sesiones del mismo navegador/usuario/empresa y reintenta con los mismos argumentos. No recurre al alta antigua si falta la migración. El RPC y el cliente deben desplegarse coordinadamente.
+El cliente conserva el intento pendiente entre pestañas y sesiones del mismo navegador/usuario/empresa y reintenta con los mismos argumentos. No recurre al alta antigua si falta la migración. Un rechazo posterior (permiso, falta de RPC o validación) no borra un intento previamente incierto: se recupera/verifica antes de permitir un alta nueva. El RPC y el cliente deben desplegarse coordinadamente.
 
 ## QA de staging (pendiente)
 

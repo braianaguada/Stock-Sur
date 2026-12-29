@@ -51,10 +51,13 @@ async function executeCompleteItem(key: string, companyId: string, item: Json, f
   if (!pending) localStorage.setItem(key,JSON.stringify({ form: {...form,initial_operation_id:args.p_operation_id}, args }));
   const { data, error } = await supabase.rpc("create_item_complete", args);
   if (error) {
-    if ((/^(22|23)/.test(error.code ?? "") && !error.message.includes("intento anterior")) || error.code === "42501" || error.code === "PGRST202") {
+    // A later rejection can establish that *this invocation* did not commit,
+    // not that a previous ambiguous request never committed. Keep its receipt.
+    if (!pending && ((/^(22|23)/.test(error.code ?? "") && !error.message.includes("intento anterior")) || error.code === "42501" || error.code === "PGRST202")) {
       localStorage.removeItem(key);
     }
-    throw new Error(error.code === "PGRST202" ? "El alta integral todavía no está habilitada en esta base. No se guardó ningún dato." : error.message);
+    if (pending) throw new Error("No se pudo confirmar el alta anterior. El intento queda conservado. " + error.message);
+    throw new Error(error.code === "PGRST202" ? "El alta integral todavía no está habilitada en esta base. No se guardó ningún dato en este intento." : error.message);
   }
   if (!data || data.company_id !== companyId) throw new Error("No se pudo confirmar el alta. Reintentá con los mismos datos.");
   localStorage.removeItem(key);
