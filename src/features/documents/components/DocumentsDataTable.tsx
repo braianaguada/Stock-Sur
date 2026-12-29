@@ -7,7 +7,7 @@ import { DataTable } from "@/components/data-table/DataTable";
 import { DataState } from "@/components/common/DataState";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Dialog, DialogActionGrid, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogActionGrid, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { DOC_LABEL, INTERNAL_REMITO_LABEL, STATUS_LABEL } from "@/features/documents/constants";
 import { canDuplicateDocumentType } from "@/features/documents/lib/duplicate";
 import type { DocRow, DocStatus } from "@/features/documents/types";
@@ -43,6 +43,7 @@ interface DocumentsDataTableProps {
   downloadingDocumentId?: string | null;
   onShare: (document: DocRow) => void;
   onEditDraft: (documentId: string) => void;
+  openingDraftId?: string | null;
   onTransition: (documentId: string, status: DocStatus) => void;
   onIssueRemito: (documentId: string) => void;
   onCloneAsRemito: (documentId: string) => void;
@@ -72,6 +73,7 @@ export function DocumentsDataTable({
   downloadingDocumentId,
   onShare,
   onEditDraft,
+  openingDraftId,
   onTransition,
   onIssueRemito,
   onCloneAsRemito,
@@ -102,78 +104,78 @@ export function DocumentsDataTable({
           <DialogDescription>Elegí una acción para {doc.document_number ?? "este documento"}.</DialogDescription>
         </DialogHeader>
         <DialogActionGrid columns={2}>
-          <Button variant="ghost" onClick={() => onShare(doc)}>
+          <DialogClose asChild><Button variant="ghost" onClick={() => onShare(doc)}>
             <MessageCircle className="h-4 w-4" /><span>Compartir</span>
-          </Button>
+          </Button></DialogClose>
           {doc.doc_type === "REMITO" && doc.status === "EMITIDO" && cashRegisteredDocumentIds.has(doc.id) ? (
             <div className="flex min-h-10 items-center gap-2 rounded-lg bg-emerald-50 px-3 text-sm font-semibold text-emerald-700">
               <Check className="h-4 w-4" /><span>Registrado en Caja</span>
             </div>
           ) : doc.doc_type === "REMITO" && doc.status === "EMITIDO" && canRegisterInCash ? (
-            <Button variant="ghost" onClick={() => onRegisterInCash(doc)}>
+            <DialogClose asChild><Button variant="ghost" onClick={() => onRegisterInCash(doc)}>
               <Banknote className="h-4 w-4" /><span>Registrar en Caja</span>
-            </Button>
+            </Button></DialogClose>
           ) : null}
           {doc.status === "BORRADOR" && canEditDocumentDraft ? (
-            <Button variant="ghost" onClick={() => onEditDraft(doc.id)}>
+            <DialogClose asChild><Button variant="ghost" disabled={Boolean(openingDraftId)} onClick={() => onEditDraft(doc.id)}>
               <Pencil className="h-4 w-4" /><span>Editar borrador</span>
-            </Button>
+            </Button></DialogClose>
           ) : null}
           {canDuplicateDocumentType(doc.doc_type) ? (
-            <Button variant="ghost" onClick={() => onDuplicateDocument(doc.id)} disabled={!canDuplicateDocument}>
+            <DialogClose asChild><Button variant="ghost" onClick={() => onDuplicateDocument(doc.id)} disabled={!canDuplicateDocument}>
               <Copy className="h-4 w-4" /><span>Duplicar</span>
-            </Button>
+            </Button></DialogClose>
           ) : null}
           {doc.doc_type === "PRESUPUESTO" && doc.status === "BORRADOR" ? (
             <>
-              <Button variant="ghost" className="text-[hsl(var(--domain-accent-strong))] hover:bg-[hsl(var(--domain-accent))]/10 hover:text-[hsl(var(--domain-accent-strong))]" onClick={() => onTransition(doc.id, "ENVIADO")} title="Marcar como enviado" disabled={!canTransitionDocumentTo("ENVIADO")}>
+              <DialogClose asChild><Button variant="ghost" className="text-[hsl(var(--domain-accent-strong))] hover:bg-[hsl(var(--domain-accent))]/10 hover:text-[hsl(var(--domain-accent-strong))]" onClick={() => onTransition(doc.id, "ENVIADO")} title="Marcar como enviado" disabled={!canTransitionDocumentTo("ENVIADO")}>
                 <Send className="h-4 w-4" /><span>Marcar enviado</span>
-              </Button>
-              <Button variant="ghost" className="text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => onTransition(doc.id, "ANULADO")} title="Anular" disabled={!canTransitionDocumentTo("ANULADO")}>
+              </Button></DialogClose>
+              <DialogClose asChild><Button variant="ghost" className="text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => onTransition(doc.id, "ANULADO")} title="Anular" disabled={!canTransitionDocumentTo("ANULADO")}>
                 <Ban className="h-4 w-4" /><span>Anular</span>
-              </Button>
+              </Button></DialogClose>
             </>
           ) : null}
           {doc.doc_type === "PRESUPUESTO" && doc.status === "ENVIADO" ? (
             <>
-              <Button variant="ghost" onClick={() => onCloneAsRemito(doc.id)} disabled={!canCloneBudgetToRemito || !canTransitionDocumentTo("APROBADO")}>
+              <DialogClose asChild><Button variant="ghost" onClick={() => onCloneAsRemito(doc.id)} disabled={!canCloneBudgetToRemito || !canTransitionDocumentTo("APROBADO")}>
                 <Check className="h-4 w-4" /><span>Aprobar y crear remito</span>
-              </Button>
-              <Button variant="ghost" className="text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => onTransition(doc.id, "ANULADO")} title="Anular" disabled={!canTransitionDocumentTo("ANULADO")}>
+              </Button></DialogClose>
+              <DialogClose asChild><Button variant="ghost" className="text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => onTransition(doc.id, "ANULADO")} title="Anular" disabled={!canTransitionDocumentTo("ANULADO")}>
                 <Ban className="h-4 w-4" /><span>Anular</span>
-              </Button>
+              </Button></DialogClose>
             </>
           ) : null}
           {(doc.doc_type === "REMITO" || doc.doc_type === "REMITO_DEVOLUCION") && doc.status === "BORRADOR" ? (
             <>
-              <Button variant="ghost" className="text-[hsl(var(--domain-accent-strong))] hover:bg-[hsl(var(--domain-accent))]/10 hover:text-[hsl(var(--domain-accent-strong))]" onClick={() => onIssueRemito(doc.id)} title={doc.doc_type === "REMITO_DEVOLUCION" ? "Emitir devolucion" : "Emitir remito"} disabled={!canIssueRemito || isIssuingDocument}>
+              <DialogClose asChild><Button variant="ghost" className="text-[hsl(var(--domain-accent-strong))] hover:bg-[hsl(var(--domain-accent))]/10 hover:text-[hsl(var(--domain-accent-strong))]" onClick={() => onIssueRemito(doc.id)} title={doc.doc_type === "REMITO_DEVOLUCION" ? "Emitir devolucion" : "Emitir remito"} disabled={!canIssueRemito || isIssuingDocument}>
                 {isIssuingDocument ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
                 <span>{doc.doc_type === "REMITO_DEVOLUCION" ? "Emitir devolución" : "Emitir remito"}</span>
-              </Button>
-              <Button variant="ghost" className="text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => onTransition(doc.id, "ANULADO")} title="Anular borrador" disabled={!canTransitionDocumentTo("ANULADO")}>
+              </Button></DialogClose>
+              <DialogClose asChild><Button variant="ghost" className="text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => onTransition(doc.id, "ANULADO")} title="Anular borrador" disabled={!canTransitionDocumentTo("ANULADO")}>
                 <Ban className="h-4 w-4" /><span>Anular borrador</span>
-              </Button>
+              </Button></DialogClose>
             </>
           ) : null}
           {doc.doc_type === "PRESUPUESTO" && doc.status === "APROBADO" ? (
-            <Button variant="ghost" className="text-[hsl(var(--domain-accent-strong))] hover:bg-[hsl(var(--domain-accent))]/10 hover:text-[hsl(var(--domain-accent-strong))]" onClick={() => onCloneAsRemito(doc.id)} title="Convertir a remito" disabled={!canCloneBudgetToRemito}>
+            <DialogClose asChild><Button variant="ghost" className="text-[hsl(var(--domain-accent-strong))] hover:bg-[hsl(var(--domain-accent))]/10 hover:text-[hsl(var(--domain-accent-strong))]" onClick={() => onCloneAsRemito(doc.id)} title="Convertir a remito" disabled={!canCloneBudgetToRemito}>
               <FileText className="h-4 w-4" /><span>Convertir a remito</span>
-            </Button>
+            </Button></DialogClose>
           ) : null}
           {doc.doc_type === "REMITO" && doc.status === "EMITIDO" ? (
             <>
-              <Button variant="ghost" className="text-[hsl(var(--domain-accent-strong))] hover:bg-[hsl(var(--domain-accent))]/10 hover:text-[hsl(var(--domain-accent-strong))]" onClick={() => onGenerateReturn(doc.id)} title="Generar devolución">
+              <DialogClose asChild><Button variant="ghost" className="text-[hsl(var(--domain-accent-strong))] hover:bg-[hsl(var(--domain-accent))]/10 hover:text-[hsl(var(--domain-accent-strong))]" onClick={() => onGenerateReturn(doc.id)} title="Generar devolución">
                 <RotateCcw className="h-4 w-4" /><span>Generar devolución</span>
-              </Button>
-              <Button variant="ghost" className="text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => onTransition(doc.id, "ANULADO")} title="Anular remito" disabled={!canTransitionDocumentTo("ANULADO")}>
+              </Button></DialogClose>
+              <DialogClose asChild><Button variant="ghost" className="text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => onTransition(doc.id, "ANULADO")} title="Anular remito" disabled={!canTransitionDocumentTo("ANULADO")}>
                 <Ban className="h-4 w-4" /><span>Anular remito</span>
-              </Button>
+              </Button></DialogClose>
             </>
           ) : null}
           {doc.doc_type === "REMITO_DEVOLUCION" && doc.status === "EMITIDO" ? (
-            <Button variant="ghost" className="text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => onTransition(doc.id, "ANULADO")} title="Anular devolucion" disabled={!canTransitionDocumentTo("ANULADO")}>
+            <DialogClose asChild><Button variant="ghost" className="text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => onTransition(doc.id, "ANULADO")} title="Anular devolucion" disabled={!canTransitionDocumentTo("ANULADO")}>
               <Ban className="h-4 w-4" /><span>Anular devolución</span>
-            </Button>
+            </Button></DialogClose>
           ) : null}
         </DialogActionGrid>
       </DialogContent>
@@ -181,7 +183,7 @@ export function DocumentsDataTable({
   ), [
     canCloneBudgetToRemito, canEditDocumentDraft, canIssueRemito, canDuplicateDocument,
     canRegisterInCash, cashRegisteredDocumentIds, isIssuingDocument, canTransitionDocumentTo,
-    onGenerateReturn, onRegisterInCash, onEditDraft, onIssueRemito, onShare,
+    onGenerateReturn, onRegisterInCash, onEditDraft, openingDraftId, onIssueRemito, onShare,
     onTransition, onCloneAsRemito, onDuplicateDocument,
   ]);
   const columns = useMemo<ColumnDef<DocRow, unknown>[]>(() => [

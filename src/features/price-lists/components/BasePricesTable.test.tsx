@@ -62,4 +62,26 @@ describe("BasePricesTable", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("No se confirmó");
     expect(screen.getByLabelText("Nuevo costo")).toHaveValue(125);
   });
+  it("opens the readonly product detail without exposing a write action", async () => {
+    const user = userEvent.setup();
+    const onSave = vi.fn();
+    render(<TooltipProvider><BasePricesTable rows={[row]} isSaving={false} canEdit={false} pageSize={10} columnVisibility={{}} renderUserName={() => "Operador"} onSaveDraftValue={onSave}/></TooltipProvider>);
+    await user.click(screen.getByRole("button", { name: "Producto prueba" }));
+    expect(screen.getByRole("dialog", { name: "Detalle del costo" })).toBeInTheDocument();
+    expect(screen.getByText("Costo actual")).toBeInTheDocument();
+    expect(screen.queryByRole("button", {name:"Cambiar costo base"})).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", {name:"Cerrar"}));
+    expect(onSave).not.toHaveBeenCalled();
+  });
+
+  it("protects a changed draft on cancel", async () => {
+    const user = userEvent.setup();
+    const onSave = vi.fn();
+    render(<TooltipProvider><BasePricesTable rows={[row]} isSaving={false} pageSize={10} columnVisibility={{}} renderUserName={() => ""} onSaveDraftValue={onSave}/></TooltipProvider>);
+    await user.click(screen.getByRole("button", { name: "Cambiar costo base" }));
+    await user.type(screen.getByLabelText("Nuevo costo"), "125");
+    await user.click(screen.getByRole("button", {name:"Cancelar"}));
+    expect(screen.getByRole("alertdialog")).toBeInTheDocument();
+    expect(onSave).not.toHaveBeenCalled();
+  });
 });

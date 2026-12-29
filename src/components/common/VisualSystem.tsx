@@ -91,6 +91,8 @@ export function MetricCard({
   tone = "default",
   className,
 }: MetricCardProps) {
+  const displayValue = typeof value === "number" && format !== "plain" ? currency.format(value) : String(value);
+  const compactAmount = displayValue.length >= 15;
   return (
     <Card
       className={cn(
@@ -105,7 +107,7 @@ export function MetricCard({
             <p className="text-xs font-medium text-muted-foreground">
               {label}
             </p>
-            <AmountDisplay value={value} size="lg" format={format} allowHorizontalScroll />
+            <AmountDisplay value={value} size="lg" format={format} allowHorizontalScroll className={cn("max-sm:text-base", compactAmount && "max-sm:text-sm")} />
             {helper ? <p className="text-xs leading-4 text-muted-foreground">{helper}</p> : null}
           </div>
           {icon ? (

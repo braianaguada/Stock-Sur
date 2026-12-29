@@ -123,11 +123,11 @@ export default function CustomersPage() {
         }}
         title="Eliminar cliente"
         description={customerToDelete ? `Esta accion eliminara a "${customerToDelete.name}" de forma permanente.` : ""}
+        waitForResult
         isPending={deleteMutation.isPending}
         onConfirm={() => {
           if (!customerToDelete) return;
-          deleteMutation.mutate(customerToDelete.id);
-          setCustomerToDelete(null);
+          if (!deleteMutation.isPending) deleteMutation.mutate(customerToDelete.id, { onSuccess: () => setCustomerToDelete(null) });
         }}
       />
 

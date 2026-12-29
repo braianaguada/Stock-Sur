@@ -98,6 +98,19 @@ export default function ServiceJobsPage() {
   const [from, setFrom] = useScopedTablePreference(preferences, "from", "", isDateFilter);
   const [to, setTo] = useScopedTablePreference(preferences, "to", "", isDateFilter);
   const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
+  const jobDetailRef = useRef<HTMLDivElement>(null);
+  const jobListRef = useRef<HTMLDivElement>(null);
+  const selectJobDetail = (jobId: string) => {
+    setSelectedJobId(jobId);
+    requestAnimationFrame(() => {
+      jobDetailRef.current?.focus({ preventScroll: true });
+      jobDetailRef.current?.scrollIntoView?.({ block: "nearest" });
+    });
+  };
+  const returnToJobs = () => {
+    jobListRef.current?.focus({ preventScroll: true });
+    jobListRef.current?.scrollIntoView?.({ block: "start" });
+  };
   const [jobDialogOpen, setJobDialogOpen] = useState(false);
   const [serviceDialogOpen, setServiceDialogOpen] = useState(false);
   const [editingJob, setEditingJob] = useState<ServiceJobListItem | null>(null);
@@ -277,6 +290,32 @@ export default function ServiceJobsPage() {
     }));
   };
 
+  const renderJobActions = (job: ServiceJobListItem) => (
+    <RowActions>
+                          <RowActionButton label="Ver detalle" tone="view" onClick={(event) => { event.stopPropagation(); selectJobDetail(job.id); }}><Eye className="h-4 w-4" /></RowActionButton>
+                          <RowActionButton label="Editar" tone="edit" onClick={(event) => { event.stopPropagation(); openEditJob(job); }}><Edit className="h-4 w-4" /></RowActionButton>
+                          {job.archived_at ? (
+                            <RowActionButton label="Restaurar" tone="success" onClick={(event) => { event.stopPropagation(); setJobToRestore(job); }}><RotateCcw className="h-4 w-4" /></RowActionButton>
+                          ) : (
+                            <RowActionButton label="Archivar" tone="warning" onClick={(event) => { event.stopPropagation(); setJobToArchive(job); }}><Archive className="h-4 w-4" /></RowActionButton>
+                          )}
+                          {job.canDelete ? (
+                            <RowActionButton label="Eliminar" tone="danger" onClick={(event) => { event.stopPropagation(); setJobToDelete(job); }}><Trash2 className="h-4 w-4" /></RowActionButton>
+                          ) : (
+                            <TooltipProvider>
+                              <Tooltip delayDuration={200}>
+                                <TooltipTrigger asChild>
+                                  <span onClick={(event) => event.stopPropagation()}>
+                                    <RowActionButton label={job.deleteBlockedReason ?? "No se puede eliminar"} tone="muted" disabled><Trash2 className="h-4 w-4" /></RowActionButton>
+                                  </span>
+                                </TooltipTrigger>
+                                <TooltipContent>{job.deleteBlockedReason}</TooltipContent>
+                              </Tooltip>
+                            </TooltipProvider>
+                          )}
+                        </RowActions>
+  );
+
   return (
     <AppLayout>
       <PageContainer archetype="workspace" className="page-shell">
@@ -331,7 +370,7 @@ export default function ServiceJobsPage() {
         </FilterToolbar>
 
         <div className="grid min-w-0 gap-4 xl:grid-cols-[minmax(0,1.15fr)_minmax(360px,0.85fr)]">
-          <Card className="min-w-0 border-border/70 shadow-none">
+          <Card ref={jobListRef} tabIndex={-1} aria-label="Bandeja de trabajos" className="min-w-0 border-border/70 shadow-none scroll-mt-16">
             <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
               <div><CardTitle>Bandeja de trabajos</CardTitle></div>
               <CountBadge>{jobs.length} {jobs.length === 1 ? "registro" : "registros"}</CountBadge>
@@ -357,12 +396,12 @@ export default function ServiceJobsPage() {
               <>
               <div className="stock-table-cards md:hidden" data-testid="service-job-mobile-list" data-table-id="jobs-list" data-table-pattern="list" data-table-layout="custom-cards">
                 {jobs.map((job) => (
+                  <article key={job.id} className="stock-table-card min-w-0">
                   <button
-                    key={job.id}
                     type="button"
                     aria-pressed={selectedJob?.id === job.id}
-                    onClick={() => setSelectedJobId(job.id)}
-                    className={cn("stock-table-card min-w-0 w-full text-left transition-colors", selectedJob?.id === job.id ? "border-primary/35 bg-primary/5" : "bg-card hover:bg-muted/30")}
+                    onClick={() => selectJobDetail(job.id)}
+                    className={cn("min-w-0 w-full text-left transition-colors", selectedJob?.id === job.id ? "border-primary/35 bg-primary/5" : "bg-card hover:bg-muted/30")}
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
@@ -378,6 +417,8 @@ export default function ServiceJobsPage() {
                       <span className="break-words text-right">{job.technicianNames.join(", ") || "Sin técnico"}</span>
                     </div>
                   </button>
+                  {renderJobActions(job)}
+                  </article>
                 ))}
               </div>
               <div className="hidden min-w-0 md:block">
@@ -395,7 +436,7 @@ export default function ServiceJobsPage() {
                 </TableHeader>
                 <TableBody>
                   {jobs.map((job) => (
-                    <TableRow key={job.id} className={cn("cursor-pointer", selectedJob?.id === job.id && "bg-muted/40")} onClick={() => setSelectedJobId(job.id)}>
+                    <TableRow key={job.id} className={cn("cursor-pointer", selectedJob?.id === job.id && "bg-muted/40")} onClick={() => selectJobDetail(job.id)}>
                       <TableCell>
                         <div className="flex items-center gap-2">
                           <div className="font-medium">{job.title}</div>
@@ -412,29 +453,7 @@ export default function ServiceJobsPage() {
                       <TableCell className="max-w-48 break-words">{job.technicianNames.join(", ") || "Sin técnico"}</TableCell>
                       <TableCell>{formatDateTime(job.lastActivityAt ?? job.updated_at)}</TableCell>
                       <TableCell className="text-right">
-                        <RowActions>
-                          <RowActionButton label="Ver detalle" tone="view" onClick={(event) => { event.stopPropagation(); setSelectedJobId(job.id); }}><Eye className="h-4 w-4" /></RowActionButton>
-                          <RowActionButton label="Editar" tone="edit" onClick={(event) => { event.stopPropagation(); openEditJob(job); }}><Edit className="h-4 w-4" /></RowActionButton>
-                          {job.archived_at ? (
-                            <RowActionButton label="Restaurar" tone="success" onClick={(event) => { event.stopPropagation(); setJobToRestore(job); }}><RotateCcw className="h-4 w-4" /></RowActionButton>
-                          ) : (
-                            <RowActionButton label="Archivar" tone="warning" onClick={(event) => { event.stopPropagation(); setJobToArchive(job); }}><Archive className="h-4 w-4" /></RowActionButton>
-                          )}
-                          {job.canDelete ? (
-                            <RowActionButton label="Eliminar" tone="danger" onClick={(event) => { event.stopPropagation(); setJobToDelete(job); }}><Trash2 className="h-4 w-4" /></RowActionButton>
-                          ) : (
-                            <TooltipProvider>
-                              <Tooltip delayDuration={200}>
-                                <TooltipTrigger asChild>
-                                  <span onClick={(event) => event.stopPropagation()}>
-                                    <RowActionButton label={job.deleteBlockedReason ?? "No se puede eliminar"} tone="muted" disabled><Trash2 className="h-4 w-4" /></RowActionButton>
-                                  </span>
-                                </TooltipTrigger>
-                                <TooltipContent>{job.deleteBlockedReason}</TooltipContent>
-                              </Tooltip>
-                            </TooltipProvider>
-                          )}
-                        </RowActions>
+                        {renderJobActions(job)}
                       </TableCell>
                     </TableRow>
                   ))}
@@ -447,6 +466,8 @@ export default function ServiceJobsPage() {
           </Card>
 
           <Card
+            ref={jobDetailRef}
+            tabIndex={-1}
             aria-label="Detalle del trabajo"
             className="min-w-0 self-start border-border/70 shadow-none xl:sticky xl:top-4"
           >
@@ -455,6 +476,7 @@ export default function ServiceJobsPage() {
               <div className="grid gap-4">
                 <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                   <div className="min-w-0">
+                    <Button type="button" variant="ghost" className="mb-2 xl:hidden" onClick={returnToJobs}>Volver al listado</Button>
                     <p className="page-eyebrow">Detalle</p>
                     <div className="flex min-w-0 flex-wrap items-center gap-2">
                       <h2 className="min-w-0 break-words text-2xl font-bold tracking-tight">{selectedJob.title}</h2>
@@ -657,38 +679,44 @@ export default function ServiceJobsPage() {
         open={Boolean(jobToArchive)}
         onOpenChange={(open) => { if (!open) setJobToArchive(null); }}
         title="Archivar trabajo"
+        tone="neutral"
         description={jobToArchive ? `Este trabajo dejara de aparecer en la vista principal, pero no se borrara su historial.\n\nTrabajo: "${jobToArchive.title}".` : ""}
         confirmLabel={archiveJobMutation.isPending ? "Archivando..." : "Archivar"}
+        waitForResult
         isPending={archiveJobMutation.isPending}
-        onConfirm={() => { if (jobToArchive) archiveJobMutation.mutate(jobToArchive.id); setJobToArchive(null); }}
+        onConfirm={() => { if (jobToArchive && !archiveJobMutation.isPending) archiveJobMutation.mutate(jobToArchive.id, { onSuccess: () => setJobToArchive(null) }); }}
       />
       <ConfirmDeleteDialog
         open={Boolean(jobToRestore)}
         onOpenChange={(open) => { if (!open) setJobToRestore(null); }}
         title="Restaurar trabajo"
+        tone="neutral"
         description={jobToRestore ? `El trabajo "${jobToRestore.title}" volvera a la vista activa y podra operarse normalmente.` : ""}
         confirmLabel={restoreJobMutation.isPending ? "Restaurando..." : "Restaurar"}
+        waitForResult
         isPending={restoreJobMutation.isPending}
-        onConfirm={() => { if (jobToRestore) restoreJobMutation.mutate(jobToRestore.id); setJobToRestore(null); }}
+        onConfirm={() => { if (jobToRestore && !restoreJobMutation.isPending) restoreJobMutation.mutate(jobToRestore.id, { onSuccess: () => setJobToRestore(null) }); }}
       />
       <ConfirmDeleteDialog
         open={Boolean(jobToDelete)}
         onOpenChange={(open) => { if (!open) setJobToDelete(null); }}
         title="Eliminar trabajo"
         description={jobToDelete ? `Se eliminara definitivamente "${jobToDelete.title}". Solo se permite porque no tiene servicios ni historial operativo asociado.` : ""}
+        waitForResult
         isPending={deleteJobMutation.isPending}
-        onConfirm={() => { if (jobToDelete) deleteJobMutation.mutate(jobToDelete.id); setJobToDelete(null); }}
+        onConfirm={() => { if (jobToDelete && !deleteJobMutation.isPending) deleteJobMutation.mutate(jobToDelete.id, { onSuccess: () => setJobToDelete(null) }); }}
       />
       <ConfirmDeleteDialog
         open={Boolean(serviceToDelete)}
         onOpenChange={(open) => { if (!open) setServiceToDelete(null); }}
         title="Eliminar servicio"
         description={serviceToDelete ? `Se eliminara "${serviceToDelete.title}".` : ""}
+        waitForResult
         isPending={deleteServiceMutation.isPending}
-        onConfirm={() => { if (serviceToDelete) deleteServiceMutation.mutate(serviceToDelete.id); setServiceToDelete(null); }}
+        onConfirm={() => { if (serviceToDelete && !deleteServiceMutation.isPending) deleteServiceMutation.mutate(serviceToDelete.id, { onSuccess: () => setServiceToDelete(null) }); }}
       />
       <ConfirmDeleteDialog open={Boolean(discardForm)} onOpenChange={open => { if (!open) setDiscardForm(null); }} title="¿Descartar cambios?" description="Los datos modificados todavía no se guardaron." confirmLabel="Descartar" cancelLabel="Seguir editando" onConfirm={() => { if (discardForm === "job") setJobDialogOpen(false); if (discardForm === "service") setServiceDialogOpen(false); setDiscardForm(null); }} />
-      <ConfirmDeleteDialog open={Boolean(unlinkCandidate)} onOpenChange={open => { if (!open && !unlinkMaterialRemitoMutation.isPending) setUnlinkCandidate(null); }} title="¿Desvincular remito del servicio?" description={`El remito ${unlinkCandidate?.label ?? ""} seguirá existiendo, sin cambiar stock, caja ni cuenta corriente. Solo se quitará su asociación al servicio.`} confirmLabel="Desvincular" isPending={unlinkMaterialRemitoMutation.isPending} onConfirm={() => { if (unlinkCandidate) unlinkMaterialRemitoMutation.mutate(unlinkCandidate, { onSuccess: () => setUnlinkCandidate(null) }); }} />
+      <ConfirmDeleteDialog open={Boolean(unlinkCandidate)} onOpenChange={open => { if (!open && !unlinkMaterialRemitoMutation.isPending) setUnlinkCandidate(null); }} title="¿Desvincular remito del servicio?" description={`El remito ${unlinkCandidate?.label ?? ""} seguirá existiendo, sin cambiar stock, caja ni cuenta corriente. Solo se quitará su asociación al servicio.`} confirmLabel="Desvincular" waitForResult tone="neutral" isPending={unlinkMaterialRemitoMutation.isPending} onConfirm={() => { if (unlinkCandidate) unlinkMaterialRemitoMutation.mutate(unlinkCandidate, { onSuccess: () => setUnlinkCandidate(null) }); }} />
       <Dialog open={Boolean(linkingService)} onOpenChange={(open) => { if (!open) setLinkingService(null); }}>
         <DialogContent className="max-w-3xl">
           <DialogHeader>

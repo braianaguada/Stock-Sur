@@ -1,3 +1,5 @@
+import { Eye } from "lucide-react";
+import { RowActionButton, RowActions } from "@/components/common/RowActions";
 import { useMemo } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { DataTable } from "@/components/data-table/DataTable";
@@ -12,6 +14,7 @@ type StockMovementsTableProps = {
   errorMessage?: string;
   onRetry?: () => void;
   hasFilters?: boolean;
+  onView?: (movement: Movement) => void;
   pageSize: number;
   formatQuantity: (value: number, unit: string | null) => string;
   typeIcon: (type: MovementType) => JSX.Element;
@@ -20,7 +23,7 @@ type StockMovementsTableProps = {
 
 export function StockMovementsTable({
   movements,
-  isLoading, errorMessage, onRetry, hasFilters,
+  isLoading, errorMessage, onRetry, hasFilters, onView,
   pageSize,
   formatQuantity,
   typeIcon,
@@ -55,7 +58,7 @@ export function StockMovementsTable({
       id: "item",
       header: () => "Producto",
       cell: ({ row }) => (
-        <PrimaryCell title={row.original.items?.name ?? "—"} metadata={row.original.items
+        <PrimaryCell title={onView ? <button type="button" className="w-full break-words text-left font-semibold hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring" onClick={() => onView(row.original)}>{row.original.items?.name ?? "Producto no disponible"}</button> : row.original.items?.name ?? "—"} metadata={row.original.items
               ? buildItemDisplayMeta({
                   sku: row.original.items.sku,
                   brand: row.original.items.brand,
@@ -79,7 +82,8 @@ export function StockMovementsTable({
       header: () => "Referencia",
       cell: ({ row }) => <span className="text-sm text-muted-foreground break-words">{row.original.reference ?? "-"}</span>,
     },
-  ], [formatQuantity, typeIcon, typeLabel]);
+    ...(onView ? [{ id: "actions", header: "Acciones", cell: ({ row }: { row: { original: Movement } }) => <RowActions><RowActionButton label="Ver movimiento" tone="view" onClick={() => onView(row.original)}><Eye className="h-4 w-4" /></RowActionButton></RowActions> }] : []),
+  ], [formatQuantity, typeIcon, typeLabel, onView]);
 
   return (
     <DataTable tableId="stock-movements" pattern="list" mobile={{primary:"item",labels:{created_at:"Fecha y hora",created_by_name:"Usuario",type:"Tipo",quantity:"Cantidad",reference:"Referencia"},wide:["reference"]}}

@@ -3,8 +3,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 import PriceListsPage from "./PriceLists";
 
-const { setSearchParams, recalculateMutate, priceListsData } = vi.hoisted(() => ({
+const { setSearchParams, recalculateMutate, priceListsData, auth } = vi.hoisted(() => ({
   setSearchParams: vi.fn(),
+  auth: { roles: ["admin"] as string[], companyRoleCodes: [] as string[], companyPermissionCodes: [] as string[] },
   recalculateMutate: vi.fn(),
   priceListsData: {
     baseRows: [],
@@ -154,6 +155,7 @@ vi.mock("@/contexts/AuthContext", () => ({
   useAuth: () => ({
     currentCompany: { id: "company-1" },
     user: { id: "user-1" },
+    ...auth,
   }),
 }));
 
@@ -196,6 +198,7 @@ vi.mock("@/features/price-lists/use-price-lists-data", () => ({
 
 describe("PriceListsPage", () => {
   beforeEach(() => {
+    auth.roles = ["admin"]; auth.companyPermissionCodes = [];
     recalculateMutate.mockClear();
     setSearchParams.mockClear();
   });
@@ -216,7 +219,17 @@ describe("PriceListsPage", () => {
     expect(screen.getByText("Detalle de Mayorista")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: /Recalcular/i }));
+    expect(recalculateMutate).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", {name: "Confirmar recálculo"}));
     expect(recalculateMutate).toHaveBeenCalledWith("list-1");
+  });
+
+  it("keeps view available but hides write actions for a readonly pricing role", () => {
+    auth.roles = []; auth.companyPermissionCodes = ["price_lists.view"];
+    render(<PriceListsPage />);
+    expect(screen.getByRole("button", { name: "Ver lista" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Recalcular/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Nueva lista" })).not.toBeInTheDocument();
   });
 
   it("handles itemId navigation without breaking the screen", () => {

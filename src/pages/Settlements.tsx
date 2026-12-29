@@ -1,9 +1,9 @@
-import { RowActionButton } from "@/components/common/RowActions";
+import { RowActionButton, RowActions } from "@/components/common/RowActions";
 import { TableEmptyState } from "@/components/common/TableEmptyState";
 import { SupplierSelect } from "@/features/suppliers/components/SupplierSelect";
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus, Printer, Trash2, X } from "lucide-react";
+import { Pencil, Plus, Printer, Trash2, X } from "lucide-react";
 import { AppLayout } from "@/components/AppLayout";
 import { CompanyAccessNotice } from "@/components/common/CompanyAccessNotice";
 import { CountBadge, MetricCard, MetricGrid } from "@/components/common/VisualSystem";
@@ -132,6 +132,8 @@ export default function SettlementsPage() {
   const [printFrom, setPrintFrom] = useState("");
   const [printTo, setPrintTo] = useState("");
   const [printNote, setPrintNote] = useState("");
+  const [editingIncomeId, setEditingIncomeId] = useState<string | null>(null);
+  const [editingExpenseId, setEditingExpenseId] = useState<string | null>(null);
   const [incomeDialogOpen, setIncomeDialogOpen] = useState(false);
   const [expenseDialogOpen, setExpenseDialogOpen] = useState(false);
   const [incomePage, setIncomePage] = useState(1);
@@ -142,6 +144,10 @@ export default function SettlementsPage() {
   const [pendingDeletion, setPendingDeletion] = useState<{ type: "income" | "expense"; id: string } | null>(null);
 
   useEffect(() => {
+    setIncomeDialogOpen(false);
+    setEditingIncomeId(null);
+    setEditingExpenseId(null);
+    setPendingDeletion(null);
     setExpenseDialogOpen(false);
     setExpenseSupplierId("");
     setExpenseDraft(makeExpenseLineDraft());
@@ -339,10 +345,18 @@ export default function SettlementsPage() {
   const removeIncomeLine = (lineId: string) => setIncomeLines((current) => current.filter((line) => line.id !== lineId));
   const removeExpenseLine = (lineId: string) => setExpenseLines((current) => current.filter((line) => line.id !== lineId));
   const openIncomeDialog = () => {
+    setEditingIncomeId(null);
     setIncomeDraft(makeIncomeLineDraft(headerForm.settlement_date));
     setIncomeDialogOpen(true);
   };
+  const editIncome = (line: EditableIncomeLine) => {
+    setEditingIncomeId(line.id); setIncomeDraft({...line}); setIncomeDialogOpen(true);
+  };
+  const editExpense = (line: EditableExpenseLine) => {
+    setEditingExpenseId(line.id); setExpenseDraft({...line}); setExpenseSupplierId(""); setExpenseDialogOpen(true);
+  };
   const openExpenseDialog = () => {
+    setEditingExpenseId(null);
     setExpenseSupplierId("");
     setExpenseDraft(makeExpenseLineDraft(headerForm.settlement_date));
     setExpenseDialogOpen(true);
@@ -352,8 +366,9 @@ export default function SettlementsPage() {
       toast({ title: "Faltan datos obligatorios", description: "Completa fecha de cobro, cliente, concepto de pago y efectivo.", variant: "destructive" });
       return;
     }
-    setIncomeLines((current) => [...current, incomeDraft]);
-    setIncomePage(Math.max(1, Math.ceil((visibleIncomeLines.length + 1) / SETTLEMENT_LINES_PAGE_SIZE)));
+    if (!editable) return;
+    setIncomeLines((current) => editingIncomeId ? current.map(line => line.id === editingIncomeId ? incomeDraft : line) : [...current, incomeDraft]);
+    if (!editingIncomeId) setIncomePage(Math.max(1, Math.ceil((visibleIncomeLines.length + 1) / SETTLEMENT_LINES_PAGE_SIZE)));
     setIncomeDialogOpen(false);
   };
   const addExpenseLine = () => {
@@ -361,8 +376,9 @@ export default function SettlementsPage() {
       toast({ title: "Faltan datos obligatorios", description: "Completa fecha, detalle y efectivo.", variant: "destructive" });
       return;
     }
-    setExpenseLines((current) => [...current, expenseDraft]);
-    setExpensePage(Math.max(1, Math.ceil((visibleExpenseLines.length + 1) / SETTLEMENT_LINES_PAGE_SIZE)));
+    if (!editable) return;
+    setExpenseLines((current) => editingExpenseId ? current.map(line => line.id === editingExpenseId ? expenseDraft : line) : [...current, expenseDraft]);
+    if (!editingExpenseId) setExpensePage(Math.max(1, Math.ceil((visibleExpenseLines.length + 1) / SETTLEMENT_LINES_PAGE_SIZE)));
     setExpenseDialogOpen(false);
   };
   const confirmDeletion = () => {
@@ -535,9 +551,9 @@ export default function SettlementsPage() {
                                 <TableCell className="text-right font-medium tabular-nums">{currency.format(editableLineTotal(line))}</TableCell>
                                 <TableCell className="text-right">
                                   {editable ? (
-                                    <RowActionButton tone="danger" label="Eliminar ingreso" onClick={() => setPendingDeletion({ type: "income", id: line.id })} disabled={!editable}>
+                                    <RowActions><RowActionButton tone="edit" label="Editar ingreso" onClick={() => editIncome(line)}><Pencil className="h-4 w-4" /></RowActionButton><RowActionButton tone="danger" label="Eliminar ingreso" onClick={() => setPendingDeletion({ type: "income", id: line.id })} disabled={!editable}>
                                       <Trash2 className="h-4 w-4" />
-                                    </RowActionButton>
+                                    </RowActionButton></RowActions>
                                   ) : null}
                                 </TableCell>
                               </TableRow>
@@ -608,9 +624,9 @@ export default function SettlementsPage() {
                                 <TableCell className="text-right tabular-nums">{currency.format(Number(line.cash_amount || 0))}</TableCell>
                                 <TableCell className="text-right">
                                   {editable ? (
-                                    <RowActionButton tone="danger" label="Eliminar egreso" onClick={() => setPendingDeletion({ type: "expense", id: line.id })} disabled={!editable}>
+                                    <RowActions><RowActionButton tone="edit" label="Editar egreso" onClick={() => editExpense(line)}><Pencil className="h-4 w-4" /></RowActionButton><RowActionButton tone="danger" label="Eliminar egreso" onClick={() => setPendingDeletion({ type: "expense", id: line.id })} disabled={!editable}>
                                       <Trash2 className="h-4 w-4" />
-                                    </RowActionButton>
+                                    </RowActionButton></RowActions>
                                   ) : null}
                                 </TableCell>
                               </TableRow>
@@ -702,7 +718,7 @@ export default function SettlementsPage() {
       <Dialog open={incomeDialogOpen} onOpenChange={setIncomeDialogOpen}>
         <DialogContent aria-describedby={undefined} className="max-w-3xl">
           <DialogHeader>
-            <DialogTitle>Nuevo ingreso</DialogTitle>
+            <DialogTitle>{editingIncomeId ? "Editar ingreso" : "Nuevo ingreso"}</DialogTitle>
           </DialogHeader>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             <div className="space-y-2"><Label>Fecha cobro *</Label><Input aria-label="Fecha cobro ingreso" type="date" value={incomeDraft.line_date} onChange={(event) => setIncomeDraft((line) => ({ ...line, line_date: event.target.value }))} /></div>
@@ -717,7 +733,7 @@ export default function SettlementsPage() {
           </div>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => setIncomeDialogOpen(false)}>Cancelar</Button>
-            <Button type="button" onClick={addIncomeLine}>Agregar ingreso</Button>
+            <Button type="button" onClick={addIncomeLine} disabled={!editable}>{editingIncomeId ? "Guardar cambios" : "Agregar ingreso"}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -725,19 +741,19 @@ export default function SettlementsPage() {
       <Dialog open={expenseDialogOpen} onOpenChange={setExpenseDialogOpen}>
         <DialogContent aria-describedby={undefined} className="max-w-2xl">
           <DialogHeader>
-            <DialogTitle>Nuevo egreso</DialogTitle>
+            <DialogTitle>{editingExpenseId ? "Editar egreso" : "Nuevo egreso"}</DialogTitle>
           </DialogHeader>
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-2"><Label>Fecha *</Label><Input aria-label="Fecha egreso" type="date" value={expenseDraft.line_date} onChange={(event) => setExpenseDraft((line) => ({ ...line, line_date: event.target.value }))} /></div>
             <div className="space-y-2"><Label>FC N°</Label><Input aria-label="FC egreso" value={expenseDraft.receipt} onChange={(event) => setExpenseDraft((line) => ({ ...line, receipt: event.target.value }))} /></div>
-            <div className="space-y-2"><Label>Proveedor</Label><SupplierSelect key={companyId} companyId={companyId ?? ""} value={expenseSupplierId} onChange={(id, name) => { setExpenseSupplierId(id); setExpenseDraft((line) => ({ ...line, supplier_name: name })); }} /></div>
+            <div className="space-y-2"><Label>Proveedor</Label>{editingExpenseId && expenseDraft.supplier_name && <p className="text-xs text-muted-foreground">Proveedor actual: {expenseDraft.supplier_name}</p>}<SupplierSelect key={companyId} companyId={companyId ?? ""} value={expenseSupplierId} onChange={(id, name) => { setExpenseSupplierId(id); setExpenseDraft((line) => ({ ...line, supplier_name: name })); }} /></div>
             <div className="space-y-2"><Label>O/C</Label><Input aria-label="OC egreso" value={expenseDraft.purchase_order} onChange={(event) => setExpenseDraft((line) => ({ ...line, purchase_order: event.target.value }))} /></div>
             <div className="space-y-2 sm:col-span-2"><Label>Detalle *</Label><Input aria-label="Detalle egreso" value={expenseDraft.detail} onChange={(event) => setExpenseDraft((line) => ({ ...line, detail: event.target.value }))} /></div>
             <div className="space-y-2"><Label>Efectivo *</Label>{moneyInput(expenseDraft.cash_amount, (value) => setExpenseDraft((line) => ({ ...line, cash_amount: value })), false, true, "Efectivo egreso")}</div>
           </div>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => setExpenseDialogOpen(false)}>Cancelar</Button>
-            <Button type="button" onClick={addExpenseLine}>Agregar egreso</Button>
+            <Button type="button" onClick={addExpenseLine} disabled={!editable}>{editingExpenseId ? "Guardar cambios" : "Agregar egreso"}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

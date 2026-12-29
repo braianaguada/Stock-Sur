@@ -7,6 +7,9 @@ const supabaseInvokeMock = vi.hoisted(() => vi.fn());
 const choosePdfSaveTargetMock = vi.hoisted(() => vi.fn());
 const savePrintHtmlAsPdfMock = vi.hoisted(() => vi.fn());
 const serviceDocumentsParamsMock = vi.hoisted(() => vi.fn());
+let detailFailed = false;
+let canPrint = true;
+const retryDetail = vi.fn();
 let documentType: "QUOTE" | "REMITO" = "QUOTE";
 
 vi.mock("@/components/AppLayout", () => ({ AppLayout: ({ children }: { children: ReactNode }) => <>{children}</> }));
@@ -19,8 +22,8 @@ vi.mock("@/components/ui/page", () => ({
 vi.mock("@/contexts/AuthContext", () => ({
   useAuth: () => ({
     currentCompany: { id: "company-1" },
-    companyRoleCodes: ["admin"],
-    companyPermissionCodes: ["documents.create", "documents.edit", "documents.approve", "documents.cancel", "documents.print"],
+    companyRoleCodes: canPrint ? ["admin"] : [],
+    companyPermissionCodes: ["documents.create", "documents.edit", "documents.approve", "documents.cancel", ...(canPrint ? ["documents.print"] : [])],
   }),
 }));
 vi.mock("@/contexts/company-brand-context", () => ({
@@ -77,6 +80,8 @@ vi.mock("@/features/services/hooks/useServiceDocuments", () => ({
     selectedLines: [{ id: "line-1", description: "Trabajo", quantity: 1, unit: "u", line_total: 1500, sort_order: 1 }],
     selectedEvents: [],
     isLoading: false,
+    detailError: detailFailed ? new Error("fixture failure") : null,
+    refetchDetail: retryDetail,
     });
   },
 }));
@@ -121,7 +126,7 @@ describe("ServiceDocumentsPage", () => {
     cleanup();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
-    documentType = "QUOTE";
+    documentType = "QUOTE"; detailFailed = false; canPrint = true; retryDetail.mockClear();
     supabaseInvokeMock.mockReset();
     choosePdfSaveTargetMock.mockReset();
     savePrintHtmlAsPdfMock.mockReset();
@@ -194,6 +199,25 @@ describe("ServiceDocumentsPage", () => {
     const pdfHtml = savePrintHtmlAsPdfMock.mock.lastCall?.[0].html;
     if (type === "QUOTE") expect(pdfHtml).toContain("density-normal readable-quote");
     else expect(pdfHtml).not.toContain("readable-quote");
+  });
+
+  it("blocks incomplete previews, allows retry and returns to the same list", () => {
+    detailFailed = true;
+    renderPage();
+    fireEvent.click(screen.getAllByTitle("Vista previa")[0]);
+    expect(screen.queryByTitle("Presupuesto de servicio para el cliente")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", {name:"Abrir impresión"})).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", {name:"Reintentar"}));
+    expect(retryDetail).toHaveBeenCalledOnce();
+    fireEvent.click(screen.getByRole("button", {name:"Volver a presupuestos"}));
+    expect(screen.getAllByTitle("Vista previa").length).toBeGreaterThan(0);
+  });
+  it("keeps preview readable but hides print without print permission", () => {
+    canPrint = false;
+    renderPage();
+    fireEvent.click(screen.getAllByTitle("Vista previa")[0]);
+    expect(screen.getByTitle("Presupuesto de servicio para el cliente")).toBeInTheDocument();
+    expect(screen.queryByRole("button", {name:"Abrir impresión"})).not.toBeInTheDocument();
   });
 
   it("uses an in-app confirmation before changing document status", () => {

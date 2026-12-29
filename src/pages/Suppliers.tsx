@@ -330,17 +330,19 @@ export default function SuppliersPage() {
         onOpenChange={(open) => {
           if (!open) setSupplierToDelete(null);
         }}
-        title="Eliminar proveedor"
+        title="Desactivar proveedor"
+        confirmLabel="Desactivar"
+        tone="neutral"
         description={
           supplierToDelete
-            ? `Esta accion eliminara al proveedor "${supplierToDelete.name}" de forma permanente.`
+            ? `El proveedor "${supplierToDelete.name}" dejará de aparecer entre los activos. Se conservarán sus catálogos e historial y podrás reactivarlo.`
             : ""
         }
+        waitForResult
         isPending={deleteMutation.isPending}
         onConfirm={() => {
           if (!supplierToDelete) return;
-          deleteMutation.mutate(supplierToDelete.id);
-          setSupplierToDelete(null);
+          if (!deleteMutation.isPending) deleteMutation.mutate(supplierToDelete.id, { onSuccess: () => setSupplierToDelete(null) });
         }}
       />
 

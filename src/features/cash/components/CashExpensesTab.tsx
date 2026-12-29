@@ -24,6 +24,7 @@ import type { CashExpenseCategory, CashExpenseFormState, CashExpenseKind, CashEx
 import { buildCashExpenseSummary, parseCashExpenseAmount, validateCashExpenseForm } from "../utils";
 
 type CashExpensesTabProps = {
+  readOnly?: boolean;
   expenses: CashExpenseRow[];
   expensesLoading: boolean;
   open: boolean;
@@ -41,6 +42,7 @@ type CashExpensesTabProps = {
 };
 
 export function CashExpensesTab({
+  readOnly = false,
   expenses,
   expensesLoading,
   open,
@@ -119,7 +121,7 @@ export function CashExpensesTab({
     {
       id: "actions",
       header: () => <div className="text-right">Acciones</div>,
-      cell: ({ row }) => row.original.cancelled_at ? null : (
+      cell: ({ row }) => readOnly || row.original.cancelled_at ? null : (
         <RowActions>
           <RowActionButton
             label="Anular gasto"
@@ -132,7 +134,7 @@ export function CashExpensesTab({
         </RowActions>
       ),
     },
-  ], [cancelPending, canCancelExpense, onCancelExpense]);
+  ], [readOnly, cancelPending, canCancelExpense, onCancelExpense]);
 
   const setField = <K extends keyof CashExpenseFormState>(field: K, value: CashExpenseFormState[K]) => {
     onFormChange({ ...form, [field]: value });
@@ -289,9 +291,9 @@ export function CashExpensesTab({
             <StatusBadge tone={hasClosedClosureForDay ? "success" : "warning"}>
             {hasClosedClosureForDay ? "Caja cerrada" : "Caja abierta"}
             </StatusBadge>
-            <Button data-ux-control="cash.new-expense" onClick={() => { setAttempted(false); onOpenChange(true); }} disabled={expensesLoading || !canCreateExpense || hasClosedClosureForDay || createPending}>
+            {!readOnly && <Button data-ux-control="cash.new-expense" onClick={() => { setAttempted(false); onOpenChange(true); }} disabled={expensesLoading || !canCreateExpense || hasClosedClosureForDay || createPending}>
               <Plus className="mr-2 h-4 w-4" /> Registrar gasto
-            </Button>
+            </Button>}
           </div>
         </CardHeader>
         <CardContent>

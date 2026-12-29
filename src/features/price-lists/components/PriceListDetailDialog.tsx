@@ -3,13 +3,17 @@ import { TableEmptyState } from "@/components/common/TableEmptyState";
 import { parsePriceDraft } from "@/features/price-lists/utils";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { VisibilityState } from "@tanstack/react-table";
-import { StatusBadge } from "@/components/common/VisualSystem";
+import { EntityDialog } from "@/components/common/EntityDialog";
+import { UnsavedChangesDialog } from "@/components/common/UnsavedChangesDialog";
+import { useNavigationRisk } from "@/hooks/use-navigation-risk";
+import { useDialogDiscardGuard } from "@/hooks/use-dialog-discard-guard";
+import { MoneyCell, StatusBadge } from "@/components/common/VisualSystem";
 import { DataTablePagination } from "@/components/data-table/DataTablePagination";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ClearableSearchInput } from "@/components/common/ClearableSearchInput";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -22,7 +26,7 @@ import { PRICE_LIST_STATUS_LABEL } from "@/features/price-lists/constants";
 import type { PriceListFormState, PriceListHistoryRow, PriceListProductRow, PriceListSummary } from "@/features/price-lists/types";
 import { formatDateTime } from "@/features/price-lists/utils";
 import type { PriceRoundingConfig } from "@/features/pricing/rounding";
-import { markupToGrossMargin, summarizePriceListMargins } from "@/features/price-lists/margin";
+import { calculateGrossMargin, markupToGrossMargin, summarizePriceListMargins } from "@/features/price-lists/margin";
 import { getOperationalPrice } from "@/features/pricing/operational-price";
 
 type PriceListDetailDialogProps = {
@@ -31,6 +35,7 @@ type PriceListDetailDialogProps = {
   errorMessage?: string;
   onRetry?: () => void;
   open: boolean;
+  canEdit?: boolean;
   selectedList: PriceListSummary | null;
   selectedListHistory: PriceListHistoryRow[];
   pagedProducts: PriceListProductRow[];
@@ -78,7 +83,7 @@ const PRODUCT_COLUMN_OPTIONS: Array<{ id: string; label: string }> = [
 ];
 
 export function PriceListDetailDialog({
-  open,
+  open, canEdit = true,
   selectedList,
   selectedListHistory,
   pagedProducts,
@@ -117,6 +122,7 @@ export function PriceListDetailDialog({
   const [overrideRow, setOverrideRow] = useState<PriceListProductRow | null>(null);
   const [overrideEnabled, setOverrideEnabled] = useState(false);
   const [overridePrice, setOverridePrice] = useState("");
+  const [overrideEditing, setOverrideEditing] = useState(false);
   const targetMarginPct = markupToGrossMargin(selectedList?.utilidad_pct);
   const marginSummary = useMemo(() => serverMarginSummary !== undefined ? serverMarginSummary : selectedList
     ? summarizePriceListMargins({
@@ -153,7 +159,8 @@ export function PriceListDetailDialog({
     return () => cancelAnimationFrame(frame);
   }, [open, selectedList?.id, scrollActiveTabToTop]);
 
-  const openOverrideDialog = (row: PriceListProductRow) => {
+  const openOverrideDialog = (row: PriceListProductRow, edit = true) => {
+    setOverrideEditing(edit && canEdit);
     setOverrideRow(row);
     setOverrideError(false);
     setOverrideEnabled(row.manual_price_enabled);
@@ -164,8 +171,16 @@ export function PriceListDetailDialog({
   const [overrideError, setOverrideError] = useState(false);
   const parsedOverride = parsePriceDraft(overridePrice);
   const overrideBusy = overrideSaving || isSavingProductOverride;
+  const overrideGuard = useDialogDiscardGuard({ open: Boolean(overrideRow), snapshot: JSON.stringify({ enabled: overrideEnabled, price: overridePrice }), busy: overrideBusy, onClose: () => setOverrideRow(null) });
+  const configBusy = isSavingConfig || isRecalculating || isDeleting;
+  const [configConfirm, setConfigConfirm] = useState(false);
+  // Closing after a successful save must not ask to discard the saved snapshot.
+  const configChanged = Boolean(configDraft && selectedList && (configDraft.name !== selectedList.name || configDraft.description !== (selectedList.description ?? "") || Number(configDraft.flete_pct) !== selectedList.flete_pct || Number(configDraft.utilidad_pct) !== selectedList.utilidad_pct || Number(configDraft.impuesto_pct) !== selectedList.impuesto_pct));
+  useNavigationRisk({ dirty: open && canEdit && configChanged, busy: open && configBusy, protectReload: true });
+  const selectedPrice = overrideRow ? getOperationalPrice({ calculatedPrice: overrideRow.calculated_price, manualOverridePrice: overrideRow.final_price_override, manualPriceEnabled: overrideRow.manual_price_enabled, config: priceRoundingConfig }) : null;
+  const margin = overrideRow && selectedPrice && selectedList ? calculateGrossMargin({ baseCost: overrideRow.base_cost, grossPrice: selectedPrice.price, freightPct: selectedList.flete_pct, taxPct: selectedList.impuesto_pct }) : null;
   const saveOverride = async () => {
-    if (!overrideRow || overrideBusy || (overrideEnabled && parsedOverride === null)) return;
+    if (!canEdit || !overrideEditing || !overrideRow || overrideBusy || (overrideEnabled && parsedOverride === null)) return;
     setOverrideSaving(true);
     setOverrideError(false);
     try {
@@ -181,11 +196,18 @@ export function PriceListDetailDialog({
     }
   };
 
+  const requestCloseList = () => {
+    if (configBusy || overrideBusy || overrideRow || configConfirm) return;
+    if (canEdit && configChanged) setConfigConfirm(true);
+    else onOpenChange(false);
+  };
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex h-[92vh] max-h-[92vh] max-w-6xl flex-col overflow-hidden">
+    <>
+    <Dialog open={open} onOpenChange={next => { if (next) onOpenChange(true); else requestCloseList(); }}>
+      <DialogContent className="flex h-[92vh] max-h-[92vh] max-w-6xl flex-col overflow-hidden" onEscapeKeyDown={event => { event.preventDefault(); requestCloseList(); }} onKeyDownCapture={event => { if (event.key === "Escape" && event.currentTarget.contains(event.target as Node)) { event.preventDefault(); event.stopPropagation(); requestCloseList(); } }}>
         <DialogHeader className="shrink-0">
           <DialogTitle>{selectedList?.name ?? "Detalle de lista"}</DialogTitle>
+          <DialogDescription>Productos, configuración e historial de la lista seleccionada.</DialogDescription>
         </DialogHeader>
         {selectedList ? (
           <Tabs
@@ -278,6 +300,8 @@ export function PriceListDetailDialog({
                     priceRoundingConfig={priceRoundingConfig}
                     freightPct={selectedList.flete_pct}
                     taxPct={selectedList.impuesto_pct}
+                    canEdit={canEdit}
+                    onViewProduct={row => openOverrideDialog(row, false)}
                     onEditProductOverride={openOverrideDialog}
                   />
                 </div>
@@ -299,45 +323,45 @@ export function PriceListDetailDialog({
               {configDraft ? (
                 <div className="mx-auto w-full max-w-4xl space-y-4 px-1 pb-6 pt-1">
                   <div className="space-y-2">
-                    <Label>Nombre</Label>
-                    <Input value={configDraft.name} onChange={(event) => onConfigDraftChange((prev) => (prev ? { ...prev, name: event.target.value } : prev))} />
+                    <Label htmlFor="detail-config-name">Nombre</Label>
+                    <Input id="detail-config-name" disabled={!canEdit || configBusy} value={configDraft.name} onChange={(event) => onConfigDraftChange((prev) => (prev ? { ...prev, name: event.target.value } : prev))} />
                   </div>
                   <div className="space-y-2">
-                    <Label>Descripcion</Label>
-                    <Textarea value={configDraft.description} onChange={(event) => onConfigDraftChange((prev) => (prev ? { ...prev, description: event.target.value } : prev))} />
+                    <Label htmlFor="detail-config-description">Descripción</Label>
+                    <Textarea id="detail-config-description" disabled={!canEdit || configBusy} value={configDraft.description} onChange={(event) => onConfigDraftChange((prev) => (prev ? { ...prev, description: event.target.value } : prev))} />
                   </div>
                   <div className="grid gap-3 sm:grid-cols-3">
                     <div className="space-y-2">
-                      <Label>Flete %</Label>
-                      <Input type="number" min={0} step="any" value={configDraft.flete_pct} onChange={(event) => onConfigDraftChange((prev) => (prev ? { ...prev, flete_pct: event.target.value } : prev))} />
+                      <Label htmlFor="detail-config-freight">Flete %</Label>
+                      <Input id="detail-config-freight" disabled={!canEdit || configBusy} type="number" min={0} step="any" value={configDraft.flete_pct} onChange={(event) => onConfigDraftChange((prev) => (prev ? { ...prev, flete_pct: event.target.value } : prev))} />
                     </div>
                     <div className="space-y-2">
-                      <Label>Recargo sobre costo %</Label>
-                      <Input type="number" min={0} step="any" value={configDraft.utilidad_pct} onChange={(event) => onConfigDraftChange((prev) => (prev ? { ...prev, utilidad_pct: event.target.value } : prev))} />
+                      <Label htmlFor="detail-config-margin">Recargo sobre costo %</Label>
+                      <Input id="detail-config-margin" disabled={!canEdit || configBusy} type="number" min={0} step="any" value={configDraft.utilidad_pct} onChange={(event) => onConfigDraftChange((prev) => (prev ? { ...prev, utilidad_pct: event.target.value } : prev))} />
                     </div>
                     <div className="space-y-2">
-                      <Label>IVA %</Label>
-                      <Input type="number" min={0} step="any" value={configDraft.impuesto_pct} onChange={(event) => onConfigDraftChange((prev) => (prev ? { ...prev, impuesto_pct: event.target.value } : prev))} />
+                      <Label htmlFor="detail-config-iva">IVA %</Label>
+                      <Input id="detail-config-iva" disabled={!canEdit || configBusy} type="number" min={0} step="any" value={configDraft.impuesto_pct} onChange={(event) => onConfigDraftChange((prev) => (prev ? { ...prev, impuesto_pct: event.target.value } : prev))} />
                     </div>
                   </div>
                   <div className="grid gap-3 sm:grid-cols-2">
                     <div className="rounded-md border p-3">
-                      <p className="text-xs uppercase tracking-wide text-muted-foreground">Ultima actualizacion</p>
+                      <p className="text-xs uppercase tracking-wide text-muted-foreground">Última actualización</p>
                       <p className="mt-1 text-sm">{formatDateTime(selectedList.updated_at)}</p>
                       <p className="text-sm text-muted-foreground">{renderUserName(selectedList.updated_by)}</p>
                     </div>
                     <div className="rounded-md border p-3">
-                      <p className="text-xs uppercase tracking-wide text-muted-foreground">Ultimo recalculo</p>
+                      <p className="text-xs uppercase tracking-wide text-muted-foreground">Último recálculo</p>
                       <p className="mt-1 text-sm">{formatDateTime(selectedList.last_recalculated_at)}</p>
                       <p className="text-sm text-muted-foreground">{renderUserName(selectedList.last_recalculated_by)}</p>
                     </div>
                   </div>
-                  <div className="flex flex-col gap-3 border-t pt-4 sm:flex-row sm:items-center sm:justify-between">
+                  {canEdit && <div className="flex flex-col gap-3 border-t pt-4 sm:flex-row sm:items-center sm:justify-between">
                     <div className="flex flex-wrap items-center gap-2">
-                      <Button onClick={onSaveConfig} disabled={isSavingConfig}>
-                        Guardar configuracion
+                      <Button onClick={onSaveConfig} disabled={isSavingConfig || !configChanged}>
+                        Guardar configuración
                       </Button>
-                      <Button data-ux-control="prices.recalculate" variant="outline" onClick={onRecalculate} disabled={isRecalculating}>
+                      <Button title={configChanged ? "Guardá los cambios antes de recalcular" : undefined} data-ux-control="prices.recalculate" variant="outline" onClick={onRecalculate} disabled={isRecalculating || configChanged}>
                         <RefreshCcw className="mr-2 h-4 w-4" /> Recalcular pendientes
                       </Button>
                     </div>
@@ -349,7 +373,7 @@ export function PriceListDetailDialog({
                     >
                       <Trash2 className="mr-2 h-4 w-4" /> Eliminar lista
                     </Button>
-                  </div>
+                  </div>}
                 </div>
               ) : null}
             </TabsContent>
@@ -371,55 +395,18 @@ export function PriceListDetailDialog({
           </Tabs>
         ) : null}
       </DialogContent>
-      <Dialog open={!!overrideRow} onOpenChange={(nextOpen) => !nextOpen && !overrideBusy && setOverrideRow(null)}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>Precio personalizado</DialogTitle>
-          </DialogHeader>
-          {overrideRow ? (
-            <div className="space-y-4">
-              <div className="text-sm">
-                <p className="font-medium">{overrideRow.name}</p>
-                <p className="text-muted-foreground">Formula: ${overrideRow.calculated_price.toLocaleString("es-AR", { minimumFractionDigits: 2 })}</p>
-              </div>
-              <label className="flex items-center gap-2 text-sm">
-                <Checkbox checked={overrideEnabled} disabled={overrideBusy} onCheckedChange={(checked) => setOverrideEnabled(checked === true)} />
-                <span>Usar precio personalizado</span>
-              </label>
-              <div className="space-y-2">
-                <Label htmlFor="override-price">Precio particular</Label>
-                <Input
-                  type="number"
-                  min={0}
-                  step="any"
-                  id="override-price"
-                  value={overridePrice}
-                  disabled={!overrideEnabled || overrideBusy}
-                  onChange={(event) => setOverridePrice(event.target.value)}
-                />
-                {overrideEnabled && parsedOverride === null ? (
-                  <p className="text-xs text-destructive">Ingresá un precio válido, mayor o igual a 0.</p>
-                ) : null}
-              </div>
-              {!overrideEnabled && <p className="text-sm text-muted-foreground">Se usará el precio por fórmula de la lista cuando guardes.</p>}
-              {overrideError && <p role="alert" className="text-sm text-destructive">No se confirmó el precio. Conservamos los cambios ingresados.</p>}
-              <div className="flex justify-end gap-2">
-                <Button type="button" variant="outline" disabled={overrideBusy} onClick={() => setOverrideRow(null)}>
-                  Cancelar
-                </Button>
-                <Button
-                  data-ux-control="prices.override"
-                  type="button"
-                  disabled={overrideBusy || (overrideEnabled && parsedOverride === null)}
-                  onClick={() => void saveOverride()}
-                >
-                  {overrideBusy ? "Guardando…" : "Guardar"}
-                </Button>
-              </div>
-            </div>
-          ) : null}
-        </DialogContent>
-      </Dialog>
     </Dialog>
+      <EntityDialog open={Boolean(overrideRow)} onOpenChange={next => { if (!next) overrideGuard.requestClose(); }} title={overrideEditing ? "Precio personalizado" : "Detalle de precio"} description={overrideRow ? `${overrideRow.name} · ${overrideRow.sku ?? "Sin SKU"} · ${selectedList?.name ?? ""}` : undefined} busy={overrideBusy} focusHeading contentClassName="sm:max-w-lg"
+        footer={<><Button type="button" variant="outline" disabled={overrideBusy} onClick={overrideGuard.requestClose}>{overrideEditing ? "Cancelar" : "Cerrar"}</Button>{overrideEditing ? <Button data-ux-control="prices.override" type="button" disabled={overrideBusy || !canEdit || (overrideEnabled && parsedOverride === null)} onClick={() => void saveOverride()}>{overrideBusy ? "Guardando…" : "Guardar"}</Button> : canEdit ? <Button onClick={() => setOverrideEditing(true)}>Precio personalizado</Button> : null}</>}>
+        {overrideRow && <div className="space-y-4">
+          <div className="grid grid-cols-2 gap-3 rounded-md border bg-muted/20 p-3"><div><p className="text-xs text-muted-foreground">Precio operativo actual</p><MoneyCell value={selectedPrice?.price ?? overrideRow.calculated_price} className="text-left text-base"/></div><div><p className="text-xs text-muted-foreground">Precio por fórmula</p><MoneyCell value={overrideRow.calculated_price} className="text-left"/></div><div><p className="text-xs text-muted-foreground">Margen bruto actual</p><p className="text-sm tabular-nums">{margin == null ? "Sin datos" : margin.toLocaleString("es-AR", { maximumFractionDigits: 1 }) + "%"}</p></div><div><p className="text-xs text-muted-foreground">Origen del precio</p><StatusBadge tone={overrideRow.manual_price_enabled ? "info" : "muted"}>{overrideRow.manual_price_enabled ? "Personalizado" : "Fórmula"}</StatusBadge></div></div>
+          {overrideEditing ? <><label className="flex items-center gap-2 text-sm"><Checkbox checked={overrideEnabled} disabled={overrideBusy} onCheckedChange={checked => setOverrideEnabled(checked === true)} /><span>Usar precio personalizado</span></label>
+          <div className="space-y-2"><Label htmlFor="override-price">Precio particular</Label><Input type="number" min={0} step="any" id="override-price" value={overridePrice} disabled={!overrideEnabled || overrideBusy} onChange={event => setOverridePrice(event.target.value)}/>{overrideEnabled && parsedOverride === null && <p className="text-xs text-destructive">Ingresá un precio válido, mayor o igual a 0.</p>}</div>
+          {!overrideEnabled && <p className="text-sm text-muted-foreground">Se usará el precio por fórmula de la lista cuando guardes.</p>}{overrideError && <p role="alert" className="text-sm text-destructive">No se confirmó el precio. Conservamos los cambios ingresados.</p>}</> : <dl className="grid grid-cols-2 gap-3 rounded-md border p-3">{[["Costo base",overrideRow.base_cost.toLocaleString("es-AR",{style:"currency",currency:"ARS"})],["Marca",overrideRow.brand],["Modelo",overrideRow.model],["Categoría",overrideRow.category],["Unidad",overrideRow.unit],["Estado",overrideRow.needs_recalculation ? "Pendiente de recálculo" : "Actualizado"]].map(([label,value]) => <div key={label}><dt className="text-xs text-muted-foreground">{label}</dt><dd className="break-words text-sm">{value || "—"}</dd></div>)}{overrideRow.attributes && <div className="col-span-2"><dt className="text-xs text-muted-foreground">Atributos</dt><dd className="break-words text-sm">{overrideRow.attributes}</dd></div>}</dl>}
+        </div>}
+      </EntityDialog>
+      <UnsavedChangesDialog open={overrideGuard.confirmOpen} onOpenChange={overrideGuard.setConfirmOpen} onDiscard={overrideGuard.discard}/>
+      <UnsavedChangesDialog open={configConfirm} onOpenChange={setConfigConfirm} onDiscard={() => { setConfigConfirm(false); onOpenChange(false); }}/>
+    </>
   );
 }

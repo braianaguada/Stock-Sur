@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import type { ColumnDef, VisibilityState } from "@tanstack/react-table";
 import { AppLayout } from "@/components/AppLayout";
 import { CompanyAccessNotice } from "@/components/common/CompanyAccessNotice";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { ConfirmDeleteDialog } from "@/components/common/ConfirmDeleteDialog";
 import { DataTablePagination } from "@/components/data-table/DataTablePagination";
 import { Button } from "@/components/ui/button";
@@ -85,7 +86,8 @@ const BASE_COLUMN_OPTIONS: Array<{ id: keyof typeof DEFAULT_BASE_COLUMN_VISIBILI
 ];
 
 export default function PriceListsPage() {
-  const { currentCompany, user } = useAuth();
+  const { currentCompany, user, roles, companyRoleCodes, companyPermissionCodes } = useAuth();
+  const canEditPrices = roles.includes("superadmin") || roles.includes("admin") || companyRoleCodes.includes("admin") || companyPermissionCodes.includes("price_lists.edit");
   const preferenceScope = tablePreferenceScope("price-lists", currentCompany?.id, user?.id);
   const { settings: companySettings } = useCompanyBrand();
   const navigate = useNavigate();
@@ -111,7 +113,9 @@ export default function PriceListsPage() {
   const [quickListHydratedKey, setQuickListHydratedKey] = useState<string | null>(null);
   const [detailDialogOpen, setDetailDialogOpen] = useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [recalculateTarget, setRecalculateTarget] = useState<{ id: string; name: string; pending: number } | null>(null);
   const [selectedListId, setSelectedListId] = useState<string | null>(null);
+  useEffect(() => { setDetailDialogOpen(false); setCreateDialogOpen(false); setDeleteDialogOpen(false); setSelectedListId(null); setRecalculateTarget(null); }, [preferenceScope]);
   const [detailTab, setDetailTab] = useState("products");
   const [baseColumnsOpen, setBaseColumnsOpen] = useState(false);
   const [detailColumnsOpen, setDetailColumnsOpen] = useState(false);
@@ -273,20 +277,15 @@ export default function PriceListsPage() {
     setDetailPage(1);
   }, [detailSearch, detailPageSize]);
 
-  useEffect(() => {
-    if (!selectedList) {
-      setConfigDraft(null);
-      return;
-    }
-
-    setConfigDraft({
-      name: selectedList.name,
-      description: selectedList.description ?? "",
-      flete_pct: String(selectedList.flete_pct ?? 0),
-      utilidad_pct: String(selectedList.utilidad_pct ?? 0),
-      impuesto_pct: String(selectedList.impuesto_pct ?? 0),
-    });
-  }, [selectedList]);
+  const { id: configId, name: configName, description: configDescription, flete_pct: configFreight, utilidad_pct: configMarkup, impuesto_pct: configTax } = selectedList ?? {};
+  const selectedConfig = useMemo(() => configId ? {
+    name: configName ?? "",
+    description: configDescription ?? "",
+    flete_pct: String(configFreight ?? 0),
+    utilidad_pct: String(configMarkup ?? 0),
+    impuesto_pct: String(configTax ?? 0),
+  } : null, [configId, configName, configDescription, configFreight, configMarkup, configTax]);
+  useEffect(() => setConfigDraft(selectedConfig), [selectedConfig, detailDialogOpen]);
 
   const highlightedListId = useMemo(
     () =>
@@ -396,7 +395,7 @@ export default function PriceListsPage() {
     { accessorKey: "pending_items_count", header: "Pendientes", meta: { className: "text-right", cellClassName: "text-right tabular-nums" } },
     { accessorKey: "last_recalculated_at", header: "Último recálculo", cell: ({ row }) => <span className="text-muted-foreground">{formatDateTime(row.original.last_recalculated_at)}</span> },
     { accessorKey: "status", header: "Estado", cell: ({ row }) => <StatusBadge tone={row.original.status === "UPDATED" ? "success" : "warning"}>{PRICE_LIST_STATUS_LABEL[row.original.status]}</StatusBadge> },
-    { id: "actions", header: "Acciones", cell: ({ row }) => <RowActions><RowActionButton label="Ver lista" tone="view" data-ux-control="prices.list" onClick={() => openListDetail(row.original.id)}><Eye className="h-4 w-4" /></RowActionButton><RowActionButton label="Recalcular" tone="edit" data-ux-control="prices.recalculate" disabled={recalculateMutation.isPending} onClick={() => { setSelectedListId(row.original.id); recalculateMutation.mutate(row.original.id); }}><RefreshCcw className="h-4 w-4" /></RowActionButton></RowActions> },
+    { id: "actions", header: "Acciones", cell: ({ row }) => <RowActions><RowActionButton label="Ver lista" tone="view" data-ux-control="prices.list" onClick={() => openListDetail(row.original.id)}><Eye className="h-4 w-4" /></RowActionButton>{canEditPrices && <RowActionButton label="Recalcular" tone="edit" data-ux-control="prices.recalculate" disabled={recalculateMutation.isPending} onClick={() => setRecalculateTarget({ id: row.original.id, name: row.original.name, pending: row.original.pending_items_count })}><RefreshCcw className="h-4 w-4" /></RowActionButton>}</RowActions> },
   ];
 
   const clearQueryItem = () => {
@@ -428,7 +427,7 @@ export default function PriceListsPage() {
               <Button data-ux-control="prices.quick" type="button" variant="outline" onClick={() => setQuickDialogOpen(true)} disabled={allPriceLists.length === 0}>
                 <Tags className="mr-2 h-4 w-4" /> Consulta rápida
               </Button>
-              {moduleTab === "lists" ? (
+              {moduleTab === "lists" && canEditPrices ? (
                 <Button
                   onClick={() => {
                     setCreateForm(DEFAULT_PRICE_LIST_FORM);
@@ -504,6 +503,7 @@ export default function PriceListsPage() {
             </Collapsible>
             <Card className="min-w-0 border-0 bg-transparent shadow-none md:border md:border-border/70 md:bg-card">
               <BasePricesTable
+                canEdit={canEditPrices}
                 rows={pagedBaseRows}
                 hasFilters={Boolean(baseSearch || stockFilter !== "all")}
                 isLoading={baseQuery.isLoading}
@@ -569,7 +569,7 @@ export default function PriceListsPage() {
       </PageContainer>
 
       <PriceListCreateDialog
-        open={createDialogOpen}
+        open={createDialogOpen && canEditPrices}
         form={createForm}
         isSaving={createListMutation.isPending}
         onOpenChange={setCreateDialogOpen}
@@ -594,6 +594,7 @@ export default function PriceListsPage() {
       />
 
       <PriceListDetailDialog
+        canEdit={canEditPrices}
         open={detailDialogOpen}
         selectedList={selectedList}
         selectedListHistory={selectedListHistory}
@@ -630,15 +631,15 @@ export default function PriceListsPage() {
         onResetProductColumns={() => setDetailColumnVisibility(DEFAULT_DETAIL_COLUMN_VISIBILITY)}
         onConfigDraftChange={setConfigDraft}
         onSaveConfig={() => {
-          if (!selectedListId || !configDraft) return;
+          if (!canEditPrices || !selectedListId || !configDraft) return;
           updateListConfigMutation.mutate({ form: configDraft, priceListId: selectedListId });
         }}
         onRecalculate={() => {
-          if (!selectedListId) return;
-          recalculateMutation.mutate(selectedListId);
+          if (!canEditPrices || !selectedList) return;
+          setRecalculateTarget({ id: selectedList.id, name: selectedList.name, pending: selectedList.pending_items_count });
         }}
         onUpdateProductOverride={async (itemId, values) => {
-          if (!selectedListId) throw new Error("Seleccioná una lista");
+          if (!canEditPrices || !selectedListId) throw new Error("No tenés permiso para modificar esta lista");
           await updateProductOverrideMutation.mutateAsync({
             itemId,
             priceListId: selectedListId,
@@ -650,8 +651,15 @@ export default function PriceListsPage() {
         onDelete={() => setDeleteDialogOpen(true)}
       />
 
+      <AlertDialog open={Boolean(recalculateTarget) && canEditPrices} onOpenChange={open => { if (!open) setRecalculateTarget(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader><AlertDialogTitle>Recalcular lista de precios</AlertDialogTitle><AlertDialogDescription>{recalculateTarget ? `${recalculateTarget.name}: hay ${recalculateTarget.pending} productos pendientes según la última consulta. Se aplicará la configuración guardada; los precios personalizados se conservan.` : ""}</AlertDialogDescription></AlertDialogHeader>
+          <AlertDialogFooter><AlertDialogCancel>Cancelar</AlertDialogCancel><AlertDialogAction disabled={recalculateMutation.isPending} onClick={() => { if (recalculateTarget && canEditPrices && !recalculateMutation.isPending) recalculateMutation.mutate(recalculateTarget.id); }}>Confirmar recálculo</AlertDialogAction></AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
       <ConfirmDeleteDialog
-        open={deleteDialogOpen}
+        open={deleteDialogOpen && canEditPrices}
         onOpenChange={setDeleteDialogOpen}
         title="Eliminar lista de precios"
         description={
@@ -662,7 +670,7 @@ export default function PriceListsPage() {
         confirmLabel="Eliminar lista"
         isPending={deleteListMutation.isPending}
         onConfirm={() => {
-          if (!selectedListId) return;
+          if (!canEditPrices || !selectedListId) return;
           deleteListMutation.mutate(selectedListId, {
             onSuccess: () => {
               setDeleteDialogOpen(false);

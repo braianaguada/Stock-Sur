@@ -309,6 +309,26 @@ describe("SettlementsPage", () => {
     expect(screen.getByText("Cliente nuevo")).toBeInTheDocument();
   });
 
+  it("edits an existing draft line without duplicating its identity and cancels without changing it", async () => {
+    mocks.fetchSettlementLines.mockResolvedValue({
+      incomeLines: [incomeLine({ id: "income-edit", customer_name: "Cliente original", cash_amount: 100, other_amount: 20 })],
+      expenseLines: [],
+    });
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Editar ingreso" }));
+    expect(screen.getByLabelText("Cliente ingreso")).toHaveValue("Cliente original");
+    fireEvent.change(screen.getByLabelText("Cliente ingreso"), { target: { value: "Cliente corregido" } });
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(screen.getByText("Cliente original")).toBeInTheDocument();
+    expect(mocks.saveSettlementDraft).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Editar ingreso" }));
+    fireEvent.change(screen.getByLabelText("Cliente ingreso"), { target: { value: "Cliente corregido" } });
+    fireEvent.click(screen.getByRole("button", { name: "Guardar cambios" }));
+    await waitFor(() => expect(mocks.saveSettlementDraft).toHaveBeenCalledWith(expect.objectContaining({
+      incomeLines: [expect.objectContaining({ id: "income-edit", customer_name: "Cliente corregido", cash_amount: "100", other_amount: "20" })],
+    })), { timeout: 2000 });
+  });
+
   it("keeps the tables visible while an added line is being saved", async () => {
     let finishSave: (() => void) | undefined;
     mocks.saveSettlementDraft.mockImplementation(() => new Promise<void>((resolve) => {

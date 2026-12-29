@@ -7,7 +7,7 @@ import { queryKeys } from "@/lib/query-keys";
 type Query = { queryKey: readonly unknown[]; enabled: boolean; queryFn: () => Promise<unknown> };
 const state = vi.hoisted(() => ({
   queries: [] as Query[],
-  results: new Map<string, { data?: unknown; error?: unknown }>(),
+  results: new Map<string, { data?: unknown; error?: unknown; isPending?: boolean; refetch?: ReturnType<typeof vi.fn> }>(),
   rpc: vi.fn(),
   filters: [] as [string, unknown][],
 }));
@@ -82,6 +82,18 @@ describe("server document pagination", () => {
     expect(renderData({ page: 2 }).result.current.documents).toEqual([]);
     state.queries = []; renderData({ currentCompanyId: null });
     expect(state.queries.every(q => !q.enabled)).toBe(true);
+  });
+  it("propagates line loading and failures independently from history", () => {
+    const linesError = new Error("503 lines"); const refetchLines = vi.fn(); const refetchHeader = vi.fn();
+    state.results.set(JSON.stringify(queryKeys.documents.detail("company-a", "selected")), { data: { id: "selected" }, refetch: refetchHeader });
+    state.results.set(JSON.stringify(queryKeys.documents.lines("company-a", "selected")), { isPending: true, refetch: refetchLines });
+    expect(renderData({ selectedDocId: "selected" }).result.current.detailLoading).toBe(true);
+    state.results.set(JSON.stringify(queryKeys.documents.lines("company-a", "selected")), { error: linesError, refetch: refetchLines });
+    const { result } = renderData({ selectedDocId: "selected" });
+    expect(result.current.detailError).toBe(linesError);
+    expect(result.current.historyError).toBeUndefined();
+    void result.current.refetchDetail();
+    expect(refetchLines).toHaveBeenCalledOnce(); expect(refetchHeader).toHaveBeenCalledOnce();
   });
   it("propagates request failures instead of showing a partial history", async () => {
     const error = new Error("Connection interrupted");

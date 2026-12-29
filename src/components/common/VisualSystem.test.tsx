@@ -31,6 +31,11 @@ describe("visual system components", () => {
     expect(screen.getByText("A rendir")).toBeInTheDocument();
   });
 
+  it("uses compact mobile typography for full-sized operational amounts", () => {
+    render(<MetricCard label="Total vendido" value={15822000} />);
+    expect(screen.getByText("$ 15.822.000,00")).toHaveClass("max-sm:text-sm");
+  });
+
   it("applies the shared metric tone and vertically centers metric content", () => {
     render(<MetricCard label="Alertas" value={3} format="plain" tone="warning" icon={<span data-testid="warning-icon">!</span>} />);
 

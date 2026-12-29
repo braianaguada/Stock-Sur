@@ -93,7 +93,7 @@ export function QuickPriceConsultationDialog({
               </Select></div>
               <div className="min-w-0 space-y-1">
                 <label className="text-xs font-medium" htmlFor="quick-product-search">Producto</label>
-                <ClearableSearchInput id="quick-product-search" value={search} onValueChange={setSearch}
+                <ClearableSearchInput autoFocus id="quick-product-search" value={search} onValueChange={setSearch}
                   placeholder="Código, nombre, marca o modelo" aria-label="Buscar producto para consultar" />
               </div>
             </div>

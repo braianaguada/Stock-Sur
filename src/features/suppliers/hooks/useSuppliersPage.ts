@@ -328,16 +328,16 @@ export function useSuppliersPage({
 
   const deleteMutation = useMutation({
     mutationFn: async (supplierId: string) => {
-      if (!companyId) throw new Error("Necesitas una empresa activa para eliminar proveedores.");
+      if (!companyId) throw new Error("Necesitás una empresa activa para desactivar proveedores.");
       await deleteSupplier(companyId, supplierId);
     },
     onSuccess: async () => {
       await invalidateSupplierQueries(qc, companyId!);
-      toast({ title: "Proveedor eliminado" });
+      toast({ title: "Proveedor desactivado" });
     },
     onError: (error: unknown) => {
       toast({
-        title: "No se pudo eliminar el proveedor",
+        title: "No se pudo desactivar el proveedor",
         description: error instanceof Error ? error.message : "Error desconocido",
         variant: "destructive",
       });

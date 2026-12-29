@@ -33,7 +33,6 @@ function ImportWorkspace() {
     importMutation,
     mapping,
     notes,
-    previewData,
     priceLists,
     reset,
     selectedPriceListId,
@@ -173,7 +172,7 @@ function ImportWorkspace() {
               <CardDescription>{validRows.length} válidas · {issues.length} con errores · {emptyCount} vacías. Se importarán únicamente las filas válidas de la lista seleccionada.</CardDescription>
             </CardHeader>
             <CardContent className="max-h-[60vh] overflow-auto p-0">
-              <ImportsPreviewTable rows={previewData} />
+              <ImportsPreviewTable rows={validRows} />
               {issues.length > 0 && <div className="space-y-2 border-t p-4" role="alert">
                 <h3 className="font-medium">Filas excluidas ({issues.length})</h3>
                 <p className="text-sm text-muted-foreground">Corregí el archivo si querés incluirlas. Los números corresponden a las filas detectadas a partir del encabezado.</p>

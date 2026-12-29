@@ -6,7 +6,7 @@ import type { DocLineRow, DocRow } from "../types";
 import type { DocumentVatDisplay } from "../lib/presentation";
 import { DocumentsPreviewDialog } from "./DocumentsPreviewDialog";
 
-function renderPreview(docType: DocRow["doc_type"], canPrint = true, trackVat = false, unpriced = false) {
+function renderPreview(docType: DocRow["doc_type"], canPrint = true, trackVat = false, unpriced = false, overrides: Partial<ComponentProps<typeof DocumentsPreviewDialog>> = {}) {
   const document: DocRow = {
     id: "preview-document", doc_type: docType, status: "BORRADOR", point_of_sale: 9,
     document_number: null, issue_date: "2026-10-17", customer_id: null,
@@ -24,6 +24,7 @@ function renderPreview(docType: DocRow["doc_type"], canPrint = true, trackVat = 
     canPrintDocument: canPrint, onOpenPrint: vi.fn(), onDownloadPdf: vi.fn(),
     onDuplicateDocument: vi.fn(), isDuplicatingDocument: false, canDuplicateDocument: true,
     canRegisterInCash: false, isRegisteredInCash: false, onRegisterInCash: vi.fn(),
+    ...overrides,
   };
   function ControlledPreview() {
     const [value, setValue] = useState<DocumentVatDisplay>("detailed");
@@ -34,6 +35,40 @@ function renderPreview(docType: DocRow["doc_type"], canPrint = true, trackVat = 
 }
 
 describe("DocumentsPreviewDialog compact layout", () => {
+  it("distinguishes incomplete loading and disables output actions until products arrive", () => {
+    renderPreview("PRESUPUESTO", true, true, false, { detailLoading: true });
+    expect(screen.getByText("Cargando documento y productos")).toBeVisible();
+    expect(screen.queryByText("Sin productos para mostrar")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Abrir impresion" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Descargar PDF" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Duplicar" })).toBeDisabled();
+  });
+  it("shows retriable detail failures, not an empty document, and allows returning", () => {
+    const retry = vi.fn(); const close = vi.fn();
+    renderPreview("REMITO", true, true, false, { detailError: "Sin conexión", onRetryDetail: retry, onOpenChange: close });
+    expect(screen.getByRole("alert")).toHaveTextContent("No se pudo cargar el documento completo");
+    expect(screen.queryByText("Producto demo")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
+    expect(retry).toHaveBeenCalledOnce();
+    fireEvent.click(screen.getByRole("button", { name: "Volver" }));
+    expect(close).toHaveBeenCalledWith(false);
+  });
+  it("isolates history errors from the complete document and allows retry", () => {
+    const retry = vi.fn();
+    renderPreview("PRESUPUESTO", true, true, false, { historyError: "Sin conexión", onRetryHistory: retry });
+    expect(screen.getByRole("button", { name: "Abrir impresion" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("tab", { name: "Historial" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("No se pudo cargar el historial");
+    fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
+    expect(retry).toHaveBeenCalledOnce();
+  });
+  it("opens editing only for authorized drafts and reports cash status only for emitted remitos", () => {
+    const edit = vi.fn();
+    renderPreview("PRESUPUESTO", true, true, false, { canEditDraft: true, onEditDraft: edit });
+    fireEvent.click(screen.getByRole("button", { name: "Editar borrador" }));
+    expect(edit).toHaveBeenCalledWith(expect.objectContaining({ doc_type: "PRESUPUESTO", status: "BORRADOR" }));
+    expect(screen.queryByRole("button", { name: "Registrar en Caja" })).not.toBeInTheDocument();
+  });
   it("toggles detailed and compact presentation without changing the document total", () => {
     const props = renderPreview("PRESUPUESTO", true, true);
     expect(screen.getByText("IVA 21%")).toBeVisible();

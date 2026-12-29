@@ -5,13 +5,19 @@ import { StatusBadge, PrimaryCell, MoneyCell } from "@/components/common/VisualS
 import { DataTable } from "@/components/data-table/DataTable";
 import { RowActionButton, RowActions } from "@/components/common/RowActions";
 import { QUOTE_STATUS_LABELS } from "@/features/quotes/constants";
-import { businessDateFromTimestamp } from "@/lib/formatters";
+import { businessDateFromTimestamp, formatBusinessDate } from "@/lib/formatters";
 import type { QuoteListRow } from "@/features/quotes/types";
 
 type QuotesTableProps = {
   quotes: QuoteListRow[];
   isLoading: boolean;
-  onView: (quote: QuoteListRow) => void;
+  isError: boolean;
+  hasSearch: boolean;
+  exportingId: string | null;
+  canExport: boolean;
+  canDelete: boolean;
+  onRetry: () => void;
+  onView: (quote: QuoteListRow, trigger: HTMLButtonElement) => void;
   onExport: (quote: QuoteListRow) => void;
   onDelete: (quote: QuoteListRow) => void;
 };
@@ -19,6 +25,11 @@ type QuotesTableProps = {
 export function QuotesTable({
   quotes,
   isLoading,
+  isError,
+  hasSearch,
+  exportingId,
+  canExport, canDelete,
+  onRetry,
   onView,
   onExport,
   onDelete,
@@ -67,7 +78,7 @@ export function QuotesTable({
       header: () => "Fecha",
       cell: ({ row }) => (
         <span className="text-sm text-muted-foreground">
-          {businessDateFromTimestamp(row.original.created_at)}
+          {formatBusinessDate(businessDateFromTimestamp(row.original.created_at))}
         </span>
       ),
     },
@@ -76,29 +87,32 @@ export function QuotesTable({
       header: () => "Acciones",
       cell: ({ row }) => (
         <RowActions>
-          <RowActionButton label="Ver presupuesto" tone="view" onClick={() => onView(row.original)}>
+          <RowActionButton id={`quote-view-${row.original.id}`} label={`Ver presupuesto #${row.original.quote_number}`} tone="view" onClick={(event) => onView(row.original,event.currentTarget)}>
             <Eye className="h-4 w-4" />
           </RowActionButton>
-          <RowActionButton label="Descargar PDF" onClick={() => onExport(row.original)}>
+          {canExport ? <RowActionButton label={`Preparar PDF #${row.original.quote_number}`} disabled={Boolean(exportingId)} onClick={() => onExport(row.original)}>
             <FileDown className="h-4 w-4" />
-          </RowActionButton>
-          <RowActionButton label="Eliminar presupuesto" tone="danger" onClick={() => onDelete(row.original)}>
+          </RowActionButton> : null}
+          {canDelete ? <RowActionButton label={`Eliminar presupuesto #${row.original.quote_number}`} tone="danger" onClick={() => onDelete(row.original)}>
             <Trash2 className="h-4 w-4 text-destructive" />
-          </RowActionButton>
+          </RowActionButton> : null}
         </RowActions>
       ),
       meta: {
         className: "min-w-[136px] text-right",
       },
     },
-  ], [onDelete, onExport, onView]);
+  ], [canDelete, canExport, exportingId, onDelete, onExport, onView]);
 
   return (
     <DataTable tableId="quotes-list" pattern="list" mobile={{primary:"customer_name",labels:{"quote_number":"Número","status":"Estado","total":"Total","created_at":"Fecha"}}}
       columns={columns}
       data={quotes}
       isLoading={isLoading}
-      emptyMessage="No hay presupuestos"
+      errorMessage={isError ? "No se pudieron cargar los presupuestos." : undefined}
+      onRetry={onRetry}
+      getRowId={quote => quote.id}
+      emptyMessage={hasSearch ? "No hay presupuestos que coincidan con la búsqueda." : "No hay presupuestos."}
     />
   );
 }

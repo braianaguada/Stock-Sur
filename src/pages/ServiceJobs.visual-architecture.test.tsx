@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ServiceJobListItem } from "@/features/service-jobs/types";
@@ -95,6 +95,17 @@ describe("ServiceJobsPage visual architecture", () => {
     expect(screen.getAllByText("Ana Técnica").length).toBeGreaterThan(0);
   });
 
+  it("offers the same actions inside the mobile job card, editing and closing the exact selected job", () => {
+    render(<MemoryRouter><ServiceJobsPage /></MemoryRouter>);
+    const card = within(screen.getByTestId("service-job-mobile-list"));
+    fireEvent.click(card.getByRole("button", { name: "Editar" }));
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Título" })).toHaveValue(job.title);
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(card.getByRole("button", { name: "Archivar" })).toBeInTheDocument();
+    expect(card.getByRole("button", { name: job.deleteBlockedReason })).toBeDisabled();
+  });
   it("explains an empty filter result and restores the active list", () => {
     render(<MemoryRouter><ServiceJobsPage /></MemoryRouter>);
 

@@ -119,7 +119,7 @@ export default function ServiceDocumentsPage() {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useScopedTablePreference(preferences, "page-size", 10, isOneOf(SERVICE_PAGE_SIZE_OPTIONS));
 
-  const { customers, documents, selectedDocument, selectedLines, selectedAttachments, selectedEvents, eventUserNamesById, isLoading, documentsError, refetchDocuments, isDetailLoading, detailError } = useServiceDocuments({
+  const { customers, documents, selectedDocument, selectedLines, selectedAttachments, selectedEvents, eventUserNamesById, isLoading, documentsError, refetchDocuments, isDetailLoading, detailError, refetchDetail } = useServiceDocuments({
     companyId: currentCompany?.id ?? null,
     search: deferredSearch,
     status,
@@ -617,7 +617,7 @@ export default function ServiceDocumentsPage() {
     toast({ title: "Link revocado" });
   };
 
-  const previewDocument = selectedDocument ?? null;
+  const previewDocument = !isDetailLoading && !detailError && selectedDocument?.id === previewDocumentId ? selectedDocument : null;
   const previewLines = selectedLines;
   const renderDocumentActions = (document: ServiceDocument) => (
     <RowActions>
@@ -864,7 +864,7 @@ export default function ServiceDocumentsPage() {
               </Button>
             </div>
           </DialogHeader>
-          {!detailReady ? <div role={detailError ? "alert" : "status"} className="p-6 text-center text-sm">{detailError ? "No se pudo cargar el borrador completo. Cerrá y volvé a abrirlo para reintentar." : "Cargando borrador…"}</div> : <div className="grid gap-2 px-4 pb-2">
+          {!detailReady ? <div role={detailError ? "alert" : "status"} className="p-6 text-center text-sm">{detailError ? "No se pudo cargar el borrador completo." : "Cargando borrador…"}{detailError && <Button type="button" variant="outline" className="ml-2" onClick={() => void refetchDetail()}>Reintentar</Button>}</div> : <div className="grid gap-2 px-4 pb-2">
             <section className="rounded-xl border border-border/70 bg-card/60 p-3 shadow-sm">
               <div className="grid gap-2.5 md:grid-cols-5">
                 <div className="space-y-1 md:col-span-2">
@@ -1110,6 +1110,10 @@ export default function ServiceDocumentsPage() {
         </DialogContent>
       </Dialog>
       <ServiceDocumentPreviewDialog
+        key={previewDocumentId ?? "closed"}
+        loading={isDetailLoading}
+        error={Boolean(detailError)}
+        onRetry={() => void refetchDetail()}
         open={Boolean(previewDocumentId)}
         onClose={() => setPreviewDocumentId(null)}
         previewDocument={previewDocument}
@@ -1118,7 +1122,7 @@ export default function ServiceDocumentsPage() {
         selectedEvents={selectedEvents}
         eventUserNamesById={eventUserNamesById}
         settings={settings}
-        onOpenPrint={(document) => void openServicePrint(document)}
+        onOpenPrint={canPrintServiceDocuments ? (document) => void openServicePrint(document) : undefined}
       />
       <ServiceQuoteAiAssistantDialog
         open={aiAssistantOpen}
