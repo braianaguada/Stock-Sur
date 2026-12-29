@@ -58,6 +58,8 @@ async function mockContext(browser,variant){
     savedLines=args.p_lines.map((line,i)=>({...line,id:'line-'+i,document_id:docId}));payload=docId;break;
    }
    case 'documents':{const selected=docs.find(d=>u.searchParams.get('id')==='eq.'+d.id);payload=r.headers().accept?.includes('vnd.pgrst.object')?(selected??null):(selected?[selected]:docs);break;}
+   case 'cash_sales':payload=[{id:'qa-sale',document_id:remitoId,sold_at:'2026-12-28T14:00:00Z',amount_total:121,payment_method:'EFECTIVO_REMITO',receipt_kind:'REMITO',receipt_reference:null,status:'REGISTRADA',business_date:'2026-12-28'}];break;
+   case 'cash_expenses':case 'cash_adjustments':payload=[];break;
    case 'document_lines':payload=savedLines.map(line=>({...line,document_id:u.searchParams.get('document_id')?.slice(3)}));break;
    case 'document_events':payload=[];break;
    case 'transition_document_status':if(stored)stored.status=r.postDataJSON().p_target_status;payload=null;break;
@@ -90,6 +92,11 @@ const assert=require('node:assert/strict');
   const search=page.getByRole('textbox',{name:'Buscar documentos'});
   await page.goto(origin+'/documents',{waitUntil:'domcontentloaded'});
   await search.waitFor({timeout:20000}).catch(async e=>{ console.error('UI:',page.url(),(await page.locator('body').innerText()).slice(0,1200),errors); throw e; });
+  const budgetResponse=page.waitForResponse(response=>response.url().includes('/rpc/list_documents_page')&&response.request().postDataJSON()?.p_search==='PRESUPUESTO-0007-00000566.pdf');
+  await search.fill('PRESUPUESTO-0007-00000566.pdf');
+  await budgetResponse;
+  await page.getByText('0007-00000566',{exact:true}).filter({visible:true}).waitFor({timeout:10000});
+  assert(listRequests.some(r=>r.p_search==='PRESUPUESTO-0007-00000566.pdf'&&r.p_page===1));
   await search.fill('0007-00000567');
   await page.getByText('0007-00000567',{exact:true}).filter({visible:true}).waitFor({timeout:10000});
   await page.waitForFunction(()=>!Array.from(document.querySelectorAll('td,p')).some(x=>x.textContent==='0007-00000566'&&x.getClientRects().length));
@@ -130,7 +137,22 @@ const assert=require('node:assert/strict');
   assert.equal(outputRequests.length,2);
   assert.equal(errors.length,0);
   assert(!writeResources.some(resource=>!['list_documents_page','documents_page_cash_usage','get_remito_workflow_capability','get_remito_return_status','get_stock_overview','list_document_salespeople','list_items_page','list_pricing_items_page'].includes(resource)&&/save|insert|update|issue|register|delete|approve|cancel/.test(resource)));
-  results.push({viewport,search:true,printRequests:2,popupBlockedFeedback:true,nativeDownload:downloaded.suggestedFilename(),f5DetailRecovery:true,pdf503Feedback:true,pageErrors:errors});
+  await page.goto(origin+'/cash?date=2026-12-28&view=1',{waitUntil:'domcontentloaded'});
+  const excelTrigger=page.getByRole('button',{name:'Excel del día',exact:true});
+  await excelTrigger.waitFor({timeout:15000});
+  await excelTrigger.click();
+  const excelPromise=page.waitForEvent('download');
+  await page.getByRole('dialog').getByRole('button',{name:'Excel del día',exact:true}).click();
+  const excel=await excelPromise;
+  assert.equal(excel.suggestedFilename(),'Caja-2026-12-28.xlsx');
+  const bytes=fs.readFileSync(await excel.path());
+  assert.equal(bytes.subarray(0,2).toString(),'PK');
+  const XLSX=require('xlsx');const workbook=XLSX.read(bytes,{type:'buffer'});
+  assert.deepEqual(XLSX.utils.sheet_to_json(workbook.Sheets.Caja,{header:1})[1],['REMITO','X',7,567,121,'EFECT REM']);
+  assert(!writeResources.some(resource=>/get_or_create_cash_closure|save|insert|update|issue|register|delete|approve|cancel/.test(resource)));
+  assert(!await page.evaluate(()=>window.__qaPickerCalled));
+  assert.equal(errors.length,0);
+  results.push({viewport,search:true,printRequests:2,popupBlockedFeedback:true,nativeDownload:downloaded.suggestedFilename(),nativeExcel:excel.suggestedFilename(),f5DetailRecovery:true,pdf503Feedback:true,pageErrors:errors});
   await ctx.close();
  }
  console.log(JSON.stringify(results,null,2));
