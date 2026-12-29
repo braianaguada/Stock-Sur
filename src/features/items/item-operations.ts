@@ -30,29 +30,22 @@ export function previewListPrice(row: ItemListSnapshot, cost: number, config: Pr
 }
 
 // Keep the client-generated movement id across ambiguous network failures.
-// The existing unique primary key makes retries safe without a new schema.
+// The RPC validates identity and permissions and preserves the FIFO trigger.
 export type StockEntryAttempt = { id: string; companyId: string; itemId: string; userId: string; quantity: number };
 
 export async function registerItemStockEntry(attempt: StockEntryAttempt, unit: string) {
   if (attempt.quantity <= 0) throw new Error("Ingresá una cantidad positiva");
   validateSaleQuantity(attempt.quantity, unit);
-  const matches = async () => {
-    const { data, error } = await supabase.from("stock_movements")
-      .select("id, item_id, company_id, quantity, type, created_by")
-      .eq("company_id", attempt.companyId).eq("id", attempt.id).maybeSingle();
-    if (error) throw error;
-    if (!data) return false;
-    if (data.item_id !== attempt.itemId || data.type !== "IN" || Number(data.quantity) !== attempt.quantity || data.created_by !== attempt.userId) {
-      throw new Error("La operación existente no coincide. Revisá sus movimientos.");
-    }
-    return true;
-  };
-  if (await matches()) return;
-  const { error } = await supabase.from("stock_movements").insert({
-    id: attempt.id, company_id: attempt.companyId, item_id: attempt.itemId,
-    type: "IN", quantity: attempt.quantity, created_by: attempt.userId, reference: "Entrada desde ficha de ítem",
+  const { data, error } = await supabase.rpc("register_item_stock_entry_atomic", {
+    p_company_id: attempt.companyId, p_item_id: attempt.itemId,
+    p_operation_id: attempt.id, p_quantity: attempt.quantity,
   });
-  if (error && !await matches()) throw error;
+  if (error) throw error;
+  if (!data || data.id !== attempt.id || data.company_id !== attempt.companyId
+      || data.item_id !== attempt.itemId || Number(data.quantity) !== attempt.quantity
+      || data.created_by !== attempt.userId || data.type !== "IN") {
+    throw new Error("La operación existente no coincide. Revisá sus movimientos.");
+  }
 }
 
 

@@ -1,5 +1,5 @@
 import { normalizeSaleUnit } from "@/lib/stock-quantity";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useRef } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import type { VisibilityState } from "@tanstack/react-table";
 import { supabase } from "@/integrations/supabase/client";
@@ -34,6 +34,8 @@ import { FilterToolbar, PageContainer, PageHeader } from "@/components/ui/page";
 import { Card } from "@/components/ui/card";
 import { DataTablePagination } from "@/components/data-table/DataTablePagination";
 import { ItemOperationsDialog } from "@/features/items/components/ItemOperationsDialog";
+import { InitialOperationsFields } from "@/features/items/components/InitialOperationsFields";
+import { loadItemCreationAttempt, saveCompleteItem } from "@/features/items/complete-item";
 import { ItemFormDialog } from "@/features/items/components/ItemFormDialog";
 import {
   ItemsDataTable,
@@ -118,6 +120,10 @@ export default function ItemsPage() {
   const newItemDraftStorageKey = currentCompany && user
     ? `${NEW_ITEM_DRAFT_KEY}:${user.id}:${currentCompany.id}`
     : null;
+  const attemptKey = newItemDraftStorageKey ? newItemDraftStorageKey+"::pending-operation" : null;
+  const activeScope = useRef(newItemDraftStorageKey);
+  const runningSave = useRef(false);
+  activeScope.current = newItemDraftStorageKey;
   const itemTableColumnsStorageKey = `${ITEM_TABLE_COLUMNS_KEY}:${user?.id ?? "anonymous"}:${currentCompany?.id ?? "no-company"}`;
   const priceRoundingConfig = useMemo(() => ({
     enabled: companySettings.price_rounding_enabled,
@@ -136,18 +142,27 @@ export default function ItemsPage() {
     setDiscardOpen(false);
     setBulkAction(null);
     if (!newItemDraftStorageKey) return;
+    try {
+      const pending = loadItemCreationAttempt(attemptKey);
+      if (pending) {
+        setForm({...createItemForm(), ...pending.form});
+        setDialogOpen(true);
+        setDraftHydratedKey(newItemDraftStorageKey);
+        return;
+      }
+    } catch { /* A corrupt receipt will be surfaced at the next save. */ }
     const raw = sessionStorage.getItem(newItemDraftStorageKey);
     if (raw) {
       try {
         const draft = JSON.parse(raw) as { open?: boolean; form?: typeof form };
-        if (draft.form) setForm({ ...createItemForm(), ...draft.form });
+        if (draft.form) setForm({ ...createItemForm(), ...draft.form, initial_operation_id: draft.form.initial_operation_id || crypto.randomUUID() });
         if (draft.open) setDialogOpen(true);
       } catch {
         sessionStorage.removeItem(newItemDraftStorageKey);
       }
     }
     setDraftHydratedKey(newItemDraftStorageKey);
-  }, [newItemDraftStorageKey]);
+  }, [newItemDraftStorageKey, attemptKey]);
 
   useEffect(() => {
     if (!newItemDraftStorageKey || draftHydratedKey !== newItemDraftStorageKey || editingItem) return;
@@ -312,6 +327,8 @@ export default function ItemsPage() {
         demand_monthly_estimate: Number.isFinite(monthlyEstimate) ? monthlyEstimate : null,
       };
 
+      const scope = newItemDraftStorageKey;
+      const companyId = currentCompany.id;
       if (editingItem) {
         const { data, error } = await supabase
           .from("items")
@@ -324,36 +341,27 @@ export default function ItemsPage() {
           .select("*")
           .single();
         if (error) throw error;
-        return data as Item;
+        return { item: data as Item, scope, companyId, wasCreating: false };
       } else {
-        const { data, error } = await supabase
-          .from("items")
-          .insert({
-            company_id: currentCompany.id,
-            ...payload,
-            sku,
-            is_active: true,
-          })
-          .select("*")
-          .single();
-        if (error) throw error;
-        return data as Item;
+        if (!attemptKey || !user) throw new Error("No hay una sesión válida para iniciar el alta");
+        const data = await saveCompleteItem(attemptKey,currentCompany.id,{ ...payload, sku },form);
+        return { item: data as Item, scope, companyId, wasCreating: true };
       }
     },
-    onSuccess: async (savedItem) => {
-      const wasCreating = !editingItem;
+    onSuccess: async ({ item: savedItem, scope: savedScope, companyId, wasCreating }) => {
       await Promise.all([invalidateItemQueries(qc), invalidateStockQueries(qc), invalidatePricingQueries(qc)]);
-      if (newItemDraftStorageKey && !editingItem) {
-        sessionStorage.removeItem(newItemDraftStorageKey);
+      if (savedScope && wasCreating) {
+        sessionStorage.removeItem(savedScope);
       }
+      if (activeScope.current !== savedScope) return;
       setDialogOpen(false);
       setDuplicatingSourceSku(null);
       setEditingItem(null);
       setNewAlias("");
       setIsSupplierCode(false);
     setAliasSupplierId("");
-      if (wasCreating && currentCompany) setOperationsItem({ companyId: currentCompany.id, item: savedItem });
-      toast({ title: editingItem ? "Ítem actualizado" : "Ítem creado" });
+      if (wasCreating) setOperationsItem({ companyId, item: savedItem });
+      toast({ title: wasCreating ? "Ítem creado" : "Ítem actualizado" });
     },
     onError: (e: Error) => toast({ title: "Error", description: e.message, variant: "destructive" }),
   });
@@ -507,7 +515,11 @@ export default function ItemsPage() {
     setNewAlias("");
     setIsSupplierCode(false);
     setAliasSupplierId("");
-    setForm(createItemForm());
+    try {
+      const pending = loadItemCreationAttempt(attemptKey);
+      setForm(pending ? {...createItemForm(),...pending.form} : {...createItemForm(),initial_operation_id:crypto.randomUUID()});
+      if (pending) toast({ title: "Alta pendiente", description: "Reintentá con los mismos datos para verificar o completar la operación." });
+    } catch (e) { toast({ title: "No se pudo recuperar el alta", description: (e as Error).message, variant: "destructive" }); return; }
     setDialogOpen(true);
   };
 
@@ -533,7 +545,11 @@ export default function ItemsPage() {
     setNewAlias("");
     setIsSupplierCode(false);
     setAliasSupplierId("");
-    setForm({ ...createItemForm(item), sku: "" });
+    try {
+      const pending = loadItemCreationAttempt(attemptKey);
+      if (pending) { setForm({...createItemForm(),...pending.form}); setDuplicatingSourceSku(null); toast({ title: "Alta pendiente", description: "Confirmá primero el intento anterior." }); }
+      else setForm({ ...createItemForm(item), sku: "", initial_operation_id:crypto.randomUUID() });
+    } catch (e) { toast({ title: "No se pudo recuperar el alta", description: (e as Error).message, variant: "destructive" }); return; }
     setDialogOpen(true);
   };
 
@@ -797,11 +813,16 @@ export default function ItemsPage() {
         onOpenChange={(open) => {
           if (saveMutation.isPending) return;
           if (open) { setDialogOpen(true); return; }
-          const original = createItemForm(editingItem ?? undefined);
+          const original = {...createItemForm(editingItem ?? undefined),initial_operation_id:form.initial_operation_id};
           if (JSON.stringify(form) !== JSON.stringify(original)) { setDiscardOpen(true); return; }
           closeItemForm();
         }}
-        onSubmit={() => { if (!saveMutation.isPending) saveMutation.mutate(); }}
+        onSubmit={() => {
+          if (runningSave.current || saveMutation.isPending) return;
+          runningSave.current = true;
+          saveMutation.mutate(undefined, {onSettled: () => { runningSave.current = false; }});
+        }}
+        initialOperations={!editingItem && <InitialOperationsFields companyId={currentCompany?.id ?? ""} form={form} onChange={setForm} canPrice={hasPermission("price_lists.edit") && hasPermission("price_lists.view")} rounding={priceRoundingConfig} />}
         onFormChange={setForm}
         onGenerateSku={() => setForm((prev) => ({ ...prev, sku: "" }))}
         onNewAliasChange={setNewAlias}

@@ -3,8 +3,8 @@ import { catalogOperationalMeta, previewListPrice, registerItemStockEntry, type 
 import type { CatalogPageItem } from "./catalog-page";
 import { parsePriceDraft, parseNonNegative } from "@/features/price-lists/utils";
 
-const mocks = vi.hoisted(() => ({ from: vi.fn(), lookup: vi.fn(), insert: vi.fn(), eq: vi.fn() }));
-vi.mock("@/integrations/supabase/client", () => ({ supabase: { from: mocks.from } }));
+const mocks = vi.hoisted(() => ({ rpc: vi.fn() }));
+vi.mock("@/integrations/supabase/client", () => ({ supabase: { rpc: mocks.rpc } }));
 
 const row: ItemListSnapshot = {
   price_list_id: "list", calculated_price: 20630.5, base_cost: 10000,
@@ -40,29 +40,25 @@ describe("operational price and cost previews", () => {
 });
 
 describe("item stock entry idempotency", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    const builder = { select: () => builder, eq: (...args: unknown[]) => { mocks.eq(...args); return builder; }, maybeSingle: mocks.lookup, insert: mocks.insert };
-    mocks.from.mockReturnValue(builder);
-  });
+  beforeEach(() => { vi.clearAllMocks(); });
   const found = { data: { id: "operation", item_id: "item", company_id: "company", created_by: "actor", quantity: 3, type: "IN" }, error: null };
-  it("does not insert a movement twice when retry finds the same id", async () => {
-    mocks.lookup.mockResolvedValue(found);
+  it("retries the same operation through the scoped RPC", async () => {
+    mocks.rpc.mockResolvedValue(found);
     await registerItemStockEntry(attempt, "un");
-    expect(mocks.insert).not.toHaveBeenCalled();
-    expect(mocks.eq).toHaveBeenCalledWith("company_id", "company");
-  });
-  it("recovers a lost response after commit by matching the id and payload", async () => {
-    mocks.lookup.mockResolvedValueOnce({ data: null, error: null }).mockResolvedValueOnce(found);
-    mocks.insert.mockResolvedValue({ error: new Error("network") });
     await registerItemStockEntry(attempt, "un");
-    expect(mocks.insert).toHaveBeenCalledOnce();
-    expect(mocks.insert).toHaveBeenCalledWith(expect.objectContaining({ id: attempt.id, company_id: attempt.companyId, quantity: 3, type: "IN" }));
+    expect(mocks.rpc.mock.calls[0]).toEqual(mocks.rpc.mock.calls[1]);
+    expect(mocks.rpc).toHaveBeenCalledWith("register_item_stock_entry_atomic", {p_company_id:"company",p_item_id:"item",p_operation_id:"operation",p_quantity:3});
   });
-  it("rejects a conflicting id and invalid quantity rather than inserting", async () => {
-    mocks.lookup.mockResolvedValue({ ...found, data: { ...found.data, quantity: 1 } });
+  it("preserves the same ID after a lost response", async () => {
+    mocks.rpc.mockRejectedValueOnce(new Error("network")).mockResolvedValueOnce(found);
+    await expect(registerItemStockEntry(attempt, "un")).rejects.toThrow("network");
+    await registerItemStockEntry(attempt, "un");
+    expect(mocks.rpc.mock.calls[0]).toEqual(mocks.rpc.mock.calls[1]);
+  });
+  it("rejects a conflicting id and invalid quantity without fallback", async () => {
+    mocks.rpc.mockResolvedValue({ ...found, data: { ...found.data, quantity: 1 } });
     await expect(registerItemStockEntry(attempt, "un")).rejects.toThrow("no coincide");
     await expect(registerItemStockEntry({ ...attempt, quantity: 1.5 }, "un")).rejects.toThrow("unidad entera");
-    expect(mocks.insert).not.toHaveBeenCalled();
+    expect(mocks.rpc).toHaveBeenCalledTimes(1);
   });
 });
