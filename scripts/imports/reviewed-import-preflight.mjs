@@ -21,14 +21,14 @@ create function public.is_company_member(a uuid,c uuid) returns boolean language
 create function public.has_company_permission(a uuid,c uuid,p text) returns boolean language sql stable as 'select exists(select 1 from memberships where actor=a and company_id=c and p=any(perms))';
 create table public.suppliers(id uuid primary key,company_id uuid,is_active boolean);
 create sequence sku_seq start 500;
-create table public.items(id uuid primary key default gen_random_uuid(),company_id uuid,sku text,name text,unit text,is_active boolean,created_by uuid,category text,brand text);
+create table public.items(id uuid primary key default gen_random_uuid(),company_id uuid,sku text,name text,unit text,is_active boolean,created_by uuid,category text,brand text,supplier text);
 create function seedsku() returns trigger language plpgsql as 'begin if new.sku='''' then new.sku:=nextval(''sku_seq'')::text;end if;return new;end;';
 create trigger sku before insert on public.items for each row execute function seedsku();
 create table public.item_aliases(id uuid primary key default gen_random_uuid(),company_id uuid,item_id uuid references items,alias text,is_supplier_code boolean,supplier_id uuid,created_by uuid,unique(item_id,alias));
 create table public.price_lists(id uuid primary key,company_id uuid,supplier_id uuid,name text,flete_pct numeric default 10,utilidad_pct numeric default 55,impuesto_pct numeric default 21,status text,last_recalculated_at timestamptz,last_recalculated_by uuid,updated_by uuid,updated_at timestamptz);
 create table public.price_list_versions(id uuid primary key default gen_random_uuid(),company_id uuid,price_list_id uuid,notes text,created_at timestamptz default now(),version_date date default current_date);
-create type public.match_status as enum('MATCHED','PENDING','NEW');create type public.match_reason as enum('SUPPLIER_CODE','ALIAS_TOKEN','ALIAS_CONTAINS','NONE');
-create table public.price_list_lines(id uuid primary key default gen_random_uuid(),company_id uuid,version_id uuid,supplier_code text,raw_description text,price numeric,currency text,item_id uuid,match_status public.match_status,match_reason public.match_reason);
+create type public.match_status as enum('MATCHED','PENDING','NEW');
+create table public.price_list_lines(id uuid primary key default gen_random_uuid(),company_id uuid,version_id uuid,supplier_code text,raw_description text,price numeric,currency text,item_id uuid,match_status public.match_status);
 create table public.item_pricing_base(company_id uuid,item_id uuid,base_cost numeric,updated_at timestamptz default now(),updated_by uuid,primary key(company_id,item_id));
 create table public.item_pricing_base_history(company_id uuid,item_id uuid,previous_base_cost numeric,new_base_cost numeric,changed_by uuid);
 create table public.price_list_items(company_id uuid,price_list_id uuid,item_id uuid,is_active boolean,base_cost numeric,calculated_price numeric,manual_price_enabled boolean,final_price_override numeric,flete_pct numeric,utilidad_pct numeric,impuesto_pct numeric,needs_recalculation boolean,last_calculated_at timestamptz,last_calculated_by uuid);
@@ -67,6 +67,7 @@ assert.equal(reasonReview.rows[0].item_id,item);assert.equal(reasonReview.rows[0
 const archiveArgs=[co,id(21),list,"NET_COST_PER_STOCK_UNIT","ARS","lista.csv","CSV",null,j(rows),1,review.token];
 const archived=await rpc("archive_price_list_import",archiveArgs);assert.equal(archived.total,3);assert.equal(archived.rejected,3);
 assert.equal(await one("select count(*)::int value from price_list_versions"),1);
+assert.equal(await one("select match_reason value from price_list_lines where supplier_code='001'"),"SUPPLIER_CODE");
 await assert.rejects(()=>rpc("archive_price_list_import",[co,id(30),list,"NET_COST_PER_STOCK_UNIT","ARS","otro.csv","CSV",null,j(rows),1,"stale-token"]));
 assert.equal(await one("select count(*)::int value from price_list_versions"),1);
 assert.equal(await one("select base_cost value from item_pricing_base where item_id=$1",[item]),"100");

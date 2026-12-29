@@ -25,6 +25,9 @@ alter table public.price_list_versions
   add column if not exists import_rejected_count integer,
   add column if not exists import_actor_id uuid references auth.users(id);
 alter table public.price_list_lines add column if not exists import_row_index integer;
+-- Existing deployments did not persist reasons. Keep historical rows NULL.
+alter table public.price_list_lines add column if not exists match_reason text
+  check (match_reason is null or match_reason in ('SUPPLIER_CODE','ALIAS_TOKEN','ALIAS_CONTAINS','NONE'));
 create index if not exists price_import_versions_comparison_idx on public.price_list_versions(company_id,price_list_id,created_at desc,id);
 
 create function public.require_reviewed_import_permission(p_company uuid,p_permission text)
@@ -82,14 +85,14 @@ end $$;
 -- Global SKU/legacy codes are considered on supplier-less price lists.
 create function public.review_price_list_import(p_company_id uuid,p_list_id uuid,p_semantics text,p_currency text,p_rows jsonb)
 returns jsonb language plpgsql stable security definer set search_path=public,pg_temp as $$
-declare a uuid; supplier uuid; previous_version uuid; reviewed jsonb; token text;
+declare a uuid; v_supplier uuid; previous_version uuid; reviewed jsonb; token text;
 begin
  a:=public.require_reviewed_import_permission(p_company_id,'imports.create');
  if p_semantics is null or p_currency is null or p_semantics not in ('ARCHIVE','ARCHIVE_NET','ARCHIVE_GROSS','NET_COST_PER_STOCK_UNIT') or p_currency not in ('ARS','USD')
    or (p_semantics='NET_COST_PER_STOCK_UNIT' and p_currency<>'ARS')
    or jsonb_typeof(p_rows) is distinct from 'array' or jsonb_array_length(p_rows)>50000
  then raise exception 'Formato, moneda o cantidad de filas inválidos' using errcode='22023'; end if;
- select pl.supplier_id into supplier from public.price_lists pl where pl.company_id=p_company_id and pl.id=p_list_id;
+ select pl.supplier_id into v_supplier from public.price_lists pl where pl.company_id=p_company_id and pl.id=p_list_id;
  if not found then raise exception 'Lista no disponible' using errcode='42501'; end if;
  if exists(select 1 from jsonb_to_recordset(p_rows) x(row_index integer,raw_description text,price numeric)
     where row_index is null or row_index<1 or nullif(btrim(raw_description),'') is null or price is null or price<0 or price>='Infinity'::numeric)
@@ -114,12 +117,12 @@ begin
  ), candidates as (
    select s.row_index, i.id, i.name,true is_code
    from source s join public.items i on i.company_id=p_company_id and i.is_active
-   where supplier is null and public.reviewed_import_normalize(s.supplier_code)<>'' and public.reviewed_import_normalize(i.sku)=public.reviewed_import_normalize(s.supplier_code)
+   where v_supplier is null and public.reviewed_import_normalize(s.supplier_code)<>'' and public.reviewed_import_normalize(i.sku)=public.reviewed_import_normalize(s.supplier_code)
    union
    select s.row_index,i.id,i.name,al.is_supplier_code is_code
    from source s join public.item_aliases al on al.company_id=p_company_id
    join public.items i on i.company_id=p_company_id and i.id=al.item_id and i.is_active
-   where (al.is_supplier_code and al.supplier_id is not distinct from supplier
+   where (al.is_supplier_code and al.supplier_id is not distinct from v_supplier
      and public.reviewed_import_normalize(s.supplier_code)<>'' and public.reviewed_import_normalize(al.alias)=public.reviewed_import_normalize(s.supplier_code))
       or (not al.is_supplier_code and al.supplier_id is null and public.reviewed_import_normalize(al.alias)=public.reviewed_import_normalize(s.raw_description))
  ), unique_candidates as (
@@ -163,7 +166,7 @@ begin
  insert into public.price_list_lines(company_id,version_id,supplier_code,raw_description,price,currency,item_id,match_status,match_reason,import_row_index)
  select p_company_id,version,nullif(btrim(x.supplier_code),''),btrim(x.raw_description),x.price,p_currency,x.item_id,
   case when x.item_id is not null then 'MATCHED'::public.match_status else 'PENDING'::public.match_status end,
-  x.match_reason::public.match_reason,x.row_index
+  x.match_reason,x.row_index
  from jsonb_to_recordset(review->'rows') x(row_index integer,supplier_code text,raw_description text,price numeric,item_id uuid,match text,change text,match_reason text)
  where x.change not in ('DUPLICATE','CONFLICT') and x.match<>'CONFLICT';
  result:=jsonb_build_object('version_id',version,'total',n,'matched',matched,'rejected',p_rejected_count+jsonb_array_length(p_rows)-n,'semantics',p_semantics,'currency',p_currency,'operation_id',p_operation_id);
