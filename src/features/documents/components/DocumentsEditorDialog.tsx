@@ -197,7 +197,7 @@ export function DocumentsEditorDialog({
   const [customerSearch,setCustomerSearch] = useState("");
   const customerTerm=customerSearch.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
   const visibleCustomers=useMemo(()=>{
-    const matching=customers.filter(customer=>!customerTerm || customer.name.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").includes(customerTerm) || (/^[0-9 .\-]+$/.test(customerTerm) && customerTerm.replace(/[^0-9]/g,"").length>0 && (customer.cuit??"").replace(/[^0-9]/g,"").includes(customerTerm.replace(/[^0-9]/g,""))));
+    const matching=customers.filter(customer=>!customerTerm || customer.name.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").includes(customerTerm) || (/^[0-9 .-]+$/.test(customerTerm) && customerTerm.replace(/[^0-9]/g,"").length>0 && (customer.cuit??"").replace(/[^0-9]/g,"").includes(customerTerm.replace(/[^0-9]/g,""))));
     const result=matching.slice(0,80);const selected=customers.find(customer=>customer.id===documentForm.customer_id);if(selected&&!result.some(customer=>customer.id===selected.id))result.unshift(selected);return result;
   },[customers,customerTerm,documentForm.customer_id]);
   const [viewTab,setViewTab] = useState<"edit"|"preview">("edit");
