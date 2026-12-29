@@ -9,6 +9,9 @@ export interface SupplierPurchaseOrder {
   form_data?: Record<string, string>;
   order_number: number;
   status: PurchaseOrderStatus;
+  receipt_status?: "NONE" | "PARTIAL" | "COMPLETE" | "CLOSED";
+  receipt_closed_at?: string | null;
+  receipt_close_reason?: string | null;
   supplier_name_snapshot: string;
   notes: string | null;
   vat_rate_snapshot?: number | null;
@@ -34,6 +37,7 @@ export interface SupplierPurchaseOrderLine {
   content_value_snapshot: number | null;
   content_unit_snapshot: string | null;
   quantity: number;
+  received_quantity?: number;
   currency: PurchaseOrderCurrency;
   unit_cost: number;
   line_total: number;
@@ -56,12 +60,6 @@ export interface UpdateSupplierPurchaseOrderDraftInput {
   notes?: string | null;
   lines: Array<{ lineId: string; quantity: number }>;
 }
-
-export const PURCHASE_ORDER_STATUS_LABELS: Record<PurchaseOrderStatus, string> = {
-  DRAFT: "Borrador",
-  SENT: "Enviada",
-  CANCELLED: "Cancelada",
-};
 
 export function purchaseOrderActions(status: PurchaseOrderStatus) {
   return {

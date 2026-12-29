@@ -58,13 +58,15 @@ export async function fetchSupplierPurchaseOrders(companyId: string, supplierId?
 }
 
 export async function fetchSupplierPurchaseOrderLines(companyId: string, orderId: string) {
-  const base = client.from("supplier_purchase_order_lines").select("*");
-  const companyQuery = base.eq("company_id", companyId) as {
-    eq: (column: string, value: string) => { order: (column: string) => QueryResult<SupplierPurchaseOrderLine[]> };
+  type LinesQuery = {
+    eq: (column: string, value: string) => LinesQuery;
+    order: (column: string, options: { ascending: boolean }) => LinesQuery;
+    range: (from: number, to: number) => QueryResult<SupplierPurchaseOrderLine[]>;
   };
-  const { data, error } = await companyQuery.eq("purchase_order_id", orderId).order("line_order");
-  if (error) throw new Error(error.message);
-  return data ?? [];
+  return fetchAllPages(() => {
+    const query = client.from("supplier_purchase_order_lines").select("*").eq("company_id", companyId) as LinesQuery;
+    return query.eq("purchase_order_id", orderId).order("line_order", { ascending: true }).order("id", { ascending: true });
+  });
 }
 
 export async function updateSupplierPurchaseOrderDraft(input: UpdateSupplierPurchaseOrderDraftInput) {

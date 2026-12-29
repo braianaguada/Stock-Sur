@@ -1146,6 +1146,11 @@ La pantalla operativa `/billing` queda separada de la configuracion fiscal:
 
 ## Database migrations
 
+### Recepción de compras (2026-12-29)
+- Lista y detalle de compras con métricas de recepción, filtros por fecha/estado y cantidades pedidas, recibidas y pendientes. Se mantiene la orden comercial y su plantilla A4; marcar enviada no modifica stock.
+- La migración aditiva `20261229063000_purchase_order_receipts.sql` vincula cada recepción a la orden, renglón, SKU activo, conversión, costo neto real y tipo de cambio confirmado. La RPC idempotente y atómica registra movimientos IN y reutiliza el trigger FIFO; no escribe Caja, cuenta corriente, costos base, precios ni facturación. Requiere empresa activa y permisos de proveedores y stock. Tras recepción parcial se puede cerrar sólo el saldo con motivo, preservando lo recibido.
+- Antes de aplicar en staging, ejecutar el preflight de solo lectura `scripts/purchase-receipt-preflight.sql`. Para QA aislado sin Supabase, usar `PGLITE_MODULE=/ruta/al/modulo/pglite node scripts/purchase-receipt-fixture.mjs`; el navegador simula todas las APIs con `qa-fixtures/purchase-receipt-browser-probe.cjs`. La interfaz deshabilita recepción si faltan las columnas de la migración; no interpreta ausencia como cero.
+
 ### Órdenes de compra (2026-07-14)
 
 - Los pedidos armados desde catálogos de proveedores viven en el módulo independiente `/purchase-orders`, sin reemplazar ni eliminar la lista fuente.
