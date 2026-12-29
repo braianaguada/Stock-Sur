@@ -10,12 +10,13 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { ClearableSearchInput } from "@/components/common/ClearableSearchInput";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { FilterToolbar, PageTabs } from "@/components/ui/page";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
-import { AlertTriangle, ChevronDown, CircleDollarSign, RefreshCcw, Search, Trash2 } from "lucide-react";
+import { AlertTriangle, ChevronDown, CircleDollarSign, RefreshCcw, Trash2 } from "lucide-react";
 import { PriceListProductsTable } from "@/features/price-lists/components/PriceListProductsTable";
 import { PRICE_LIST_STATUS_LABEL } from "@/features/price-lists/constants";
 import type { PriceListFormState, PriceListHistoryRow, PriceListProductRow, PriceListSummary } from "@/features/price-lists/types";
@@ -203,9 +204,9 @@ export function PriceListDetailDialog({
               onValueChange={onDetailTabChange}
             />
 
-            <TabsContent value="products" className="mt-4 flex min-h-0 flex-1 flex-col overflow-hidden">
-              <div className="shrink-0 space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border/60 bg-[hsl(var(--panel))]/42 px-4 py-3 text-sm">
+            <TabsContent value="products" className="mt-2 flex min-h-0 flex-1 flex-col overflow-y-auto md:overflow-hidden">
+              <div className="shrink-0 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border/60 bg-[hsl(var(--panel))]/42 px-3 py-2 text-xs">
                   <div className="flex flex-wrap items-center gap-1.5">
                     {renderPricingSummary(selectedList)}
                     <StatusBadge tone={selectedList.status === "UPDATED" ? "success" : "danger"}>
@@ -213,13 +214,13 @@ export function PriceListDetailDialog({
                     </StatusBadge>
                   </div>
                   <div className="text-muted-foreground">
-                    Ultimo recalculo: {formatDateTime(selectedList.last_recalculated_at)} - {renderUserName(selectedList.last_recalculated_by)}
+                    Último recálculo: {formatDateTime(selectedList.last_recalculated_at)} - {renderUserName(selectedList.last_recalculated_by)}
                   </div>
                 </div>
                 {marginSummary ? (
                   <Collapsible className="rounded-xl border border-border/60 bg-card/70 px-3 py-2">
                     <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs">
-                      <span className="flex items-center gap-2 font-semibold"><CircleDollarSign className="h-4 w-4 text-primary" /> Salud de margenes</span>
+                      <span className="flex items-center gap-2 font-semibold"><CircleDollarSign className="h-4 w-4 text-primary" /> Salud de márgenes</span>
                       <span>Promedio <strong>{marginSummary.averageMarginPct === null ? "-" : `${marginSummary.averageMarginPct.toLocaleString("es-AR", { maximumFractionDigits: 1 })}%`}</strong> ({marginSummary.evaluableCount} evaluados)</span>
                       <span className={marginSummary.belowTargetCount > 0 ? "flex items-center gap-1 text-amber-700 dark:text-amber-300" : ""}>
                         {marginSummary.belowTargetCount > 0 ? <AlertTriangle className="h-3.5 w-3.5" /> : null}<strong>{marginSummary.belowTargetCount}</strong> bajo objetivo · {marginSummary.missingCostCount} sin datos evaluables
@@ -232,21 +233,12 @@ export function PriceListDetailDialog({
                   </Collapsible>
                 ) : null}
                 <Collapsible open={productColumnsOpen} onOpenChange={onProductColumnsOpenChange}>
-                  <FilterToolbar>
-                    <div className="relative max-w-sm flex-1 min-w-[260px]">
-                      <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                      <Input
-                        placeholder="Buscar producto..."
-                        className="pl-9"
-                        value={detailSearch}
-                        onChange={(event) => onDetailSearchChange(event.target.value)}
-                      />
+                  <FilterToolbar className="grid grid-cols-[minmax(0,1fr)_auto]">
+                    <div className="min-w-0 space-y-1">
+                      <Label htmlFor="price-detail-search">Buscar</Label>
+                      <ClearableSearchInput id="price-detail-search" placeholder="Nombre o SKU" value={detailSearch} onValueChange={onDetailSearchChange} />
                     </div>
-                    <CollapsibleTrigger asChild>
-                      <Button variant="outline" type="button">
-                        Columnas
-                      </Button>
-                    </CollapsibleTrigger>
+                    <CollapsibleTrigger asChild><Button className="self-end" variant="outline" type="button">Columnas</Button></CollapsibleTrigger>
                   </FilterToolbar>
                   <CollapsibleContent>
                     <Card className="mt-3">
@@ -276,8 +268,8 @@ export function PriceListDetailDialog({
                   </CollapsibleContent>
                 </Collapsible>
               </div>
-              <div className="mt-4 flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border">
-                <div className="min-h-0 flex-1 overflow-auto">
+              <div className="mt-2 flex min-h-0 shrink-0 flex-col rounded-lg border-0 md:flex-1 md:shrink md:overflow-hidden md:border">
+                <div className="min-h-0 flex-1 md:overflow-auto">
                   <PriceListProductsTable
                     isLoading={isLoading} errorMessage={errorMessage} onRetry={onRetry}
                     rows={pagedProducts}

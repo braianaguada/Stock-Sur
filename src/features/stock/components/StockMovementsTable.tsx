@@ -1,14 +1,17 @@
 import { useMemo } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { DataTable } from "@/components/data-table/DataTable";
-import { CategoryBadge, PrimaryCell } from "@/components/common/VisualSystem";
-import { formatDateTime } from "@/lib/formatters";
-import { buildItemDisplayMeta, buildItemDisplayName } from "@/lib/item-display";
+import { StatusBadge, PrimaryCell } from "@/components/common/VisualSystem";
+const movementDateTime = new Intl.DateTimeFormat("es-AR", { timeZone: "America/Argentina/Buenos_Aires", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+import { buildItemDisplayMeta } from "@/lib/item-display";
 import type { Movement, MovementType } from "@/features/stock/types";
 
 type StockMovementsTableProps = {
   movements: Movement[];
   isLoading: boolean;
+  errorMessage?: string;
+  onRetry?: () => void;
+  hasFilters?: boolean;
   pageSize: number;
   formatQuantity: (value: number, unit: string | null) => string;
   typeIcon: (type: MovementType) => JSX.Element;
@@ -17,7 +20,7 @@ type StockMovementsTableProps = {
 
 export function StockMovementsTable({
   movements,
-  isLoading,
+  isLoading, errorMessage, onRetry, hasFilters,
   pageSize,
   formatQuantity,
   typeIcon,
@@ -26,10 +29,10 @@ export function StockMovementsTable({
   const columns = useMemo<ColumnDef<Movement, unknown>[]>(() => [
     {
       accessorKey: "created_at",
-      header: () => "Fecha/Hora",
+      header: () => "Fecha y hora",
       cell: ({ row }) => (
-        <span className="text-sm text-muted-foreground">
-          {formatDateTime(row.original.created_at)}
+        <span className="whitespace-nowrap text-sm tabular-nums text-muted-foreground">
+          {movementDateTime.format(new Date(row.original.created_at))}
         </span>
       ),
     },
@@ -42,24 +45,17 @@ export function StockMovementsTable({
       accessorKey: "type",
       header: () => "Tipo",
       cell: ({ row }) => (
-        <CategoryBadge className="gap-2">
+        <StatusBadge tone={row.original.type === "IN" ? "success" : row.original.type === "OUT" ? "danger" : "warning"} className="gap-1">
           {typeIcon(row.original.type)}
           {typeLabel[row.original.type]}
-        </CategoryBadge>
+        </StatusBadge>
       ),
     },
     {
       id: "item",
-      header: () => "Ítem",
+      header: () => "Producto",
       cell: ({ row }) => (
-        <PrimaryCell title={row.original.items
-              ? buildItemDisplayName({
-                  name: row.original.items.name,
-                  brand: row.original.items.brand,
-                  model: row.original.items.model,
-                  attributes: row.original.items.attributes,
-                })
-              : "-"} metadata={row.original.items
+        <PrimaryCell title={row.original.items?.name ?? "—"} metadata={row.original.items
               ? buildItemDisplayMeta({
                   sku: row.original.items.sku,
                   brand: row.original.items.brand,
@@ -81,17 +77,17 @@ export function StockMovementsTable({
     {
       accessorKey: "reference",
       header: () => "Referencia",
-      cell: ({ row }) => <span className="text-sm text-muted-foreground">{row.original.reference ?? "-"}</span>,
+      cell: ({ row }) => <span className="text-sm text-muted-foreground break-words">{row.original.reference ?? "-"}</span>,
     },
   ], [formatQuantity, typeIcon, typeLabel]);
 
   return (
-    <DataTable tableId="stock-movements" pattern="ledger"
+    <DataTable tableId="stock-movements" pattern="list" mobile={{primary:"item",labels:{created_at:"Fecha y hora",created_by_name:"Usuario",type:"Tipo",quantity:"Cantidad",reference:"Referencia"},wide:["reference"]}}
+      errorMessage={errorMessage} onRetry={onRetry}
       columns={columns}
       data={movements}
       isLoading={isLoading}
-      emptyMessage="No hay movimientos para mostrar"
-      density="compact"
+      emptyMessage={hasFilters ? "No hay movimientos que coincidan con la búsqueda." : "No hay movimientos para mostrar."}
       reserveEmptyRows={pageSize}
     />
   );

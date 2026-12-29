@@ -68,6 +68,17 @@ describe("QuickPriceConsultationDialog", () => {
     expect(screen.getByText("Recalcular")).toBeInTheDocument();
   });
 
+  it("distinguishes a failed list request from an empty catalogue", () => {
+    const retry = vi.fn();
+    render(<TooltipProvider><QuickPriceConsultationDialog open priceLists={[]} selectedListId={null} products={[]}
+      stockByItemId={new Map()} listsError="Sin conexión" onRetryLists={retry}
+      onOpenChange={vi.fn()} onSelectedListIdChange={vi.fn()} /></TooltipProvider>);
+    expect(screen.getByRole("alert")).toHaveTextContent("No se pudieron cargar las listas");
+    fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
+    expect(retry).toHaveBeenCalledOnce();
+    expect(screen.queryByText("No hay listas de precios disponibles")).not.toBeInTheDocument();
+  });
+
   it("does not leak unrelated products into the results", () => {
     render(
       <TooltipProvider><QuickPriceConsultationDialog

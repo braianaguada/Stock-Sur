@@ -1,4 +1,6 @@
-import { useDeferredValue, useState } from "react";
+import { fetchAllPages } from "@/lib/supabase-pagination";
+import { searchIncludes } from "@/lib/search";
+import { useDeferredValue, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { getErrorMessage } from "@/lib/errors";
@@ -43,22 +45,19 @@ export function useTechniciansPage({ companyId, userId, toast }: UseTechniciansP
   const [statusFilter, setStatusFilter] = useState<TechnicianStatusFilter>("active");
   const qc = useQueryClient();
   const techniciansQuery = useQuery({
-    queryKey: queryKeys.technicians.list(companyId ?? null, deferredSearch, statusFilter),
+    queryKey: queryKeys.technicians.list(companyId ?? null, "", "all"),
     enabled: Boolean(companyId),
-    queryFn: async () => {
-      let q = supabase.from("technicians").select("*").eq("company_id", companyId!).order("name");
-      if (deferredSearch) q = q.or(`name.ilike.%${deferredSearch}%,phone.ilike.%${deferredSearch}%,notes.ilike.%${deferredSearch}%`);
-      const { data, error } = await q.limit(200);
-      if (error) throw error;
-      return ((data ?? []) as Technician[])
-        .map((technician) => ({ ...technician, is_active: technician.is_active ?? true }))
-        .filter((technician) => {
-          if (statusFilter === "all") return true;
-          return statusFilter === "active" ? technician.is_active !== false : technician.is_active === false;
-        })
-        .sort((a, b) => Number(b.is_active !== false) - Number(a.is_active !== false) || a.name.localeCompare(b.name));
-    },
+    queryFn: () => fetchAllPages(() => supabase.from("technicians").select("*").eq("company_id", companyId!).order("name").order("id")),
   });
+  // The list is paginated from the complete company-scoped roster, with
+  // filtering in memory so typing does not repeat the entire network scan.
+  const technicians = useMemo(() => ((techniciansQuery.data ?? []) as Technician[])
+    .map((technician) => ({ ...technician, is_active: technician.is_active ?? true }))
+    .filter((technician) => {
+      const matchesStatus = statusFilter === "all" || (statusFilter === "active" ? technician.is_active !== false : technician.is_active === false);
+      return matchesStatus && searchIncludes([technician.name, technician.phone, technician.notes].filter(Boolean).join(" "), deferredSearch);
+    })
+    .sort((a, b) => Number(b.is_active !== false) - Number(a.is_active !== false) || a.name.localeCompare(b.name)), [techniciansQuery.data, deferredSearch, statusFilter]);
   const saveMutation = useMutation({
     mutationFn: async () => {
       if (!companyId) throw new Error("Necesitas una empresa activa para guardar técnicos.");
@@ -103,5 +102,5 @@ export function useTechniciansPage({ companyId, userId, toast }: UseTechniciansP
     },
     onError: (error) => toast({ title: "No se pudo cambiar el estado", description: getErrorMessage(error), variant: "destructive" }),
   });
-  return { technicians: techniciansQuery.data ?? [], isLoading: techniciansQuery.isLoading, search, setSearch, statusFilter, setStatusFilter, dialogOpen, setDialogOpen, editing, setEditing, form, setForm, saveMutation, deleteMutation, toggleActiveMutation, openCreate: () => { setEditing(null); setForm(EMPTY_FORM); setDialogOpen(true); }, openEdit: (t: Technician) => { setEditing(t); setForm({ name: t.name, phone: t.phone ?? "", notes: t.notes ?? "", is_active: t.is_active ?? true }); setDialogOpen(true); } };
+  return { technicians, isLoading: techniciansQuery.isLoading, techniciansError: techniciansQuery.isError, retryTechnicians: techniciansQuery.refetch, search, setSearch, statusFilter, setStatusFilter, dialogOpen, setDialogOpen, editing, setEditing, form, setForm, saveMutation, deleteMutation, toggleActiveMutation, openCreate: () => { setEditing(null); setForm(EMPTY_FORM); setDialogOpen(true); }, openEdit: (t: Technician) => { setEditing(t); setForm({ name: t.name, phone: t.phone ?? "", notes: t.notes ?? "", is_active: t.is_active ?? true }); setDialogOpen(true); } };
 }

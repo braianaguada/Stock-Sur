@@ -291,7 +291,7 @@ describe("ServiceDocumentsPage", () => {
       }),
     ));
     expect(await screen.findByText("Rango sugerido")).toBeInTheDocument();
-    expect(screen.getByText("Base de estimacion")).toBeInTheDocument();
+    expect(screen.getByText("Base de estimación")).toBeInTheDocument();
     expect(screen.getByText("Referencias externas: no disponibles")).toBeInTheDocument();
     expect(screen.getByText("Recomendado")).toBeInTheDocument();
     expect(screen.getByText("Limpieza y prueba del equipo (1 servicio)")).toBeInTheDocument();

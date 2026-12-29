@@ -1,8 +1,9 @@
+import { ClearableSearchInput } from "@/components/common/ClearableSearchInput";
 import { RowActionButton } from "@/components/common/RowActions";
 import { TableEmptyState } from "@/components/common/TableEmptyState";
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Loader2, Search, Plus, Power, Trash2 } from "lucide-react";
+import { Loader2, Plus, Power, Trash2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppLayout } from "@/components/AppLayout";
 import { CategoryBadge, CountBadge, StatusBadge } from "@/components/common/VisualSystem";
@@ -309,10 +310,7 @@ export default function CombosPage() {
         <Card className="overflow-hidden border-border/70 shadow-none xl:sticky xl:top-[4.5rem]">
           <CardHeader className="space-y-2 border-b p-3 sm:p-4">
             <CardTitle className="text-base">Catálogo</CardTitle>
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <Input className="pl-9" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar combo o producto" />
-            </div>
+            <div className="relative"><ClearableSearchInput aria-label="Buscar combos" placeholder="Buscar combo o producto…" value={search} onValueChange={setSearch} /></div>
           </CardHeader>
 
           <CardContent className="max-h-[min(38dvh,20rem)] space-y-2 overflow-y-auto p-3 xl:max-h-[calc(100dvh-16rem)]">
@@ -435,15 +433,7 @@ export default function CombosPage() {
             ) : null}
 
             <div className="space-y-3 rounded-lg border bg-background p-3">
-              <div className="relative">
-                <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  className="pl-9"
-                  value={productSearch}
-                  onChange={(event) => setProductSearch(event.target.value)}
-                  placeholder="Buscar por SKU, nombre, marca, modelo, atributos o categoria..."
-                />
-              </div>
+              <div className="min-w-0"><ClearableSearchInput aria-label="Buscar productos del combo" value={productSearch} onValueChange={setProductSearch} placeholder="Buscar SKU, nombre, marca o categoría…" /></div>
               {productSearch.trim() ? (
                 <div className="space-y-2">
                   {filteredProductResults.length === 0 ? (

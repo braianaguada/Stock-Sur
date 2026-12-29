@@ -1,3 +1,4 @@
+import { fetchAllPages } from "@/lib/supabase-pagination";
 import { supabase } from "@/integrations/supabase/client";
 import type {
   CreateSupplierPurchaseOrderInput,
@@ -44,17 +45,16 @@ export async function createSupplierPurchaseOrder(input: CreateSupplierPurchaseO
 }
 
 export async function fetchSupplierPurchaseOrders(companyId: string, supplierId?: string) {
-  const base = client.from("supplier_purchase_orders").select("*");
-  const companyQuery = base.eq("company_id", companyId) as {
-    eq: (column: string, value: string) => unknown;
-    order: (column: string, options: { ascending: boolean }) => QueryResult<SupplierPurchaseOrder[]>;
+  type OrdersQuery = {
+    eq: (column: string, value: string) => OrdersQuery;
+    order: (column: string, options: { ascending: boolean }) => OrdersQuery;
+    range: (from: number, to: number) => QueryResult<SupplierPurchaseOrder[]>;
   };
-  const query = supplierId
-    ? companyQuery.eq("supplier_id", supplierId) as { order: typeof companyQuery.order }
-    : companyQuery;
-  const { data, error } = await query.order("created_at", { ascending: false });
-  if (error) throw new Error(error.message);
-  return data ?? [];
+  return fetchAllPages(() => {
+    let query = client.from("supplier_purchase_orders").select("*").eq("company_id", companyId) as OrdersQuery;
+    if (supplierId) query = query.eq("supplier_id", supplierId);
+    return query.order("created_at", { ascending: false }).order("id", { ascending: false });
+  });
 }
 
 export async function fetchSupplierPurchaseOrderLines(companyId: string, orderId: string) {

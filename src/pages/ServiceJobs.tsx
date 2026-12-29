@@ -1,10 +1,11 @@
+import { ClearableSearchInput } from "@/components/common/ClearableSearchInput";
 import { EntityDialog } from "@/components/common/EntityDialog";
 import { useNavigationRisk } from "@/hooks/use-navigation-risk";
 import { DateRangeFields } from "@/components/common/ListFilterDialog";
 import { isDateFilter, isOneOf, tablePreferenceScope, useScopedTablePreference } from "@/hooks/useScopedTablePreference";
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { Archive, CheckCircle2, ClipboardList, Edit, ExternalLink, Eye, FilePlus2, Link2, PackageCheck, Plus, RotateCcw, Search, Trash2, Unlink, Wrench } from "lucide-react";
+import { Archive, CheckCircle2, ClipboardList, Edit, ExternalLink, Eye, FilePlus2, Link2, PackageCheck, Plus, RotateCcw, Trash2, Unlink, Wrench } from "lucide-react";
 import { AppLayout } from "@/components/AppLayout";
 import { DataState } from "@/components/common/DataState";
 import { ConfirmDeleteDialog } from "@/components/common/ConfirmDeleteDialog";
@@ -295,10 +296,7 @@ export default function ServiceJobsPage() {
         </MetricGrid>}
 
         <FilterToolbar>
-          <div className="relative w-full md:max-w-sm">
-            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input aria-label="Buscar trabajos" placeholder="Buscar por trabajo o cliente..." className="pl-9" value={search} onChange={(event) => setSearch(event.target.value)} />
-          </div>
+          <div className="w-full md:max-w-sm"><ClearableSearchInput aria-label="Buscar trabajos" placeholder="Buscar trabajo o cliente…" value={search} onValueChange={setSearch} /></div>
           <Select value={archivedFilter} onValueChange={(value) => setArchivedFilter(value as "active" | "archived" | "all")}>
             <SelectTrigger aria-label="Visibilidad" className="w-full md:w-40"><SelectValue /></SelectTrigger>
             <SelectContent>
@@ -698,11 +696,7 @@ export default function ServiceJobsPage() {
             <DialogDescription>Selecciona un remito actual de Documentos. No se crean movimientos ni se modifica stock.</DialogDescription>
           </DialogHeader>
           <div className="grid gap-3">
-            <Input
-              value={remitoSearch}
-              onChange={(event) => setRemitoSearch(event.target.value)}
-              placeholder="Buscar por numero, cliente, estado o tecnico..."
-            />
+            <ClearableSearchInput aria-label="Buscar remitos para vincular" value={remitoSearch} onValueChange={setRemitoSearch} placeholder="Buscar número, cliente, estado o técnico…" />
             <div className="max-h-[420px] overflow-y-auto rounded-xl border">
               {linkableRemitosError ? <DataState variant="error" title="No se pudieron cargar los remitos" actionLabel="Reintentar" onAction={() => { void refetchLinkableRemitos(); }} /> : filteredLinkableRemitos.length === 0 ? (
                 <div className="p-4 text-sm text-muted-foreground">No hay remitos compatibles para mostrar.</div>

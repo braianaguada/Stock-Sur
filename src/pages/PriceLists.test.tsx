@@ -14,6 +14,7 @@ const { setSearchParams, recalculateMutate, priceListsData } = vi.hoisted(() => 
     baseQuery: { isLoading: false, error: null, refetch: vi.fn() },
     detailQuery: { isLoading: false, error: null, refetch: vi.fn() },
     metricsQuery: { isLoading: false, error: null, refetch: vi.fn() },
+    priceListsQuery: { isLoading: false, isError: false, refetch: vi.fn() },
     pagedBaseRows: [],
     allPriceLists: [
       {
@@ -202,7 +203,7 @@ describe("PriceListsPage", () => {
   it("opens the quick price consultation without replacing configured lists", () => {
     render(<PriceListsPage />);
 
-    expect(screen.getByText("Listas configuradas")).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Lista de precios" })).toBeInTheDocument();
     expect(screen.getByText("Mayorista")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Consulta rápida" }));
     expect(screen.getByText("Consulta rápida de precios abierta")).toBeInTheDocument();

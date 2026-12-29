@@ -31,7 +31,7 @@ describe("server quick prices", () => {
     fireEvent.click(screen.getByText("next"));
     await waitFor(() => expect(state.rpc).toHaveBeenLastCalledWith("search_quick_prices", expect.objectContaining({ p_page: 2 })));
   });
-  it("clears previous results when changing company, list or closing", async () => {
+  it("clears previous results when changing company or closing", async () => {
     state.rpc.mockResolvedValue({ data: { items: [{ item_id: "one", name: "Private price", stock: 3 }], hasMore: false }, error: null });
     const { node } = setup(); const view = render(node());
     fireEvent.change(screen.getByLabelText("search"), { target: { value: "private" } });
@@ -43,6 +43,19 @@ describe("server quick prices", () => {
     expect(state.rpc).toHaveBeenCalledTimes(1);
     view.rerender(node({ ...props, open: false }));
     expect(state.rpc).toHaveBeenCalledTimes(1);
+  });
+  it("keeps the search while comparing lists, resets pagination, and queries the new list only", async () => {
+    state.rpc.mockResolvedValue({ data: { items: [{ item_id: "one", name: "Copper", stock: 3 }], hasMore: true }, error: null });
+    const { node } = setup(); const view = render(node());
+    fireEvent.change(screen.getByLabelText("search"), { target: { value: "copper" } });
+    await screen.findByText("Copper");
+    fireEvent.click(screen.getByText("next"));
+    await waitFor(() => expect(state.rpc).toHaveBeenLastCalledWith("search_quick_prices", expect.objectContaining({ p_page: 2 })));
+    view.rerender(node({ ...props, selectedListId: "list-b" }));
+    expect(screen.getByLabelText("search")).toHaveValue("copper");
+    await waitFor(() => expect(state.rpc).toHaveBeenLastCalledWith("search_quick_prices", { p_company_id: "company-a", p_price_list_id: "list-b", p_search: "copper", p_page: 1 }));
+    view.rerender(node({ ...props, selectedListId: "list-a" }));
+    await waitFor(() => expect(state.rpc).toHaveBeenLastCalledWith("search_quick_prices", { p_company_id: "company-a", p_price_list_id: "list-a", p_search: "copper", p_page: 1 }));
   });
   it("shows query errors instead of an empty result", async () => {
     state.rpc.mockResolvedValue({ data: null, error: new Error("No permission") });

@@ -15,7 +15,7 @@ export function StockBadge({ total }: StockBadgeProps) {
       <Tooltip>
         <TooltipTrigger asChild>
           <span className="inline-flex" tabIndex={0}>
-            <StatusBadge tone="danger">Sin stock</StatusBadge>
+            <StatusBadge tone="danger" className="whitespace-nowrap">Sin stock</StatusBadge>
           </span>
         </TooltipTrigger>
         <TooltipContent side="top" className="text-xs">

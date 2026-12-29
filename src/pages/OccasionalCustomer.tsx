@@ -1,7 +1,8 @@
+import { ClearableSearchInput } from "@/components/common/ClearableSearchInput";
 import { RowActionButton, RowActions } from "@/components/common/RowActions";
 import { isOneOf, tablePreferenceScope, useScopedTablePreference } from "@/hooks/useScopedTablePreference";
 import { useMemo, useState } from "react";
-import { ArrowLeft, ExternalLink, FileText, Printer, ReceiptText, Search } from "lucide-react";
+import { ArrowLeft, ExternalLink, FileText, Printer, ReceiptText } from "lucide-react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Link, useNavigate } from "react-router-dom";
 import { AppLayout } from "@/components/AppLayout";
@@ -16,7 +17,6 @@ import {
 } from "@/components/common/VisualSystem";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
   AlertDialog,
@@ -270,10 +270,7 @@ export default function OccasionalCustomerPage() {
         <FilterToolbar>
           <div className="flex w-full min-w-0 flex-wrap items-end gap-2">
             <DateRangeFields label="Período" className="w-full sm:w-auto sm:min-w-[17rem]" from={from} to={to} onFromChange={setFrom} onToChange={setTo} />
-            <div className="relative min-w-[min(100%,12rem)] flex-1">
-              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <Input className="pl-9" aria-label="Buscar operaciones ocasionales" placeholder="Buscar remito, cliente…" value={search} onChange={(event) => setSearch(event.target.value)} />
-            </div>
+            <div className="min-w-0 w-full md:w-auto md:flex-[1_1_19rem]"><ClearableSearchInput aria-label="Buscar operaciones ocasionales" placeholder="Buscar remito o cliente…" value={search} onValueChange={setSearch} /></div>
             <Select value={paymentMethod} onValueChange={(value) => setPaymentMethod(value as PaymentMethod | "ALL")}>
               <SelectTrigger aria-label="Medio de pago" title={paymentMethod === "ALL" ? "Todos los pagos" : PAYMENT_LABEL[paymentMethod]} className="w-full sm:w-[min(100%,9.25rem)]"><SelectValue /></SelectTrigger>
               <SelectContent>
@@ -292,7 +289,8 @@ export default function OccasionalCustomerPage() {
                 {CLOSURE_FILTERS.map((value) => <SelectItem key={value} value={value}>{value === "ALL" ? "Cierre: todos" : CLOSURE_STATUS_LABEL[value]}</SelectItem>)}
               </SelectContent>
             </Select>
-          </div>
+          {(search.trim() || paymentMethod !== "ALL" || fiscalStatus !== "ALL" || closureStatus !== "ALL" || from !== today || to !== today) ? <Button type="button" variant="ghost" onClick={() => { setSearch(""); setPaymentMethod("ALL"); setFiscalStatus("ALL"); setClosureStatus("ALL"); setFrom(today); setTo(today); }}>Limpiar filtros</Button> : null}
+        </div>
         </FilterToolbar>
 
         <MetricGrid>

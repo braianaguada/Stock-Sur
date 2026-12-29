@@ -20,9 +20,10 @@ Contrato: list 40px cabecera / 48px fila mínima; ledger mismo estilo, 40px comp
 | purchase-orders-list | src/pages/PurchaseOrders.tsx | list | Proveedor repetido y costos/estado ocultos → todos los datos y acciones, mobile cards. |
 | purchase-order-detail-lines | src/pages/PurchaseOrders.tsx | editor | Detalle con estilo propio → tabla editor común y montos. |
 | purchase-order-editor-lines | src/pages/PurchaseOrderEditor.tsx | editor | Grilla editable → contrato editor y acciones; no tocar cálculos. |
-| stock-current | src/features/stock/components/StockCurrentTable.tsx | ledger | SKU repetido/ancho rígido → una vez, cifras tabulares y scroll interno. |
-| stock-movements | src/features/stock/components/StockMovementsTable.tsx | ledger | Densidad y números propios → ledger común y cifras tabulares. |
+| stock-current | src/features/stock/components/StockCurrentTable.tsx | list | SKU repetido/ancho rígido → una vez, cifras tabulares y scroll interno. |
+| stock-movements | src/features/stock/components/StockMovementsTable.tsx | list | Densidad y números propios → ledger común y cifras tabulares. |
 | base-price-list | src/features/price-lists/components/BasePricesTable.tsx | ledger | Min-width artificial → ancho por columnas, ledger y scroll local. |
+| price-lists-directory | src/pages/PriceLists.tsx | list | Directorio de listas reemplaza tarjetas profundas por tabla y cards mobile con mismas métricas, estado y acciones. |
 | price-list-products | src/features/price-lists/components/PriceListProductsTable.tsx | ledger | Ancho/celdas propias → ledger común. |
 | price-list-history | src/features/price-lists/components/PriceListDetailDialog.tsx | ledger | Pseudo-tabla uppercase → Table semántica, labels y vacío. |
 | cash-sales-list | src/features/cash/components/CashSalesTab.tsx | list | Tabla desktop → cards móviles sin pérdida, unifica acciones. |

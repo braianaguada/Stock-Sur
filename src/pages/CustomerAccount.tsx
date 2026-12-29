@@ -1,16 +1,16 @@
+import { ClearableSearchInput } from "@/components/common/ClearableSearchInput";
 import { DateRangeFields } from "@/components/common/ListFilterDialog";
 import { isOneOf, tablePreferenceScope, useScopedTablePreference } from "@/hooks/useScopedTablePreference";
 import { useEffect, useMemo, useState } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Link, useSearchParams } from "react-router-dom";
-import { CalendarClock, CircleDollarSign, Search, WalletCards } from "lucide-react";
+import { CalendarClock, CircleDollarSign, WalletCards } from "lucide-react";
 import { AppLayout } from "@/components/AppLayout";
 import { DataTablePagination } from "@/components/data-table/DataTablePagination";
 import { MetricCard, MetricGrid, MoneyCell, PrimaryCell, StatusBadge } from "@/components/common/VisualSystem";
 import { DataTable } from "@/components/data-table/DataTable";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { FilterToolbar, PageContainer, PageHeader } from "@/components/ui/page";
 import { useAuth } from "@/contexts/AuthContext";
@@ -113,7 +113,7 @@ export default function CustomerAccountPage() {
 
         <FilterToolbar>
           <Select value={customerId} onValueChange={handleCustomerChange}>
-            <SelectTrigger className="w-full min-w-[220px] md:w-[260px]">
+            <SelectTrigger aria-label="Cliente" className="w-full min-w-0 md:w-[260px]">
               <SelectValue placeholder="Cliente" />
             </SelectTrigger>
             <SelectContent>
@@ -125,7 +125,7 @@ export default function CustomerAccountPage() {
           </Select>
           <DateRangeFields label="Período" className="w-full sm:w-auto sm:min-w-[18rem]" from={from} to={to} onFromChange={setFrom} onToChange={setTo} />
           <Select value={status} onValueChange={(value) => setStatus(value as AccountStatementStatus | "all")}>
-            <SelectTrigger className="w-full md:w-[180px]">
+            <SelectTrigger aria-label="Estado" className="w-full md:w-[180px]">
               <SelectValue placeholder="Estado" />
             </SelectTrigger>
             <SelectContent>
@@ -137,10 +137,8 @@ export default function CustomerAccountPage() {
               <SelectItem value="payment">Pago</SelectItem>
             </SelectContent>
           </Select>
-          <div className="relative min-w-[220px] flex-1">
-            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar factura, remito o referencia..." className="pl-9" />
-          </div>
+          <div className="min-w-0 w-full md:w-auto md:flex-[1_1_19rem]"><ClearableSearchInput aria-label="Buscar movimientos de cuenta" placeholder="Buscar factura, remito o referencia…" value={search} onValueChange={setSearch} /></div>
+        {(search.trim() || customerId !== "all" || status !== "all" || from || to !== todayDate()) ? <Button type="button" variant="ghost" onClick={() => { setSearch(""); handleCustomerChange("all"); setStatus("all"); setFrom(""); setTo(todayDate()); }}>Limpiar filtros</Button> : null}
         </FilterToolbar>
 
         {!statementQuery.isError && !statementQuery.isLoading ? <MetricGrid>

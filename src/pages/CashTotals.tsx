@@ -4,6 +4,8 @@ import { AppLayout } from "@/components/AppLayout";
 import { CompanyAccessNotice } from "@/components/common/CompanyAccessNotice";
 import { CountBadge, InfoBadge, MetricCard, MetricGrid, MoneyCell, PrimaryCell } from "@/components/common/VisualSystem";
 import { DataTable } from "@/components/data-table/DataTable";
+import { CalendarDays, ChevronLeft, ChevronRight, RefreshCw } from "lucide-react";
+import { EntityDialog } from "@/components/common/EntityDialog";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -37,15 +39,28 @@ export default function CashTotalsPage() {
   const [customFrom, setCustomFrom] = useState(todayBusinessDateInputValue());
   const [customTo, setCustomTo] = useState(todayBusinessDateInputValue());
 
+  const [detailDate, setDetailDate] = useState<string | null>(null);
+  const validDate = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(Date.parse(value));
+  const dateError = period === "range"
+    ? !validDate(customFrom) || !validDate(customTo) ? "Completá ambas fechas." : customFrom > customTo ? "La fecha desde no puede ser posterior a hasta." : null
+    : !validDate(anchorDate) ? "Seleccioná una fecha de referencia." : null;
   const range = useMemo(
-    () => getCashTotalsRange(period, anchorDate, { from: customFrom, to: customTo }),
-    [anchorDate, customFrom, customTo, period],
+    () => getCashTotalsRange(period, dateError ? todayBusinessDateInputValue() : anchorDate, dateError ? undefined : { from: customFrom, to: customTo }),
+    [anchorDate, customFrom, customTo, dateError, period],
   );
 
-  const reportQuery = useCashTotalsReport(currentCompany?.id, range.from, range.to);
+  const reportQuery = useCashTotalsReport(dateError ? null : currentCompany?.id, range.from, range.to);
 
-  const report = reportQuery.data;
-  const selectedDay = report?.days[0] ?? null;
+  const report = dateError ? undefined : reportQuery.data;
+  const selectedDay = report?.days.find(day => day.businessDate === detailDate) ?? null;
+  const movePeriod = (direction: -1 | 1) => {
+    if (dateError || period === "range") return;
+    const date = new Date(`${range.from}T12:00:00Z`);
+    if (period === "month") date.setUTCMonth(date.getUTCMonth() + direction);
+    else date.setUTCDate(date.getUTCDate() + direction * (period === "week" ? 7 : 1));
+    setAnchorDate(date.toISOString().slice(0, 10));
+    setDetailDate(null);
+  };
 
   const columns = useMemo<ColumnDef<CashDailyTotal, unknown>[]>(() => [
     {
@@ -58,16 +73,11 @@ export default function CashTotalsPage() {
         />
       ),
     },
-    { accessorKey: "cashTotal", header: "Efectivo", meta: { className: "text-right", cellClassName: "text-right" }, cell: ({ row }) => <MoneyCell value={row.original.cashTotal} /> },
-    { accessorKey: "transferTotal", header: "Transferencia", meta: { className: "text-right", cellClassName: "text-right" }, cell: ({ row }) => <MoneyCell value={row.original.transferTotal} /> },
-    { accessorKey: "mercadoPagoTotal", header: "Point / MP", meta: { className: "text-right", cellClassName: "text-right" }, cell: ({ row }) => <MoneyCell value={row.original.mercadoPagoTotal} /> },
-    { accessorKey: "accountCurrentTotal", header: "Cuenta corriente", meta: { className: "text-right", cellClassName: "text-right" }, cell: ({ row }) => <MoneyCell value={row.original.accountCurrentTotal} /> },
-    { id: "services", header: "Servicios / otros", meta: { className: "text-right", cellClassName: "text-right" }, cell: ({ row }) => <MoneyCell value={row.original.servicesRemitoTotal + row.original.otherPaymentTotal} /> },
-    { accessorKey: "adjustmentsTotal", header: "Devoluciones", meta: { className: "text-right", cellClassName: "text-right" }, cell: ({ row }) => <MoneyCell value={row.original.adjustmentsTotal} className="text-destructive" /> },
-    { accessorKey: "expensesCashTotal", header: "Gastos efectivo", meta: { className: "text-right", cellClassName: "text-right" }, cell: ({ row }) => <MoneyCell value={row.original.expensesCashTotal} className="text-destructive" /> },
-    { accessorKey: "expensesNonCashTotal", header: "Gastos no efectivo", meta: { className: "text-right", cellClassName: "text-right" }, cell: ({ row }) => <MoneyCell value={row.original.expensesNonCashTotal} className="text-destructive" /> },
-    { accessorKey: "grossSalesTotal", header: "Total ventas", meta: { className: "text-right", cellClassName: "text-right" }, cell: ({ row }) => <MoneyCell value={row.original.grossSalesTotal} /> },
+    { accessorKey: "grossSalesTotal", header: "Ventas", meta: { className: "text-right", cellClassName: "text-right" }, cell: ({ row }) => <MoneyCell value={row.original.grossSalesTotal} /> },
+    { accessorKey: "expensesTotal", header: "Gastos", meta: { className: "text-right", cellClassName: "text-right" }, cell: ({ row }) => <MoneyCell value={row.original.expensesTotal} className="text-destructive" /> },
     { accessorKey: "netCashTotal", header: "Efectivo neto", meta: { className: "text-right", cellClassName: "text-right" }, cell: ({ row }) => <MoneyCell value={row.original.netCashTotal} className={amountClass(row.original.netCashTotal)} /> },
+    { accessorKey: "netTotal", header: "Neto total", meta: { className: "text-right", cellClassName: "text-right" }, cell: ({ row }) => <MoneyCell value={row.original.netTotal} className={amountClass(row.original.netTotal)} /> },
+    { id: "actions", header: "Detalle", cell: ({ row }) => <Button type="button" size="sm" variant="outline" className="whitespace-nowrap" aria-label={`Ver detalle del ${formatBusinessDate(row.original.businessDate)}`} onClick={() => setDetailDate(row.original.businessDate)}>Ver día</Button> },
   ], []);
 
   const resetFilters = () => {
@@ -76,6 +86,7 @@ export default function CashTotalsPage() {
     setAnchorDate(today);
     setCustomFrom(today);
     setCustomTo(today);
+    setDetailDate(null);
   };
 
   return (
@@ -88,82 +99,72 @@ export default function CashTotalsPage() {
         <PageHeader
           eyebrow="Caja"
           title="Totales por período"
-          variant="analytical"
+          variant="analytical" description="Ventas registradas, cobros y gastos de la empresa por fecha de caja."
         />
 
-        <FilterToolbar className="grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr))] [&&]:items-end">
-            <div className="space-y-2">
-              <Label htmlFor="cash-totals-period">Período</Label>
-              <Select value={period} onValueChange={(value) => setPeriod(value as CashTotalsPeriod)}>
-                <SelectTrigger id="cash-totals-period">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="day">Día</SelectItem>
-                  <SelectItem value="week">Semana</SelectItem>
-                  <SelectItem value="month">Mes</SelectItem>
-                  <SelectItem value="range">Rango</SelectItem>
-                </SelectContent>
-              </Select>
+        <FilterToolbar className="grid grid-cols-2 items-stretch gap-2 md:flex md:flex-row md:flex-wrap md:items-end md:gap-3">
+          <div className="col-span-2 space-y-1 md:col-span-1">
+            <Label htmlFor="cash-totals-period">Período</Label>
+            <Select value={period} onValueChange={(value) => { setPeriod(value as CashTotalsPeriod); setDetailDate(null); }}>
+              <SelectTrigger id="cash-totals-period" className="min-w-32"><SelectValue /></SelectTrigger>
+              <SelectContent>{Object.entries(periodLabels).map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}</SelectContent>
+            </Select>
+          </div>
+          {period === "range" ? (
+            <div className="col-span-2 grid min-w-0 flex-1 grid-cols-2 gap-2">
+              <div className="space-y-1"><Label htmlFor="cash-totals-from">Desde</Label><Input id="cash-totals-from" type="date" aria-invalid={Boolean(dateError)} value={customFrom} onChange={(e) => { setCustomFrom(e.target.value); setDetailDate(null); }} /></div>
+              <div className="space-y-1"><Label htmlFor="cash-totals-to">Hasta</Label><Input id="cash-totals-to" type="date" aria-invalid={Boolean(dateError)} value={customTo} onChange={(e) => { setCustomTo(e.target.value); setDetailDate(null); }} /></div>
             </div>
-
-            <div className="space-y-2">
+          ) : (
+            <div className="col-span-2 space-y-1 min-w-0 md:col-span-1">
               <Label htmlFor="cash-totals-anchor">{period === "month" ? "Mes de referencia" : "Fecha de referencia"}</Label>
-              <Input
-                id="cash-totals-anchor"
-                type="date"
-                value={anchorDate}
-                onChange={(event) => setAnchorDate(event.target.value)}
-                disabled={period === "range"}
-              />
+              <div className="flex items-center gap-1">
+                <Button type="button" variant="outline" size="icon" disabled={Boolean(dateError)} onClick={() => movePeriod(-1)} aria-label="Período anterior"><ChevronLeft className="h-4 w-4" /></Button>
+                <Input id="cash-totals-anchor" type="date" aria-invalid={Boolean(dateError)} value={anchorDate} onChange={(e) => { setAnchorDate(e.target.value); setDetailDate(null); }} />
+                <Button type="button" variant="outline" size="icon" disabled={Boolean(dateError)} onClick={() => movePeriod(1)} aria-label="Período siguiente"><ChevronRight className="h-4 w-4" /></Button>
+              </div>
             </div>
-
-            {period === "range" ? (
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div className="space-y-2">
-                  <Label htmlFor="cash-totals-from">Desde</Label>
-                  <Input id="cash-totals-from" type="date" value={customFrom} onChange={(event) => setCustomFrom(event.target.value)} />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="cash-totals-to">Hasta</Label>
-                  <Input id="cash-totals-to" type="date" value={customTo} onChange={(event) => setCustomTo(event.target.value)} />
-                </div>
-              </div>
-            ) : (
-              <div className="rounded-xl border border-border/60 bg-muted/25 px-4 py-3 text-sm">
-                <p className="font-medium">{periodLabels[period]}: {formatBusinessDate(range.from)} a {formatBusinessDate(range.to)}</p>
-                <p className="text-muted-foreground">Las anulaciones quedan excluidas de los totales.</p>
-              </div>
-            )}
-
-            <Button type="button" variant="outline" onClick={resetFilters}>
-              Limpiar
-            </Button>
+          )}
+          <Button type="button" variant="outline" onClick={resetFilters}><CalendarDays className="mr-2 h-4 w-4" /> Mes actual</Button>
+          <Button type="button" variant="ghost" disabled={!currentCompany || Boolean(dateError) || reportQuery.isFetching} onClick={() => void reportQuery.refetch()}><RefreshCw className="mr-2 h-4 w-4" /> Actualizar</Button>
+          <div className="col-span-2 basis-full text-sm text-muted-foreground">
+            {dateError ? <p role="alert" className="text-destructive">{dateError}</p> : <p>{formatBusinessDate(range.from)} — {formatBusinessDate(range.to)} · Anulaciones excluidas; las devoluciones ya están descontadas de ventas y medios.</p>}
+          </div>
         </FilterToolbar>
-
-        {!currentCompany ? null : reportQuery.error ? (
+        {!currentCompany || dateError ? null : reportQuery.error ? (
           <DataState variant="error" title="No se pudieron verificar los totales" description={getErrorMessage(reportQuery.error, "No se pudo cargar el reporte de totales.")} actionLabel="Reintentar" onAction={() => void reportQuery.refetch()} />
         ) : !report ? (
           <DataState variant="loading" title="Cargando totales de Caja" />
         ) : (
           <>
         <MetricGrid>
-          <MetricCard label="Total vendido" value={report.summary.grossSalesTotal} helper={`${report.summary.salesCount} movimientos · ${report.days.length} día${report.days.length === 1 ? "" : "s"}`} tone="info" />
+          <MetricCard label="Total vendido" value={report.summary.grossSalesTotal} helper={`${report.summary.salesCount} ventas · neto de devoluciones`} tone="info" />
           <MetricCard label="Efectivo neto" value={report.summary.netCashTotal} tone="success" />
-          <MetricCard label="Cuenta corriente" value={report.summary.accountCurrentTotal} tone="muted" />
+          <MetricCard label="Resultado del período" value={report.summary.netTotal} helper="Ventas menos gastos" tone="muted" />
           <MetricCard label="Gastos totales" value={report.summary.expensesTotal} tone="danger" />
         </MetricGrid>
-        <MetricGrid columns={3}>
-          <MetricCard label="Efectivo bruto" value={report.summary.cashTotal} />
-          <MetricCard label="Gastos efectivo" value={report.summary.expensesCashTotal} tone="warning" />
-          <MetricCard label="Devoluciones" value={-report.summary.returnsTotal} tone="danger" />
-        </MetricGrid>
-
+        <details className="rounded-lg border bg-card p-3">
+          <summary className="cursor-pointer font-medium text-sm">Desglose del período por medios y ajustes</summary>
+          <dl className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-6">
+            {([
+              ["Efectivo remito", report.summary.cashRemitoTotal],
+              ["Efectivo facturable", report.summary.cashFacturableTotal],
+              ["Transferencia", report.summary.transferTotal],
+              ["Point / MP", report.summary.mercadoPagoTotal],
+              ["Cuenta corriente", report.summary.accountCurrentTotal],
+              ["Servicios", report.summary.servicesRemitoTotal],
+              ["Otros medios", report.summary.otherPaymentTotal],
+              ["Gastos efectivo", report.summary.expensesCashTotal],
+              ["Gastos no efectivo", report.summary.expensesNonCashTotal],
+              ["Devoluciones", -report.summary.returnsTotal],
+            ] as const).map(([label, amount]) => <div key={label}><dt className="text-xs text-muted-foreground">{label}</dt><dd><MoneyCell value={amount} /></dd></div>)}
+          </dl>
+        </details>
         <Card className="min-w-0 border-border/70 shadow-none">
           <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3">
             <div>
               <CardTitle>Totales agrupados por día</CardTitle>
-              <CardDescription>Rango consultado: {formatBusinessDate(range.from)} a {formatBusinessDate(range.to)}.</CardDescription>
+              <CardDescription>Ventas netas de devoluciones. Abrí cada día para ver todos los medios de pago y ajustes.</CardDescription>
             </div>
             <div className="flex flex-wrap gap-2">
               <CountBadge>{report.days.length} {report.days.length === 1 ? "registro" : "registros"}</CountBadge>
@@ -171,7 +172,7 @@ export default function CashTotalsPage() {
             </div>
           </CardHeader>
           <CardContent className="min-w-0 p-0">
-            <DataTable tableId="cash-totals" pattern="ledger"
+            <DataTable tableId="cash-totals" pattern="ledger" mobile={{ primary: "businessDate", labels: {} }}
               columns={columns}
               data={report.days}
               isLoading={reportQuery.isLoading}
@@ -183,23 +184,22 @@ export default function CashTotalsPage() {
           </CardContent>
         </Card>
 
-        {selectedDay ? (
-          <Card className="shadow-sm">
-            <CardHeader>
-              <CardTitle>Detalle rápido</CardTitle>
-              <CardDescription>
-                Último día con datos: {formatBusinessDate(selectedDay.businessDate)}.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <MetricGrid columns={3}>
-                <MetricCard label="Efectivo remito" value={selectedDay.cashRemitoTotal} />
-                <MetricCard label="Efectivo facturable" value={selectedDay.cashFacturableTotal} />
-                <MetricCard label="Neto total del día" value={selectedDay.netTotal} tone="success" />
-              </MetricGrid>
-            </CardContent>
-          </Card>
-        ) : null}
+        <EntityDialog open={Boolean(selectedDay)} onOpenChange={(next) => { if (!next) setDetailDate(null); }}
+          title={selectedDay ? `Detalle del ${formatBusinessDate(selectedDay.businessDate)}` : "Detalle del día"}
+          description="Importes de caja del día seleccionado." mobileFullScreen
+          footer={<Button variant="outline" onClick={() => setDetailDate(null)}>Cerrar</Button>}>
+          {selectedDay ? <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            {([
+              ["Efectivo remito", selectedDay.cashRemitoTotal], ["Efectivo facturable", selectedDay.cashFacturableTotal],
+              ["Transferencia", selectedDay.transferTotal], ["Point / MP", selectedDay.mercadoPagoTotal],
+              ["Cuenta corriente", selectedDay.accountCurrentTotal], ["Servicios", selectedDay.servicesRemitoTotal],
+              ["Otros medios", selectedDay.otherPaymentTotal], ["Devoluciones", selectedDay.adjustmentsTotal],
+              ["Gastos efectivo", selectedDay.expensesCashTotal], ["Gastos no efectivo", selectedDay.expensesNonCashTotal],
+              ["Total vendido", selectedDay.grossSalesTotal], ["Efectivo neto", selectedDay.netCashTotal],
+              ["Neto total del día", selectedDay.netTotal],
+            ] as const).map(([label, amount]) => <div key={label} className="flex items-center justify-between gap-2 rounded-md border p-3"><dt className="text-sm">{label}</dt><dd><MoneyCell value={amount} /></dd></div>)}
+          </dl> : null}
+        </EntityDialog>
           </>
         )}
       </PageContainer>

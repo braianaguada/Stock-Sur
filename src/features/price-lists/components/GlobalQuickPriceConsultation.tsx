@@ -7,6 +7,7 @@ import { useCompanyBrand } from "@/contexts/company-brand-context";
 import { ServerQuickPriceConsultation } from "@/features/price-lists/components/ServerQuickPriceConsultation";
 import type { PriceListSummary } from "@/features/price-lists/types";
 import { supabase } from "@/integrations/supabase/client";
+import { getErrorMessage } from "@/lib/errors";
 import { queryKeys } from "@/lib/query-keys";
 import { fetchAllPages } from "@/lib/supabase-pagination";
 import { cn } from "@/lib/utils";
@@ -51,7 +52,8 @@ export function GlobalQuickPriceConsultation({ placement = "floating" }: { place
       setSelectedListId(null);
       return;
     }
-    const savedListId = window.localStorage.getItem(storageKey);
+    let savedListId: string | null = null;
+    try { savedListId = window.localStorage.getItem(storageKey); } catch { /* privacy mode: use the first list */ }
     setSelectedListId((current) => {
       if (current && priceLists.some((list) => list.id === current)) return current;
       if (savedListId && priceLists.some((list) => list.id === savedListId)) return savedListId;
@@ -63,7 +65,7 @@ export function GlobalQuickPriceConsultation({ placement = "floating" }: { place
 
   const handleSelectedListIdChange = (priceListId: string) => {
     setSelectedListId(priceListId);
-    if (storageKey) window.localStorage.setItem(storageKey, priceListId);
+    if (storageKey) { try { window.localStorage.setItem(storageKey, priceListId); } catch { /* storage is optional */ } }
   };
 
   return (
@@ -83,8 +85,10 @@ export function GlobalQuickPriceConsultation({ placement = "floating" }: { place
       <ServerQuickPriceConsultation
         open={open}
         isLoading={listsQuery.isLoading}
+        listsError={listsQuery.error ? getErrorMessage(listsQuery.error) : null}
+        onRetryLists={() => void listsQuery.refetch()}
         priceLists={priceLists}
-        selectedListId={selectedListId}
+        selectedListId={priceLists.some(list => list.id === selectedListId) ? selectedListId : null}
         priceRoundingConfig={{ enabled: settings.price_rounding_enabled, increment: settings.price_rounding_increment }}
         onOpenChange={setOpen}
         onSelectedListIdChange={handleSelectedListIdChange}

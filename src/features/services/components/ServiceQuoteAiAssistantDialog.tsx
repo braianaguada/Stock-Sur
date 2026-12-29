@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
-import { Bot, Check, Loader2, Sparkles, X } from "lucide-react";
+import { Check, Loader2, Sparkles, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { EntityDialog } from "@/components/common/EntityDialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -20,7 +20,7 @@ type CustomerOption = {
 
 type AssistantForm = {
   description: string;
-  customerId: string;
+  customerId: string | null;
   equipmentType: string;
   businessArea: string;
   location: string;
@@ -35,7 +35,7 @@ type AssistantForm = {
 
 const initialForm: AssistantForm = {
   description: "",
-  customerId: "",
+  customerId: null,
   equipmentType: "",
   businessArea: "",
   location: "",
@@ -87,7 +87,7 @@ async function readFunctionError(error: unknown) {
   return error;
 }
 
-export function ServiceQuoteAiAssistantDialog(props: {
+type ServiceQuoteAiAssistantProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   companyId: string | null;
@@ -101,26 +101,31 @@ export function ServiceQuoteAiAssistantDialog(props: {
     mode: ServiceQuoteAiApplyMode;
     customerId: string;
   }) => void;
-}) {
-  const [form, setForm] = useState<AssistantForm>(initialForm);
+};
+
+export function ServiceQuoteAiAssistantDialog(props: ServiceQuoteAiAssistantProps) {
+  return <AssistantSession key={`${props.companyId ?? "none"}:${props.open}:${props.selectedCustomerId ?? ""}`} {...props} />;
+}
+
+function AssistantSession(props: ServiceQuoteAiAssistantProps) {
+  const [form, setFormState] = useState<AssistantForm>(initialForm);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [response, setResponse] = useState<ServiceQuoteAiResponse | null>(null);
 
-  const activeCustomerId = form.customerId || props.selectedCustomerId || "";
+  const setForm: React.Dispatch<React.SetStateAction<AssistantForm>> = (update) => {
+    setFormState(update);
+    setResponse(null);
+    setError("");
+  };
+  const activeCustomerId = form.customerId ?? props.selectedCustomerId ?? "";
   const selectedCustomer = useMemo(
     () => props.customers.find((customer) => customer.id === activeCustomerId) ?? null,
     [activeCustomerId, props.customers],
   );
 
-  const reset = () => {
-    setForm({ ...initialForm, customerId: props.selectedCustomerId ?? "" });
-    setError("");
-    setResponse(null);
-    setLoading(false);
-  };
-
   const generate = async (descriptionOverride?: string) => {
+    if (loading) return;
     const description = (descriptionOverride ?? form.description).trim();
     if (description.length < 10) {
       setError("Describi el servicio con un poco mas de detalle.");
@@ -167,7 +172,7 @@ export function ServiceQuoteAiAssistantDialog(props: {
   };
 
   const apply = (mode: ServiceQuoteAiApplyMode) => {
-    if (!response) return;
+    if (!response || loading) return;
     props.onApply({
       suggestion: response.suggestion,
       suggestionId: response.suggestionId ?? null,
@@ -180,26 +185,25 @@ export function ServiceQuoteAiAssistantDialog(props: {
   const suggestion = response?.suggestion ?? null;
 
   return (
-    <Dialog
-      open={props.open}
-      onOpenChange={(open) => {
-        props.onOpenChange(open);
-        if (!open) reset();
-      }}
-    >
-      <DialogContent aria-describedby={undefined} className="max-h-[92vh] max-w-5xl overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <Bot className="h-5 w-5" /> Asistente IA para presupuestar servicios
-          </DialogTitle>
-        </DialogHeader>
-
+    <EntityDialog open={props.open} onOpenChange={props.onOpenChange}
+      title="Asistente IA para presupuestar servicios"
+      description="Generá un borrador orientativo. Revisá cantidades, precios y advertencias antes de incorporarlo al presupuesto."
+      contentClassName="sm:max-w-5xl" mobileFullScreen busy={loading}
+      footer={<div className="flex w-full flex-wrap justify-between gap-2">
+        <Button type="button" variant="ghost" disabled={loading} onClick={() => props.onOpenChange(false)}><X className="mr-2 h-4 w-4" /> Descartar</Button>
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" variant="outline" disabled={!suggestion || loading} onClick={() => apply("lines")}>Aplicar solo líneas</Button>
+          <Button type="button" variant="outline" disabled={!suggestion || loading} onClick={() => apply("price")}>Aplicar solo precio</Button>
+          <Button type="button" disabled={!suggestion || loading} onClick={() => apply("all")}><Check className="mr-2 h-4 w-4" /> Aplicar todo</Button>
+        </div>
+      </div>}>
         <div className="grid gap-4 lg:grid-cols-[1fr_1.05fr]">
-          <section className="grid gap-3 rounded-lg border bg-muted/10 p-3">
+          <fieldset disabled={loading} className="grid gap-3 rounded-lg border bg-card p-3">
             <div className="space-y-1">
-              <Label>Describi el servicio</Label>
+              <Label htmlFor="ai-service-description">Describí el servicio *</Label>
               <Textarea
-                rows={7}
+                id="ai-service-description"
+                rows={4}
                 className="resize-none"
                 placeholder="Ej: Cambio de motocompresor de heladera comercial, limpieza del condensador, carga de gas, revision de fuga y prueba final."
                 value={form.description}
@@ -207,13 +211,13 @@ export function ServiceQuoteAiAssistantDialog(props: {
               />
             </div>
 
-            <div className="grid gap-3 md:grid-cols-2">
+            <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1">
-                <Label>Cliente</Label>
+                <Label htmlFor="ai-customer">Cliente</Label>
                 <Select value={activeCustomerId || "none"} onValueChange={(value) => setForm((current) => ({ ...current, customerId: value === "none" ? "" : value }))}>
-                  <SelectTrigger><SelectValue placeholder="Opcional" /></SelectTrigger>
+                  <SelectTrigger id="ai-customer"><SelectValue placeholder="Opcional" /></SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="none">Sin cliente todavia</SelectItem>
+                    <SelectItem value="none">Sin cliente todavía</SelectItem>
                     {props.customers.map((customer) => (
                       <SelectItem key={customer.id} value={customer.id}>{customer.name}</SelectItem>
                     ))}
@@ -221,21 +225,21 @@ export function ServiceQuoteAiAssistantDialog(props: {
                 </Select>
               </div>
               <div className="space-y-1">
-                <Label>Tipo de equipo</Label>
-                <Input value={form.equipmentType} onChange={(event) => setForm((current) => ({ ...current, equipmentType: event.target.value }))} />
+                <Label htmlFor="ai-equipment">Tipo de equipo</Label>
+                <Input id="ai-equipment" value={form.equipmentType} onChange={(event) => setForm((current) => ({ ...current, equipmentType: event.target.value }))} />
               </div>
               <div className="space-y-1">
-                <Label>Rubro</Label>
-                <Input value={form.businessArea} onChange={(event) => setForm((current) => ({ ...current, businessArea: event.target.value }))} />
+                <Label htmlFor="ai-area">Rubro</Label>
+                <Input id="ai-area" value={form.businessArea} onChange={(event) => setForm((current) => ({ ...current, businessArea: event.target.value }))} />
               </div>
               <div className="space-y-1">
-                <Label>Ciudad / zona</Label>
-                <Input value={form.location} onChange={(event) => setForm((current) => ({ ...current, location: event.target.value }))} />
+                <Label htmlFor="ai-location">Ciudad / zona</Label>
+                <Input id="ai-location" value={form.location} onChange={(event) => setForm((current) => ({ ...current, location: event.target.value }))} />
               </div>
               <div className="space-y-1">
-                <Label>Urgencia</Label>
+                <Label htmlFor="ai-urgency">Urgencia</Label>
                 <Select value={form.urgency} onValueChange={(value) => setForm((current) => ({ ...current, urgency: value as AssistantForm["urgency"] }))}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectTrigger id="ai-urgency"><SelectValue /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="LOW">Baja</SelectItem>
                     <SelectItem value="NORMAL">Normal</SelectItem>
@@ -244,9 +248,9 @@ export function ServiceQuoteAiAssistantDialog(props: {
                 </Select>
               </div>
               <div className="space-y-1">
-                <Label>Complejidad</Label>
+                <Label htmlFor="ai-complexity">Complejidad</Label>
                 <Select value={form.complexity} onValueChange={(value) => setForm((current) => ({ ...current, complexity: value as AssistantForm["complexity"] }))}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectTrigger id="ai-complexity"><SelectValue /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="LOW">Baja</SelectItem>
                     <SelectItem value="MEDIUM">Media</SelectItem>
@@ -255,9 +259,9 @@ export function ServiceQuoteAiAssistantDialog(props: {
                 </Select>
               </div>
               <div className="space-y-1">
-                <Label>Moneda preferida</Label>
+                <Label htmlFor="ai-currency">Moneda preferida</Label>
                 <Select value={form.preferredCurrency} onValueChange={(value) => setForm((current) => ({ ...current, preferredCurrency: value as ServiceDocumentCurrency }))}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectTrigger id="ai-currency"><SelectValue /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="ARS">ARS</SelectItem>
                     <SelectItem value="USD">USD</SelectItem>
@@ -265,11 +269,11 @@ export function ServiceQuoteAiAssistantDialog(props: {
                 </Select>
               </div>
               <div className="space-y-1">
-                <Label>Estilo de precio</Label>
+                <Label htmlFor="ai-price-style">Estilo de precio</Label>
                 <Select value={form.priceStyle} onValueChange={(value) => setForm((current) => ({ ...current, priceStyle: value as AssistantForm["priceStyle"] }))}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectTrigger id="ai-price-style"><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="ECONOMY">Economico</SelectItem>
+                    <SelectItem value="ECONOMY">Económico</SelectItem>
                     <SelectItem value="NORMAL">Normal</SelectItem>
                     <SelectItem value="PREMIUM">Premium</SelectItem>
                   </SelectContent>
@@ -278,8 +282,8 @@ export function ServiceQuoteAiAssistantDialog(props: {
             </div>
 
             <div className="space-y-1">
-              <Label>Materiales conocidos</Label>
-              <Textarea rows={3} className="resize-none" value={form.knownMaterials} onChange={(event) => setForm((current) => ({ ...current, knownMaterials: event.target.value }))} />
+              <Label htmlFor="ai-materials">Materiales conocidos</Label>
+              <Textarea id="ai-materials" rows={3} className="resize-none" value={form.knownMaterials} onChange={(event) => setForm((current) => ({ ...current, knownMaterials: event.target.value }))} />
             </div>
             <div className="flex flex-wrap gap-4 text-sm">
               <label className="flex items-center gap-2">
@@ -292,17 +296,18 @@ export function ServiceQuoteAiAssistantDialog(props: {
               </label>
             </div>
 
-            {error ? <div className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</div> : null}
-            <Button type="button" onClick={() => void generate()} disabled={loading}>
+            {error ? <div role="alert" className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</div> : null}
+            <p className="text-xs text-muted-foreground">La generación usa el servicio de IA configurado. Compartí sólo los detalles necesarios; la propuesta no se guarda en el presupuesto hasta aplicarla.</p>
+            <Button type="button" onClick={() => void generate()} disabled={loading || !props.companyId || form.description.trim().length < 10}>
               {loading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Sparkles className="mr-2 h-4 w-4" />}
               {loading ? "Generando..." : "Generar propuesta"}
             </Button>
-          </section>
+          </fieldset>
 
           <section className="grid gap-3 rounded-lg border bg-card p-3">
             {!suggestion ? (
-              <div className="grid min-h-80 place-items-center rounded-lg border border-dashed bg-muted/10 p-6 text-center text-sm text-muted-foreground">
-                La vista previa aparece aca cuando generes una propuesta.
+              <div role="status" className="grid min-h-28 lg:min-h-80 place-items-center rounded-lg border border-dashed bg-muted/10 p-6 text-center text-sm text-muted-foreground">
+                {loading ? "Generando propuesta. Esperá la respuesta antes de aplicar cambios." : "La vista previa aparece acá cuando generes una propuesta."}
               </div>
             ) : (
               <div className="grid gap-3">
@@ -314,7 +319,7 @@ export function ServiceQuoteAiAssistantDialog(props: {
                 <div className="grid gap-2 rounded-md border p-3">
                   <p className="text-sm font-semibold">Rango sugerido</p>
                   <div className="grid gap-2 md:grid-cols-3">
-                    <Price label="Minimo" value={suggestion.priceSuggestion.min} currency={suggestion.priceSuggestion.currency} />
+                    <Price label="Mínimo" value={suggestion.priceSuggestion.min} currency={suggestion.priceSuggestion.currency} />
                     <Price label="Recomendado" value={suggestion.priceSuggestion.recommended} currency={suggestion.priceSuggestion.currency} />
                     <Price label="Alto" value={suggestion.priceSuggestion.max} currency={suggestion.priceSuggestion.currency} />
                   </div>
@@ -323,10 +328,10 @@ export function ServiceQuoteAiAssistantDialog(props: {
                 </div>
 
                 <div className="rounded-md border p-3 text-sm">
-                  <p className="font-semibold">Base de estimacion</p>
+                  <p className="font-semibold">Base de estimación</p>
                   <div className="mt-2 grid gap-1 text-muted-foreground">
-                    <p>Historico interno: {suggestion.pricingSources.internalHistoryUsed ? `usado (${suggestion.pricingSources.internalHistoryCount})` : "no usado"}</p>
-                    <p>Referencias externas: {suggestion.pricingSources.externalReferencesUsed ? "usadas como orientacion" : "no disponibles"}</p>
+                    <p>Histórico interno: {suggestion.pricingSources.internalHistoryUsed ? `usado (${suggestion.pricingSources.internalHistoryCount})` : "no usado"}</p>
+                    <p>Referencias externas: {suggestion.pricingSources.externalReferencesUsed ? "usadas como orientación" : "no disponibles"}</p>
                     <p>Confianza: {confidenceLabel(suggestion.priceSuggestion.confidence)}</p>
                     {suggestion.pricingSources.externalReferenceSummary ? <p>{suggestion.pricingSources.externalReferenceSummary}</p> : null}
                   </div>
@@ -342,7 +347,7 @@ export function ServiceQuoteAiAssistantDialog(props: {
                   ) : null}
                 </div>
 
-                <PreviewList title="Lineas sugeridas" items={suggestion.suggestedLines.map((line) => `${line.description} (${line.quantity} ${line.unit})`)} />
+                <PreviewList title="Líneas sugeridas" items={suggestion.suggestedLines.map((line) => `${line.description} (${line.quantity} ${line.unit})`)} />
                 <PreviewList title="Materiales posibles" items={suggestion.possibleMaterials.map((material) => `${material.name}${material.needsConfirmation ? " - confirmar" : ""}`)} empty="Sin materiales sugeridos." />
                 <div className="rounded-md border p-3 text-sm">
                   <p className="font-semibold">Mano de obra estimada</p>
@@ -364,20 +369,7 @@ export function ServiceQuoteAiAssistantDialog(props: {
           </section>
         </div>
 
-        <DialogFooter className="flex-row flex-wrap justify-between gap-2">
-          <Button type="button" variant="ghost" onClick={() => props.onOpenChange(false)}>
-            <X className="mr-2 h-4 w-4" /> Descartar
-          </Button>
-          <div className="flex flex-wrap gap-2">
-            <Button type="button" variant="outline" disabled={!suggestion} onClick={() => apply("lines")}>Aplicar solo lineas</Button>
-            <Button type="button" variant="outline" disabled={!suggestion} onClick={() => apply("price")}>Aplicar solo precio</Button>
-            <Button type="button" disabled={!suggestion} onClick={() => apply("all")}>
-              <Check className="mr-2 h-4 w-4" /> Aplicar todo
-            </Button>
-          </div>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    </EntityDialog>
   );
 }
 
