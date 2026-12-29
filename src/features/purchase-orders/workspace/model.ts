@@ -6,8 +6,8 @@ export const orderStates = ["ALL", "DRAFT", "SENT", "PARTIAL", "COMPLETE", "CLOS
 export type OrderFilterState = typeof orderStates[number];
 export type OrderFilters = { search: string; supplier: string; status: OrderFilterState; currency: "ALL" | PurchaseOrderCurrency; from: string; to: string };
 export const emptyOrderFilters: OrderFilters = { search: "", supplier: "ALL", status: "ALL", currency: "ALL", from: "", to: "" };
-export const fold = (text: string) => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("es-AR").trim();
-export const dateKey = (date: string) => {
+const fold = (text: string) => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("es-AR").trim();
+const dateKey = (date: string) => {
   const value = new Date(date);
   if (Number.isNaN(value.valueOf())) return "";
   const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Argentina/Buenos_Aires", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(value);
@@ -62,4 +62,3 @@ export function orderMessage(order: SupplierPurchaseOrder, lines: SupplierPurcha
   const products = lines.map(line => `• ${line.quantity} × ${line.product_name_snapshot}${line.supplier_code_snapshot ? ` (cód. ${line.supplier_code_snapshot})` : ""}${line.presentation_raw_snapshot ? ` – ${line.presentation_raw_snapshot}` : ""}`);
   return [`Hola, compartimos el pedido OC #${order.order_number} para confirmar disponibilidad, precios y plazo de entrega:`, "", ...products, "", ...(order.notes ? [`Notas: ${order.notes}`, ""] : []), "Gracias."].join("\n");
 }
-
