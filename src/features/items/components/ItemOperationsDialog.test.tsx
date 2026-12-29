@@ -43,16 +43,18 @@ describe("item operational sheet", () => {
   it("shows existing list, protects its override in cost preview, and returns a failure without losing the draft", async () => {
     mocks.rpc.mockResolvedValue({error:new Error("network")});
     const {user} = setup();
-    expect(await screen.findByText("Consumidor Final")).toBeInTheDocument();
+    await user.click(screen.getByRole("button",{name:"Costos y precios"}));
+    expect(await screen.findByText("Consumidor Final",{exact:true})).toBeInTheDocument();
     await user.type(screen.getByLabelText("Nuevo costo"), "12000");
     expect(screen.getByText(/Particular protegido/)).toBeInTheDocument();
     await user.click(screen.getByRole("button",{name:"Guardar costo"}));
-    expect(await screen.findByRole("alert")).toHaveTextContent("No se pudo confirmar");
+    expect(await screen.findByText(/No se pudo confirmar la operación/)).toBeInTheDocument();
     expect(screen.getByLabelText("Nuevo costo")).toHaveValue(12000);
     expect(mocks.rpc).toHaveBeenCalledWith("update_item_base_cost", {p_company_id:"fixture-company",p_item_id:"fixture-item",p_base_cost:12000});
   });
   it("can edit a particular price from the same sheet, preserving its note", async () => {
     const {user} = setup();
+    await user.click(screen.getByRole("button",{name:"Costos y precios"}));
     await user.click(await screen.findByRole("button",{name:"Cambiar precio"}));
     const input=screen.getByLabelText("Importe particular");
     await user.clear(input);
@@ -64,13 +66,14 @@ describe("item operational sheet", () => {
     expect(payload).not.toHaveProperty("manual_price_note");
   });
   it("makes stored technical details readable and keeps financial permissions separate", async () => {
-    setup({item: {...item, description:"Caño de instalación", technical_notes:"Guardar seco", structured_attributes:{"Diámetro":"1/2 pulgada"}, weight:0, weight_unit:"kg", length:150, dimension_unit:"cm", demand_monthly_estimate:7},canReadAliases:true,canPrice:false,canPriceEdit:false,canStock:false,canStockEdit:false});
+    const {user}=setup({item: {...item, description:"Caño de instalación", technical_notes:"Guardar seco", structured_attributes:{"Diámetro":"1/2 pulgada"}, weight:0, weight_unit:"kg", length:150, dimension_unit:"cm", demand_monthly_estimate:7},canReadAliases:true,canPrice:false,canPriceEdit:false,canStock:false,canStockEdit:false});
     expect(screen.getByText("Caño de instalación")).toBeInTheDocument();
     expect(screen.getByText("Guardar seco")).toBeInTheDocument();
     expect(screen.getByText("1/2 pulgada")).toBeInTheDocument();
     expect(screen.getByText("0 kg")).toBeInTheDocument();
     expect(screen.getByText("150 cm")).toBeInTheDocument();
     expect(screen.getByText("7 m/mes")).toBeInTheDocument();
+    await user.click(screen.getByRole("button",{name:"Proveedores y códigos"}));
     expect(await screen.findByText("Sin códigos registrados.")).toBeInTheDocument();
     expect(mocks.from).toHaveBeenCalledWith("item_aliases");
     expect(mocks.from).not.toHaveBeenCalledWith("price_list_items");
