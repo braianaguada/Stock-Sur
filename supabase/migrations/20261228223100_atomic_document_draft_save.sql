@@ -24,7 +24,7 @@ declare
   index_number integer := 0;
 begin
   if actor is null
-    or not public.is_company_member(actor, p_company_id)
+    or not coalesce(public.is_company_member(actor, p_company_id),false)
     or not exists(select 1 from public.companies where id = p_company_id and status = 'ACTIVE')
   then
     raise exception 'Sin acceso a la empresa del documento' using errcode = '42501';
@@ -49,6 +49,9 @@ begin
   if header.technician_id is not null and not exists(
     select 1 from public.technicians where id = header.technician_id and company_id = p_company_id
   ) then raise exception 'Tecnico no disponible para la empresa' using errcode = '23514'; end if;
+  if header.service_id is not null and not exists(
+    select 1 from public.service_job_services where id = header.service_id and company_id = p_company_id
+  ) then raise exception 'Servicio no disponible para la empresa' using errcode = '23514'; end if;
   if header.price_list_id is not null and not exists(
     select 1 from public.price_lists where id = header.price_list_id and company_id = p_company_id
   ) then raise exception 'Lista no disponible para la empresa' using errcode = '23514'; end if;
@@ -57,7 +60,7 @@ begin
     if header.doc_type = 'REMITO_DEVOLUCION' then
       raise exception 'La devolucion debe crearse desde su remito original' using errcode = '22023';
     end if;
-    if not public.has_company_permission(actor, p_company_id, 'documents.create') then
+    if not coalesce(public.has_company_permission(actor, p_company_id, 'documents.create'),false) then
       raise exception 'No tenes permiso para crear documentos' using errcode = '42501';
     end if;
     insert into public.documents (
@@ -72,7 +75,7 @@ begin
       header.subtotal, header.tax_total, header.total, actor
     ) returning id into document_id;
   else
-    if not public.has_company_permission(actor, p_company_id, 'documents.edit') then
+    if not coalesce(public.has_company_permission(actor, p_company_id, 'documents.edit'),false) then
       raise exception 'No tenes permiso para editar documentos' using errcode = '42501';
     end if;
     select * into existing from public.documents
