@@ -72,6 +72,9 @@ export async function requestPrintWhenReady(win: Window, isCurrent: () => boolea
     if (timeout !== undefined) window.clearTimeout(timeout);
   }
   if (!assertCurrent()) return;
+  for (const logo of doc.querySelectorAll<HTMLImageElement>("img[data-company-logo]")) {
+    if (!logo.complete || !logo.naturalWidth) logo.hidden = true;
+  }
   win.focus();
   win.print();
 }

@@ -6,9 +6,9 @@ import type { DocLineRow, DocRow } from "../types";
 import type { DocumentVatDisplay } from "../lib/presentation";
 import { DocumentsPreviewDialog } from "./DocumentsPreviewDialog";
 
-function renderPreview(docType: DocRow["doc_type"], canPrint = true, trackVat = false, unpriced = false, overrides: Partial<ComponentProps<typeof DocumentsPreviewDialog>> = {}) {
+function renderPreview(docType: DocRow["doc_type"], canPrint = true, trackVat = false, unpriced = false, overrides: Partial<ComponentProps<typeof DocumentsPreviewDialog>> = {}, state: DocRow["status"] = "BORRADOR") {
   const document: DocRow = {
-    id: "preview-document", doc_type: docType, status: "BORRADOR", point_of_sale: 9,
+    id: "preview-document", doc_type: docType, status: state, point_of_sale: 9,
     document_number: null, issue_date: "2026-10-17", customer_id: null,
     customer_name: "Cliente final", customer_tax_id: null, customer_tax_condition: null,
     customer_kind: "GENERAL", internal_remito_type: null, payment_terms: null,
@@ -82,7 +82,7 @@ describe("DocumentsPreviewDialog compact layout", () => {
     expect(screen.queryByText("IVA 21%")).not.toBeInTheDocument();
     expect(screen.queryByText("IVA incluido (21%)")).not.toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: "Importe" })).toBeVisible();
-    expect(screen.getByText("Total documento").parentElement?.textContent).toContain("121,00");
+    expect(screen.getByText("Total presupuesto").parentElement?.textContent).toContain("121,00");
     fireEvent.click(screen.getByRole("button", { name: "Mostrar desglose de IVA" }));
     expect(screen.getByText("IVA 21%")).toBeVisible();
     expect(props.selectedDocument).toMatchObject({ subtotal: 100, tax_total: 21, total: 121 });
@@ -127,5 +127,27 @@ describe("DocumentsPreviewDialog compact layout", () => {
     renderPreview("PRESUPUESTO", false);
     expect(screen.getByRole("button", { name: "Abrir impresion" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Descargar PDF" })).toBeDisabled();
+  });
+  it("keeps the internal context visible and prevents printing a failed context", () => {
+    renderPreview("REMITO", true, true, true, { technicianName: "Técnico demo", internalContext: { destination: "Instalación de ejemplo" }, internalContextError: "Sin red" });
+    expect(screen.getByText("Instalación de ejemplo")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Abrir impresion" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Descargar PDF" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Registrar en Caja" })).not.toBeInTheDocument();
+  });
+  it.each(["ENVIADO", "APROBADO"] as const)("keeps approval and conversion independent for %s", (status) => {
+    const approve = vi.fn(); const convert = vi.fn();
+    const row = renderPreview("PRESUPUESTO", true, true, false, { onApproveBudget: approve, onConvertBudget: convert }, status);
+    if (status === "ENVIADO") {
+      expect(screen.queryByRole("button", { name: "Convertir a remito" })).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Registrar aprobación" }));
+      expect(approve).toHaveBeenCalledWith(row.selectedDocument);
+      expect(convert).not.toHaveBeenCalled();
+    } else {
+      expect(screen.queryByRole("button", { name: "Registrar aprobación" })).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Convertir a remito" }));
+      expect(convert).toHaveBeenCalledWith(row.selectedDocument);
+      expect(approve).not.toHaveBeenCalled();
+    }
   });
 });

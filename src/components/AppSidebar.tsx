@@ -14,7 +14,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { StockSurMark } from "@/components/StockSurMark";
+
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useAuth } from "@/contexts/AuthContext";
 import { useCompanyBrand } from "@/contexts/company-brand-context";
@@ -184,8 +184,8 @@ export function AppSidebar({ showOperations = true }: { showOperations?: boolean
     <>
       <aside className="app-sidebar fixed inset-y-0 left-0 z-40 hidden w-56 flex-col border-r lg:flex" aria-label="Accesos principales">
         <Link to="/" onClick={event => guardLink(event, "/")} data-ux-control="nav.home" className="mx-4 mt-5 flex items-center gap-2.5 rounded-md px-2 py-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-          {settings.logo_url ? <img src={settings.logo_url} alt="" className="h-8 w-8 shrink-0 rounded-lg object-contain" /> : <StockSurMark className="h-8 w-8" />}
-          <span className="min-w-0 truncate text-lg font-bold tracking-tight text-foreground" title={settings.app_name ?? "Stock Sur"}>{settings.app_name ?? "Stock Sur"}</span>
+          {settings.logo_url ? <img key={settings.logo_url} src={settings.logo_url} alt="" className="h-9 w-9 shrink-0 rounded-lg bg-white object-contain" onError={event => { event.currentTarget.hidden = true; }} /> : null}
+          <span className="min-w-0 break-words text-base font-bold leading-tight tracking-tight text-foreground" title={settings.app_name ?? "Stock Sur"}>{settings.app_name ?? "Stock Sur"}</span>
         </Link>
         <nav aria-label="Navegación de escritorio" className="min-h-0 flex-1 overflow-y-auto px-3 pt-4 pb-2">
           <div className="space-y-1">
@@ -230,8 +230,9 @@ export function AppSidebar({ showOperations = true }: { showOperations?: boolean
           ) : null}
           <div className="flex min-h-[58px] min-w-0 items-center gap-1 py-1.5 lg:gap-3">
             <nav aria-label="Navegación principal" className="flex shrink-0 items-center gap-1 lg:hidden">
-              <Link to="/" onClick={event => guardLink(event, "/")} data-ux-control="nav.home" aria-label="Inicio" title={settings.app_name ?? "Stock Sur"} aria-current={location.pathname === "/" ? "page" : undefined} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                {settings.logo_url ? <img src={settings.logo_url} alt="" className="h-8 w-8 rounded-md object-contain" /> : <StockSurMark className="h-8 w-8" />}
+              <Link to="/" onClick={event => guardLink(event, "/")} data-ux-control="nav.home" aria-label="Inicio" title={settings.app_name ?? "Stock Sur"} aria-current={location.pathname === "/" ? "page" : undefined} className="flex min-h-11 max-w-[140px] shrink-0 items-center gap-1.5 rounded-md px-1 hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                {settings.logo_url ? <img key={settings.logo_url} src={settings.logo_url} alt="" className="h-8 w-8 shrink-0 rounded-md bg-white object-contain" onError={event => { event.currentTarget.hidden = true; }} /> : null}
+                <span className="min-w-0 max-w-[88px] break-words text-[11px] font-bold leading-tight sm:max-w-[142px] sm:text-sm">{settings.app_name || currentCompany?.name || "Stock Sur"}</span>
               </Link>
               <Dialog open={modulesOpen} onOpenChange={(open) => { setModulesOpen(open); if (!open) setModuleSearch(""); }}>
                 <DialogTrigger asChild>
@@ -352,7 +353,7 @@ export function AppSidebar({ showOperations = true }: { showOperations?: boolean
                   </Select>
                 </div>
               ) : currentCompany ? (
-                <div className="min-w-0 flex-1 line-clamp-2 break-words text-xs font-medium leading-4 sm:max-w-[180px] sm:text-sm lg:flex-none" title={currentCompany.name}>{currentCompany.name}</div>
+                <div className="hidden min-w-0 flex-1 line-clamp-2 break-words text-xs font-medium leading-4 sm:max-w-[180px] sm:text-sm lg:block lg:flex-none" title={currentCompany.name}>{currentCompany.name}</div>
               ) : (
                 <StatusBadge tone="danger">Sin empresa activa</StatusBadge>
               )}

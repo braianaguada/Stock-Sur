@@ -97,11 +97,12 @@ export function useSettingsManagement({
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const [logoFile, setLogoFile] = useState<File | null>(null);
+  const [logoRemoved, setLogoRemoved] = useState(false);
   const [logoObjectUrl, setLogoObjectUrl] = useState("");
   const [themePreset, setThemePreset] = useState<CompanyThemePresetId>(serverDraft.preset);
   const [form, setForm] = useState(serverDraft.form);
-  const logoPreview = logoObjectUrl || baseline.logoUrl;
-  const dirty = !draftsEqual({ preset: themePreset, form, logoUrl: baseline.logoUrl }, baseline) || Boolean(logoFile);
+  const logoPreview = logoRemoved ? "" : logoObjectUrl || baseline.logoUrl;
+  const dirty = !draftsEqual({ preset: themePreset, form, logoUrl: baseline.logoUrl }, baseline) || Boolean(logoFile) || logoRemoved;
   const dirtyRef = useRef(dirty);
   dirtyRef.current = dirty;
 
@@ -110,6 +111,7 @@ export function useSettingsManagement({
     setForm(serverDraft.form);
     setThemePreset(serverDraft.preset);
     setLogoFile(null);
+    setLogoRemoved(false);
   };
 
   // Revalidation must never overwrite an in-progress edit.
@@ -146,7 +148,7 @@ export function useSettingsManagement({
       if (!canManage || !ready || !companyId) throw new Error("No se pudo verificar el permiso o la configuración de la empresa.");
       if (conflict) throw new Error("La configuración cambió en el servidor. Revisá los datos más recientes antes de guardar.");
       if (validationError) throw new Error(validationError);
-      let logoUrl = settings.logo_url;
+      let logoUrl = logoRemoved ? null : settings.logo_url;
       const themePayload = buildCompanyThemePayload(themePreset, form.primary_color, form.secondary_color);
 
       if (logoFile) {
@@ -215,6 +217,7 @@ export function useSettingsManagement({
       setForm(savedDraft.form);
       setThemePreset(savedDraft.preset);
       setLogoFile(null);
+    setLogoRemoved(false);
       logoUpload.current = null;
       if (!mounted.current) return;
       qc.setQueryData(["company-settings", companyId], saved);
@@ -239,8 +242,15 @@ export function useSettingsManagement({
       toast({ title: "Logo no válido", description: validationError, variant: "destructive" });
       return;
     }
+    setLogoRemoved(false);
     setLogoFile(file);
     event.target.value = "";
+  };
+
+  const removeLogo = () => {
+    if (!canManage || !ready || saveMutation.isPending) return;
+    setLogoFile(null);
+    setLogoRemoved(true);
   };
 
   useNavigationRisk({ dirty: ready && dirty, busy: saveMutation.isPending, protectReload: true });
@@ -257,6 +267,7 @@ export function useSettingsManagement({
     restore,
     logoPreview,
     onLogoChange,
+    removeLogo,
     previewTheme,
     saveMutation,
     setForm,

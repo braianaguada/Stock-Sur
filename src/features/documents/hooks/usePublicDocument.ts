@@ -11,6 +11,7 @@ type PublicPayload =
       document: DocRow;
       lines: DocLineRow[];
       technician_name: string | null;
+      registered_customer?: boolean;
       company: Record<string, unknown>;
     };
 
