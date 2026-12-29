@@ -89,9 +89,9 @@ export function suggestReceiptHeader(lines:SourceLine[]){
   const head=lines.filter(line=>line.page===1).slice(0,30).map(line=>line.text).join("\n");
   const typeHits=[...new Set([...head.matchAll(/\b(REMITO|FACTURA)\b/gi)].map(m=>m[1].toUpperCase()))];
   const docType=typeHits.length===1?typeHits[0] as "REMITO"|"FACTURA":null;
-  const ids=[...new Set([...head.matchAll(/(?:REMITO|FACTURA|COMPROBANTE|N[°º]|NRO\.?|NÚMERO)\s*(?:[ABCX]\s*)?[:#\-]?\s*(\d{3,5}\s*[-–]\s*\d{5,8})\b/gi)].map(m=>m[1].replace(/\s/g,"").replace("–","-")))];
+  const ids=[...new Set([...head.matchAll(/(?:REMITO|FACTURA|COMPROBANTE|N[°º]|NRO\.?|NÚMERO)\s*(?:[ABCX]\s*)?[:#-]?\s*(\d{3,5}\s*[-–]\s*\d{5,8})\b/gi)].map(m=>m[1].replace(/\s/g,"").replace("–","-")))];
   let date:string|null=null;
-  const ds=[...new Set([...head.matchAll(/\bFECHA\s*:?\s*(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{4})\b/gi)].map(m=>[m[3],m[2].padStart(2,"0"),m[1].padStart(2,"0")].join("-")))];
+  const ds=[...new Set([...head.matchAll(/\bFECHA\s*:?\s*(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})\b/gi)].map(m=>[m[3],m[2].padStart(2,"0"),m[1].padStart(2,"0")].join("-")))];
   if(ds.length===1){const dt=new Date(ds[0]+"T00:00:00Z");if(!Number.isNaN(dt.valueOf())&&dt.toISOString().slice(0,10)===ds[0])date=ds[0];}
   return {documentType:docType,documentNumber:ids.length===1?ids[0]:null,documentDate:date};
 }
