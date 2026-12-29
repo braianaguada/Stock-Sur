@@ -1,8 +1,8 @@
 import { DocumentConfirmationDialog } from "./DocumentConfirmationDialog";
 import { UnsavedChangesDialog } from "@/components/common/UnsavedChangesDialog";
 import { useDialogDiscardGuard } from "@/hooks/use-dialog-discard-guard";
-import { useDeferredValue, useEffect, useMemo, useState } from "react";
-import { Percent, Search, Trash2, ChevronDown, ChevronUp, Plus, Link2 } from "lucide-react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { Percent, Search, Trash2, ChevronDown, ChevronUp, Plus, Link2, CheckCircle2, AlertCircle, Eye, Pencil } from "lucide-react";
 import { Loader2 } from "lucide-react";
 import { EntityDialog } from "@/components/common/EntityDialog";
 import { ClearableSearchInput } from "@/components/common/ClearableSearchInput";
@@ -25,16 +25,19 @@ import type {
   LinePricingMode,
   PriceListRow,
 } from "@/features/documents/types";
-import { calculatePriceFromCostBase, changeDocumentRecipientType, changeRemitoUsage, OCCASIONAL_CUSTOMER_DISPLAY_NAME } from "@/features/documents/utils";
+import { calculatePriceFromCostBase, changeDocumentRecipientType, OCCASIONAL_CUSTOMER_DISPLAY_NAME } from "@/features/documents/utils";
 import { type ItemSearchAliasRecord, rankNaturalItemSearch } from "@/features/items/search";
 
 import { customerPaymentTerms } from "../lib/payment-terms";
 import { createManualBudgetLine, MANUAL_BUDGET_DESCRIPTION_LIMIT, MANUAL_BUDGET_LINE_LIMIT, MANUAL_PRICE_LIST_VALUE, validateDraftDocumentLines, quotedLineTotal } from "../lib/manual-budget-lines";
 import { SALE_UNIT_OPTIONS } from "@/lib/stock-quantity";
 import { getErrorMessage } from "@/lib/errors";
+import type { DraftPriceReview } from "../lib/draft-price-review";
+import type { DocumentVatDisplay } from "../lib/presentation";
 
 type CustomerOption = {
   account_due_days?: number | null;
+  cuit?: string | null;
   id: string;
   name: string;
 };
@@ -62,7 +65,17 @@ interface DocumentsEditorDialogProps {
   lines: LineDraft[];
   setLines: React.Dispatch<React.SetStateAction<LineDraft[]>>;
   totalDraft: number;
+  priceReview?: DraftPriceReview;
+  onPriceChoice?: (choice:"keep"|"update")=>void;
+  priceDataLoading?: boolean;
+  priceDataError?: unknown;
+  onRetryPriceData?: ()=>void;
+  vatDisplay?: DocumentVatDisplay;
+  onVatDisplayChange?: (value:DocumentVatDisplay)=>void;
+  buildPreviewHtml?: ()=>string;
   customers: CustomerOption[];
+  recipientDataError?: unknown;
+  onRetryRecipients?: ()=>void;
   technicians: TechnicianOption[];
   salespeople?: TechnicianOption[];
   serviceOptions: DocumentServiceOption[];
@@ -144,7 +157,17 @@ export function DocumentsEditorDialog({
   lines,
   setLines,
   totalDraft,
+  priceReview,
+  onPriceChoice,
+  priceDataLoading = false,
+  priceDataError,
+  onRetryPriceData,
+  vatDisplay = "detailed",
+  onVatDisplayChange,
+  buildPreviewHtml,
   customers,
+  recipientDataError,
+  onRetryRecipients,
   technicians,
   salespeople = [],
   serviceOptions = [],
@@ -169,6 +192,16 @@ export function DocumentsEditorDialog({
   sourceDocumentLabel,
 }: DocumentsEditorDialogProps) {
   const [itemSearch, setItemSearch] = useState("");
+  const searchRef = useRef<HTMLDivElement>(null);
+  const [showCatalog,setShowCatalog] = useState(false);
+  const [customerSearch,setCustomerSearch] = useState("");
+  const customerTerm=customerSearch.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
+  const visibleCustomers=useMemo(()=>{
+    const matching=customers.filter(customer=>!customerTerm || customer.name.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").includes(customerTerm) || (/^[0-9 .\-]+$/.test(customerTerm) && customerTerm.replace(/[^0-9]/g,"").length>0 && (customer.cuit??"").replace(/[^0-9]/g,"").includes(customerTerm.replace(/[^0-9]/g,""))));
+    const result=matching.slice(0,80);const selected=customers.find(customer=>customer.id===documentForm.customer_id);if(selected&&!result.some(customer=>customer.id===selected.id))result.unshift(selected);return result;
+  },[customers,customerTerm,documentForm.customer_id]);
+  const [viewTab,setViewTab] = useState<"edit"|"preview">("edit");
+  const [expandedLine,setExpandedLine] = useState<number|null>(null);
   const [comboQuantities, setComboQuantities] = useState<Record<string, string>>({});
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [submitAttempted, setSubmitAttempted] = useState(false);
@@ -180,7 +213,13 @@ export function DocumentsEditorDialog({
   const isBudget = documentForm.doc_type === "PRESUPUESTO";
   const manualCount = lines.filter(line => !line.item_id).length;
   const canAddManualLine = isBudget && manualCount < MANUAL_BUDGET_LINE_LIMIT;
-  const cannotSubmit = isSubmitting || (!isBudget && !documentForm.price_list_id);
+  const priceUnresolved = Boolean(priceReview?.blocked.length || priceReview?.changes.length);
+  const cannotSubmit = isSubmitting || priceUnresolved || (!isBudget && !documentForm.price_list_id);
+  const vat = splitDocumentIncludedVat(totalDraft);
+  const recipientReady = documentForm.customer_kind === "INTERNO" ? Boolean(documentForm.technician_id && documentForm.internal_remito_type)
+    : (documentForm.recipient_type ?? (documentForm.customer_id ? "REGISTERED" : "OCCASIONAL")) === "REGISTERED" ? customers.some(customer=>customer.id===documentForm.customer_id) : true;
+  let linesReady = false;
+  try { validateDraftDocumentLines(lines,documentForm); linesReady = totalDraft > 0; } catch { /* checklist only */ }
   const deferredItemSearch = useDeferredValue(itemSearch);
   const isReturn = documentForm.doc_type === "REMITO_DEVOLUCION";
   const isInternal = documentForm.doc_type === "REMITO" && documentForm.customer_kind === "INTERNO";
@@ -206,10 +245,11 @@ export function DocumentsEditorDialog({
 
   const itemSearchResults = useMemo(() => {
     const query = deferredItemSearch.trim().toLowerCase();
-    if (!documentForm.price_list_id || query.length === 0) return [];
+    if (!documentForm.price_list_id) return [];
+    if (query.length === 0) return showCatalog ? availableItems : [];
 
     return rankNaturalItemSearch({ items: availableItems, aliases: itemAliases, query });
-  }, [availableItems, documentForm.price_list_id, deferredItemSearch, itemAliases]);
+  }, [availableItems, documentForm.price_list_id, deferredItemSearch, itemAliases, showCatalog]);
   const filteredItems = useMemo(() => itemSearchResults.slice(0, 50), [itemSearchResults]);
   const filteredCombos = useMemo(() => {
     const query = deferredItemSearch.trim().toLowerCase();
@@ -237,12 +277,14 @@ export function DocumentsEditorDialog({
       onAddItem(itemId);
     }
     setItemSearch("");
+    setShowCatalog(false);
     setLineValidationError(null);
   };
 
   const addManualLine = (description = "") => {
     if (!canAddManualLine) return;
     setLines(previous => [...previous, createManualBudgetLine(description)]);
+    setShowCatalog(false);
     setItemSearch("");
     setLinkingManualIndex(null);
     setLineValidationError(null);
@@ -275,6 +317,7 @@ export function DocumentsEditorDialog({
       setLinkingManualIndex(null);
       setLineValidationError(null);
       setIssueReview(false);
+      setViewTab("edit"); setExpandedLine(null); setShowCatalog(false); setCustomerSearch("");
     }
   }, [open]);
 
@@ -286,10 +329,10 @@ export function DocumentsEditorDialog({
       return;
     }
 
-    if (manualCount > 0) {
-      try { validateDraftDocumentLines(lines, documentForm); }
-      catch (error) { setLineValidationError(getErrorMessage(error)); return; }
-    }
+    if (!recipientReady) { setLineValidationError("Seleccioná el destinatario registrado antes de continuar."); document.getElementById("document-registered-customer")?.focus(); return; }
+    if (priceUnresolved) { setLineValidationError("Revisá los precios antes de continuar."); return; }
+    try { validateDraftDocumentLines(lines, documentForm); if(totalDraft<=0)throw new Error("El total del documento debe ser mayor a cero."); }
+    catch (error) { setLineValidationError(getErrorMessage(error)); return; }
     if (shareAfterIssue) onSubmit(intent, true);
     else onSubmit(intent);
   };
@@ -299,7 +342,9 @@ export function DocumentsEditorDialog({
     if (isInternal && (!documentForm.technician_id || !documentForm.internal_remito_type)) {
       document.getElementById(!documentForm.technician_id ? "document-technician" : "document-internal-reason")?.focus(); return;
     }
-    try { validateDraftDocumentLines(lines, documentForm); }
+    if (!recipientReady) { setLineValidationError("Seleccioná el destinatario registrado antes de continuar."); document.getElementById("document-registered-customer")?.focus(); return; }
+    if (priceUnresolved) { setLineValidationError("Revisá los precios antes de continuar."); return; }
+    try { validateDraftDocumentLines(lines, documentForm); if(totalDraft<=0)throw new Error("El total del documento debe ser mayor a cero."); }
     catch (error) { setLineValidationError(getErrorMessage(error)); return; }
     setIssueReview(true);
   };
@@ -310,7 +355,7 @@ export function DocumentsEditorDialog({
 
   const guard = useDialogDiscardGuard({
     open,
-    snapshot: JSON.stringify([documentForm, lines]),
+    snapshot: JSON.stringify([!editingDocId && lines.length===0 ? {...documentForm,price_list_id:""} : documentForm, lines, vatDisplay]),
     busy: isSubmitting,
     onClose: () => {
       onOpenChange(false);
@@ -319,6 +364,7 @@ export function DocumentsEditorDialog({
       setDetailsOpen(false);
       setDiscountOpen(false);
       setGlobalDiscount("");
+      setViewTab("edit"); setExpandedLine(null); setShowCatalog(false);
       onResetDraftForm();
     },
   });
@@ -334,27 +380,17 @@ export function DocumentsEditorDialog({
       focusHeading
       description={isBudget ? "Cotización de productos sin movimiento de stock." : isInternal ? "Entrega de materiales a personal interno." : isReturn ? "Devolución vinculada al remito de origen." : "Entrega comercial de productos del catálogo."}
       footer={<div className="flex w-full flex-wrap items-center justify-between gap-2 bg-background">
-          <div className="flex flex-wrap items-baseline gap-x-4 gap-y-2" aria-label="Importes del documento">
-            <div className="flex items-baseline gap-2 whitespace-nowrap">
-              <span className="text-xs font-medium uppercase text-muted-foreground">Neto</span>
-              <span className="text-sm font-semibold tabular-nums">{formatMoney(splitDocumentIncludedVat(totalDraft).subtotal)}</span>
-            </div>
-            <div className="flex items-baseline gap-2 whitespace-nowrap">
-              <span className="text-xs font-medium uppercase text-muted-foreground">IVA (21%)</span>
-              <span className="text-sm font-semibold tabular-nums">{formatMoney(splitDocumentIncludedVat(totalDraft).tax_total)}</span>
-            </div>
-            <div className="flex items-baseline gap-2 whitespace-nowrap">
-              <span className="text-xs font-medium uppercase text-muted-foreground">Total</span>
-              <span className="text-xl font-bold tabular-nums">{formatMoney(totalDraft)}</span>
-            </div>
+          <div className="min-w-0" aria-label="Importes del documento">
+            <p className="text-sm font-semibold tabular-nums">{lines.length} {lines.length===1?"línea":"líneas"} · {formatMoney(totalDraft)}</p>
+            <p className="text-xs text-muted-foreground hidden sm:block">{isBudget ? "No afecta stock ni Caja." : "La salida se registra únicamente al emitir."}</p>
           </div>
           <div className="flex flex-wrap items-center justify-end gap-2">
-            <Button type="button" variant="ghost" size="sm" className="min-h-11 sm:min-h-9" disabled={isSubmitting} onClick={guard.requestClose}>Cancelar</Button>
-            <Button data-ux-control="documents.save" type="submit" form="document-editor-form" disabled={cannotSubmit} variant={(!editingDocId && isBudget && canSendBudget) || (documentForm.doc_type === "REMITO" && canIssueOnCreate) ? "outline" : "default"} size="sm" className="min-h-11 sm:min-h-9">
+            <Button type="button" variant="ghost" size="sm" className="hidden min-h-11 sm:min-h-9 sm:inline-flex" disabled={isSubmitting} onClick={guard.requestClose}>Cancelar</Button>
+            <Button data-ux-control="documents.save" type="submit" form="document-editor-form" disabled={cannotSubmit} variant={(isBudget && canSendBudget) || (documentForm.doc_type === "REMITO" && canIssueOnCreate) ? "outline" : "default"} size="sm" className="min-h-11 sm:min-h-9">
               {isSubmitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
               {isSubmitting ? "Procesando..." : "Guardar borrador"}
             </Button>
-            {!editingDocId && documentForm.doc_type === "PRESUPUESTO" && canSendBudget ? (
+            {documentForm.doc_type === "PRESUPUESTO" && canSendBudget ? (
               <>
                 <Button data-ux-control="documents.submit" type="button" size="sm" className="min-h-11 sm:min-h-9" disabled={cannotSubmit} onClick={() => submitWithIntent("SEND_BUDGET")}>Emitir presupuesto</Button>
                 <Button data-ux-control="documents.submit" type="button" variant="outline" size="sm" className="min-h-11 sm:min-h-9" disabled={cannotSubmit} onClick={() => submitWithIntent("SEND_BUDGET", true)}>Emitir y compartir</Button>
@@ -373,10 +409,24 @@ export function DocumentsEditorDialog({
             ) : null}
           </div>
         </div>}
-      contentClassName="sm:!w-[min(96vw,1320px)] sm:!max-w-[1320px] overflow-hidden"
+      contentClassName="sm:!w-[min(96vw,1440px)] sm:!max-w-[1440px] sm:!max-h-[94dvh] overflow-hidden"
+      bodyClassName="bg-muted/25"
+      headerClassName="pb-3"
     >
-      <form id="document-editor-form" onSubmit={handleSubmit} className="space-y-3">
+      <form id="document-editor-form" onSubmit={handleSubmit} className="space-y-4">
+        <div className="flex items-center justify-between gap-3 border-b bg-background px-2" role="tablist" aria-label="Vista del editor" onKeyDown={event=>{if(!buildPreviewHtml||!["ArrowLeft","ArrowRight","Home","End"].includes(event.key))return;event.preventDefault();const next=event.key==="Home"?"edit":event.key==="End"?"preview":viewTab==="edit"?"preview":"edit";setViewTab(next);document.getElementById(`composer-${next}-tab`)?.focus();}}>
+          <div className="flex gap-3">
+            <Button type="button" role="tab" id="composer-edit-tab" aria-controls="composer-edit-panel" tabIndex={viewTab==="edit"?0:-1} aria-selected={viewTab==="edit"} variant="ghost" className={`rounded-none border-b-2 ${viewTab==="edit"?"border-primary font-semibold":"border-transparent text-muted-foreground"}`} onClick={()=>setViewTab("edit")}>Crear documento</Button>
+            <Button type="button" role="tab" id="composer-preview-tab" aria-controls="composer-preview-panel" tabIndex={viewTab==="preview"?0:-1} aria-selected={viewTab==="preview"} disabled={!buildPreviewHtml} variant="ghost" className={`rounded-none border-b-2 ${viewTab==="preview"?"border-primary font-semibold":"border-transparent text-muted-foreground"}`} onClick={()=>setViewTab("preview")}>Vista previa</Button>
+          </div><CategoryBadge>Borrador</CategoryBadge>
+        </div>
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_280px]">
+        <div className="min-w-0 space-y-4">
+        {viewTab==="preview" && buildPreviewHtml ? <section className="rounded-xl border bg-card p-4" role="tabpanel" id="composer-preview-panel" aria-labelledby="composer-preview-tab"><div className="flex items-center justify-between gap-2 pb-3"><div><h2 className="font-semibold">Vista previa del comprobante</h2><p className="text-xs text-muted-foreground">Sin numeración ni validez comercial hasta guardar y emitir.</p></div><Button type="button" variant="outline" onClick={()=>setViewTab("edit")}>Volver a editar</Button></div><iframe title="Vista previa del borrador" sandbox="" className="h-[min(65vh,720px)] w-full rounded-md border bg-white" srcDoc={buildPreviewHtml().replace("</head>","<style>.print-action{display:none!important}</style></head>")} /></section>:null}
+        <div role="tabpanel" id="composer-edit-panel" aria-labelledby="composer-edit-tab" hidden={viewTab!=="edit"} className="space-y-4">
+
         {!isBudget && !isReturn ? <div className="flex flex-wrap items-center gap-2 rounded-md border bg-muted/20 px-3 py-2 text-xs"><b className="text-primary">1 · Datos y productos</b><span className="text-muted-foreground">→ 2 · Revisar emisión → 3 · Emitido</span><span className="ml-auto text-muted-foreground">{isInternal ? "Retiro interno · sin oferta de cobro" : "Comercial · Caja se registra por separado"}</span></div> : null}
+        {recipientDataError ? <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm">No se pudieron consultar clientes, técnicos o servicios. <Button type="button" variant="outline" size="sm" onClick={onRetryRecipients}>Reintentar destinatarios</Button></div>:null}
         {stockError ? <div role="alert" className="flex items-center justify-between gap-3 rounded-md border p-3 text-sm">No se pudo consultar el stock actual. <Button type="button" variant="outline" size="sm" onClick={onRetryStock}>Reintentar stock</Button></div> : null}
         {itemAliasesError ? <div role="alert" className="flex items-center justify-between gap-3 rounded-md border p-3 text-sm">No se pudieron cargar los alias de productos. <Button type="button" variant="outline" size="sm" onClick={onRetryAliases}>Reintentar</Button></div> : null}
         {isReturn ? (
@@ -385,10 +435,11 @@ export function DocumentsEditorDialog({
           </div>
         ) : null}
 
-        <div className="rounded-lg border border-border bg-card">
+        <div className="rounded-xl border border-border bg-card">
+          <div className="flex items-center justify-between gap-2 px-4 pt-4"><h2 className="font-semibold text-lg">{isBudget?"1. Cliente y condiciones":"1. Tipo de operación y destinatario"}</h2><CategoryBadge>{isInternal?"Interno histórico":"Comercial"}</CategoryBadge></div>
           <Collapsible open={detailsOpen} onOpenChange={setDetailsOpen}>
             <div className="p-3 grid grid-cols-2 gap-3 lg:grid-cols-4 items-start [&>div]:min-w-0">
-              <div className="col-span-2 space-y-1 lg:col-span-1">
+              <div className={isBudget?"order-4 col-span-1 space-y-1":"order-4 col-span-2 space-y-1 lg:col-span-1"}>
                 <Label>{isBudget ? "Lista de precios (opcional)" : "Lista de precios *"}</Label>
                 <Select value={isBudget && !documentForm.price_list_id ? MANUAL_PRICE_LIST_VALUE : documentForm.price_list_id} onValueChange={(value) => {
                   setLinkingManualIndex(null);
@@ -399,7 +450,7 @@ export function DocumentsEditorDialog({
                     <SelectValue placeholder="Seleccionar lista" />
                   </SelectTrigger>
                   <SelectContent>
-                    {isBudget ? <SelectItem value={MANUAL_PRICE_LIST_VALUE}>Sin lista (presupuesto rápido)</SelectItem> : null}
+                    {isBudget ? <SelectItem value={MANUAL_PRICE_LIST_VALUE}>Sin lista (líneas libres)</SelectItem> : null}
                     {priceLists.map((priceList) => (
                       <SelectItem key={priceList.id} value={priceList.id}>
                         {priceList.name}
@@ -409,28 +460,10 @@ export function DocumentsEditorDialog({
                 </Select>
               </div>
 
-              {documentForm.doc_type === "REMITO" && !isReturn ? (
-                <div className="space-y-1">
-                  <Label>Uso del remito *</Label>
-                <Select
-                  value={isInternal ? "INTERNAL" : "COMMERCIAL"}
-                  disabled={isCustomerLockedByService}
-                  onValueChange={(value) =>
-                    setDraftForm((previousForm) =>
-                      changeRemitoUsage(previousForm, value as "COMMERCIAL" | "INTERNAL"),
-                      )
-                    }
-                  >
-                    <SelectTrigger aria-label="Uso del remito" className="h-9"><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="COMMERCIAL">Comercial</SelectItem>
-                      <SelectItem value="INTERNAL">Personal interno</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-              ) : null}
+              {documentForm.doc_type === "REMITO" && !isReturn ? <div className="order-first space-y-1"><Label>Uso del remito *</Label><div className="min-h-10 rounded-md border bg-muted/15 px-3 py-2 text-sm font-medium">{isInternal?"Personal interno (histórico)":"Entrega comercial"}</div></div>:null}
+              {isBudget ? <div className="order-5 space-y-1"><Label htmlFor="document-valid-until">Válido hasta</Label><Input id="document-valid-until" aria-label="Válido hasta" type="date" value={documentForm.valid_until} onChange={event=>setDraftForm(previous=>({...previous,valid_until:event.target.value}))}/></div>:null}
 
-                {!isInternal ? <div className="space-y-1">
+                {!isInternal ? <div className="order-1 space-y-1">
                   <Label>Destinatario</Label>
                   <Select
                   value={documentForm.recipient_type ?? (documentForm.customer_id ? "REGISTERED" : "OCCASIONAL")}
@@ -449,12 +482,14 @@ export function DocumentsEditorDialog({
                   </Select>
                 </div> : null}
 
-                {documentForm.recipient_type === "REGISTERED" && !isInternal ? <div className="col-span-2 space-y-1 lg:col-span-1">
+                {documentForm.recipient_type === "REGISTERED" && !isInternal ? <div className="order-2 col-span-2 space-y-1 lg:col-span-1">
                   <Label>Cliente registrado</Label>
+                  {customers.length>25 ? <ClearableSearchInput aria-label="Buscar cliente registrado" placeholder="Nombre o CUIT" value={customerSearch} onValueChange={setCustomerSearch} disabled={isCustomerLockedByService}/>:null}
                   <Select
                     value={documentForm.customer_id || "__none__"}
                     disabled={isCustomerLockedByService}
-                    onValueChange={(value) =>
+                    onValueChange={(value) => {
+                      setCustomerSearch("");
                       setDraftForm((previousForm) => {
                         const nextCustomerId = value === "__none__" ? "" : value;
                         const pickedCustomer = customers.find((customer) => customer.id === nextCustomerId) ?? null;
@@ -464,17 +499,18 @@ export function DocumentsEditorDialog({
                           customer_name: pickedCustomer?.name ?? "",
                           service_id: "",
                         };
-                      })
-                    }
+                      });
+                    }}
                   >
-                    <SelectTrigger aria-label="Cliente registrado" className="h-9"><SelectValue placeholder="Seleccionar cliente registrado" /></SelectTrigger>
+                    <SelectTrigger id="document-registered-customer" aria-label="Cliente registrado" className="h-9"><SelectValue placeholder="Seleccionar cliente registrado" /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value="__none__">Seleccionar cliente</SelectItem>
-                      {customers.map((customer) => (
-                        <SelectItem key={customer.id} value={customer.id}>{customer.name}</SelectItem>
+                      {visibleCustomers.map((customer) => (
+                        <SelectItem key={customer.id} value={customer.id}>{customer.name}{customer.cuit ? ` · ${customer.cuit}`:""}</SelectItem>
                       ))}
                     </SelectContent>
                   </Select>
+                  {customers.length>25 && !visibleCustomers.length ? <p className="text-xs text-muted-foreground">Sin coincidencias. Probá otro nombre o CUIT.</p>:null}
                   {isCustomerLockedByService ? (
                     <p className="text-xs text-muted-foreground">
                       Cliente bloqueado por el servicio asociado. Desvincula el servicio para cambiar cliente.
@@ -482,7 +518,7 @@ export function DocumentsEditorDialog({
                   ) : null}
                 </div> : null}
 
-                {!isInternal ? <div className="space-y-1">
+                {!isInternal ? <div className="order-3 space-y-1">
                   <Label>Condición de venta</Label>
                   <Input aria-label="Condición de venta" className="h-9" readOnly value={customerPaymentTerms(documentForm.recipient_type === "REGISTERED" ? customers.find(customer => customer.id === documentForm.customer_id) : null)} />
                 </div> : null}
@@ -590,7 +626,7 @@ export function DocumentsEditorDialog({
                 <CollapsibleTrigger asChild>
                   <Button type="button" variant="ghost" className="min-h-11 sm:min-h-9 w-full justify-start">
                     {detailsOpen ? <ChevronUp className="mr-2 h-4 w-4" /> : <ChevronDown className="mr-2 h-4 w-4" />}
-                    {detailsOpen ? "Ocultar opciones avanzadas" : "Opciones de documento"}
+                    {detailsOpen ? "Ocultar datos de entrega y vendedor" : "Datos de entrega y vendedor"}
                   </Button>
                 </CollapsibleTrigger>
               </div>
@@ -636,28 +672,21 @@ export function DocumentsEditorDialog({
                   </Select>
                 </div>
 
-                {documentForm.doc_type === "PRESUPUESTO" ? (
-                  <div className="space-y-1">
-                    <Label>Válido hasta</Label>
-                    <Input
-                  className="h-9"
-                      aria-label="Válido hasta" type="date"
-                      value={documentForm.valid_until}
-                      onChange={(event) =>
-                        setDraftForm((previousForm) => ({ ...previousForm, valid_until: event.target.value }))
-                      }
-                    />
-                  </div>
-                ) : null}
+                {!isInternal ? <div className="space-y-1"><Label htmlFor="document-delivery-address">Dirección de entrega (opcional)</Label><Input id="document-delivery-address" value={documentForm.delivery_address} onChange={event=>setDraftForm(previous=>({...previous,delivery_address:event.target.value}))}/></div>:null}
+                {isBudget && !documentForm.customer_id ? <div className="space-y-1"><Label htmlFor="document-casual-name">Nombre para la cotización (opcional)</Label><Input id="document-casual-name" value={documentForm.customer_name==="Cliente ocasional"?"":documentForm.customer_name} onChange={event=>setDraftForm(previous=>({...previous,customer_name:event.target.value}))}/></div>:null}
 
               </div>
             </CollapsibleContent>
           </Collapsible>
         </div>
 
-        <div className="space-y-3 rounded-lg border border-border bg-card p-3 sm:p-4">
+        <div className="space-y-3 rounded-xl border border-border bg-card p-3 sm:p-4">
+          {priceDataError ? <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm">No se pudieron verificar los datos de catálogo o precios. <Button type="button" variant="outline" size="sm" onClick={onRetryPriceData}>Reintentar catálogo</Button></div>:null}
+          {priceDataLoading ? <p role="status" className="text-sm text-muted-foreground">Consultando precios de la lista…</p>:null}
+          {priceReview?.blocked.length ? <div role="status" className="rounded-lg border border-warning/30 bg-warning/5 p-3 text-sm"><strong>Revisá el catálogo</strong><ul className="mt-1 space-y-1">{priceReview.blocked.slice(0,6).map((reason,index)=><li key={index}>{reason}</li>)}</ul>{priceReview.blocked.length>6?<p>Y {priceReview.blocked.length-6} más.</p>:null}</div>:null}
+          {!priceReview?.blocked.length && priceReview?.changes.length ? <section className="rounded-lg border border-warning/35 bg-warning/5 p-3 space-y-2"><h3 className="font-semibold text-sm">Hay precios vigentes distintos a los de este borrador</h3><p className="text-xs text-muted-foreground">No se cambió ningún importe. Elegí conservar los precios cotizados o actualizar sólo los que provienen de la lista o margen.</p><div className="flex flex-wrap gap-4 text-sm tabular-nums"><span>Actual: <b>{formatMoney(priceReview.beforeTotal)}</b></span><span>Con lista vigente: <b>{formatMoney(priceReview.currentTotal)}</b></span></div><div className="space-y-1 text-xs">{priceReview.changes.slice(0,5).map(change=><p key={change.index}>{change.before.description}: {formatMoney(change.before.unit_price)} → {formatMoney(change.current.unit_price)}</p>)}{priceReview.changes.length>5?<p>Y {priceReview.changes.length-5} cambios más.</p>:null}</div><div className="flex flex-wrap gap-2"><Button type="button" variant="outline" onClick={()=>onPriceChoice?.("keep")}>Conservar precios cotizados</Button><Button type="button" onClick={()=>onPriceChoice?.("update")}>Actualizar precios vigentes</Button></div></section>:null}
           <div className="flex flex-col gap-1">
-            <Label className="text-base">Productos ({lines.length})</Label>
+            <h2 className="text-lg font-semibold">2. Productos y precios <span className="text-sm text-muted-foreground font-normal">({lines.length})</span></h2>
             {isReturn ? <p className="text-sm text-muted-foreground">Ajusta las cantidades a devolver.</p> : null}
             {isBudget ? (
               <p className="text-sm text-muted-foreground">
@@ -680,7 +709,7 @@ export function DocumentsEditorDialog({
               </div>
             ) : null}
             <div className="flex flex-col items-stretch gap-2 sm:flex-row sm:items-center">
-              <div className="w-full max-w-xl min-w-0 sm:flex-1">
+              <div ref={searchRef} className="w-full min-w-0 sm:flex-1">
               <ClearableSearchInput
                 value={itemSearch}
                 onValueChange={setItemSearch}
@@ -690,16 +719,17 @@ export function DocumentsEditorDialog({
                     event.preventDefault();
                     if (filteredItems.length > 0) {
                       if (canPickDocumentItem(filteredItems[0], false, linkingManualIndex !== null)) handleAddItem(filteredItems[0].id);
-                    } else if (isBudget && linkingManualIndex === null && itemSearch.trim()) addManualLine(itemSearch);
+                    } else if (isBudget && !documentForm.price_list_id && linkingManualIndex === null && itemSearch.trim()) addManualLine(itemSearch);
                   }
                 }}
               />
               </div>
               {isBudget && linkingManualIndex === null ? (
-                <Button type="button" variant="outline" className="min-h-11 justify-center sm:min-h-9" onClick={() => addManualLine(itemSearch)} disabled={!canAddManualLine || isSubmitting}>
-                  <Plus className="mr-2 h-4 w-4" /> Agregar línea manual
+                <Button type="button" variant="outline" className="min-h-11 justify-center sm:min-h-9" aria-label="Agregar línea manual" onClick={() => addManualLine(itemSearch)} disabled={!canAddManualLine || isSubmitting}>
+                  <Plus className="mr-2 h-4 w-4" /> Línea libre
                 </Button>
               ) : null}
+              {documentForm.price_list_id ? <Button type="button" disabled={isSubmitting || priceDataLoading} className="min-h-11 sm:min-h-9" onClick={()=>{setShowCatalog(true);searchRef.current?.querySelector("input")?.focus();}}><Plus className="mr-2 h-4 w-4"/> Del catálogo</Button>:null}
             </div>
             {isBudget && !documentForm.price_list_id ? <p className="text-xs text-muted-foreground">Sin lista: completá la descripción, unidad, cantidad y precio. Seleccioná una lista para buscar productos del catálogo.</p> : null}
             {filteredCombos.length > 0 ? (
@@ -730,7 +760,7 @@ export function DocumentsEditorDialog({
               </div>
             ) : null}
 
-            {itemSearch.trim().length > 0 ? (
+            {itemSearch.trim().length > 0 || showCatalog ? (
               filteredItems.length > 0 ? (
                 <DocumentProductPicker items={filteredItems} resultCount={itemSearchResults.length}
                   selectedItemIds={new Set(lineCountByItemId.keys())} linkingManual={linkingManualIndex !== null}
@@ -791,12 +821,12 @@ export function DocumentsEditorDialog({
                 {isBudget ? "Usá el buscador o agregá una línea manual." : "Usá el buscador para agregarlos."}
               </div>
             ) : (
-              <div className="stock-editor-grid-head sticky top-0 z-20 hidden rounded-md border border-border px-3 py-2 text-xs font-semibold text-muted-foreground xl:grid xl:grid-cols-[minmax(0,2.4fr)_84px_minmax(140px,1fr)_124px_minmax(120px,1fr)_44px] xl:gap-3">
+              <div className="stock-editor-grid-head sticky top-0 z-20 hidden rounded-md border border-border px-3 py-2 text-xs font-semibold text-muted-foreground xl:grid xl:grid-cols-[minmax(0,2fr)_72px_72px_minmax(100px,0.9fr)_minmax(110px,0.9fr)_88px] xl:gap-3">
                 <div>Producto</div>
-                <div>Cantidad</div>
-                <div>Modo de precio</div>
-                <div>Unitario final</div>
-                <div>Importe final</div>
+                <div className="text-right">Stock</div>
+                <div className="text-right">Cant.</div>
+                <div className="text-right">Precio final</div>
+                <div className="text-right">Importe final</div>
                 <div className="sr-only">Acciones</div>
               </div>
             )}
@@ -804,11 +834,13 @@ export function DocumentsEditorDialog({
             {lines.map((line, index) => {
               const isManualLine = isBudget && !line.item_id;
               const lockPrice = !isManualLine && line.pricing_mode !== "MANUAL_PRICE";
-              const lineTotal = manualCount > 0 ? quotedLineTotal(line) : line.quantity * line.unit_price;
+              const lineTotal = quotedLineTotal(line);
+              const stock = line.item_id ? availableItems.find(item=>item.id===line.item_id)?.available_stock : undefined;
+              const isEditingPrice = expandedLine===index;
 
               return (
                 <div key={`${line.item_id ?? "manual"}-${index}`} className="stock-table-card group transition-colors hover:border-border">
-                  <div className="grid grid-cols-2 gap-3 xl:grid-cols-[minmax(0,2.4fr)_84px_minmax(140px,1fr)_124px_minmax(120px,1fr)_44px] xl:items-center">
+                  <div className="grid grid-cols-2 gap-3 xl:grid-cols-[minmax(0,2fr)_72px_72px_minmax(100px,0.9fr)_minmax(110px,0.9fr)_88px] xl:items-center">
                     <div className="col-span-2 min-w-0 xl:col-span-1">
                       {isManualLine ? (
                         <div className="space-y-2">
@@ -836,16 +868,15 @@ export function DocumentsEditorDialog({
                       <div className="mt-0.5 text-xs text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1">
                         {line.sku_snapshot && <span>SKU {line.sku_snapshot}</span>}
                         <span>Unidad: {line.unit || "un"}</span>
-                        <span className="hidden sm:inline">&bull;</span>
-                        <span>Sugerido: {formatMoney(line.suggested_unit_price)}</span>
-                        {line.unrounded_suggested_unit_price !== null
+                        {isEditingPrice ? <span>Sugerido: {formatMoney(line.suggested_unit_price)}</span>:null}
+                        {isEditingPrice && line.unrounded_suggested_unit_price !== null
                           && line.unrounded_suggested_unit_price !== undefined
                           && line.unrounded_suggested_unit_price !== line.suggested_unit_price ? (
                             <span title={`Original sugerido: ${formatMoney(line.unrounded_suggested_unit_price)}`}>
                               <InfoBadge>Redondeado</InfoBadge>
                             </span>
                           ) : null}
-                        {line.is_product_override ? (
+                        {isEditingPrice && line.is_product_override ? (
                           <span title="Usa precio personalizado para esta lista">
                             <CategoryBadge>Personalizado</CategoryBadge>
                           </span>
@@ -854,6 +885,7 @@ export function DocumentsEditorDialog({
                       </>}
                     </div>
 
+                    <div className="space-y-1 xl:space-y-0 text-right"><Label className="text-xs text-muted-foreground xl:hidden">Stock</Label><p className="text-sm tabular-nums" aria-label={`Stock de ${line.description}`}>{isManualLine?"—":stock===undefined||!Number.isFinite(stock)?"Sin consultar":`${stock.toLocaleString("es-AR",{maximumFractionDigits:3})} ${line.unit}`}</p></div>
                     <div className="space-y-1 xl:space-y-0">
                       <Label className="text-xs text-muted-foreground xl:hidden">Cantidad</Label>
                       <EditableNumberInput
@@ -868,7 +900,48 @@ export function DocumentsEditorDialog({
                     </div>
 
                     <div className="space-y-1 xl:space-y-0">
-                      <Label className="text-xs text-muted-foreground xl:hidden">Modo de precio</Label>
+                      <Label className="text-xs text-muted-foreground xl:hidden">Unitario final</Label>
+                      {isManualLine || isEditingPrice ? <EditableNumberInput
+                        aria-label={isManualLine ? `Precio unitario línea manual ${index + 1}` : `Precio unitario de ${line.description}`}
+                        className="h-9 text-sm tabular-nums text-right"
+                        type="number"
+                        min={0}
+                        step="any"
+                        disabled={lockPrice}
+                        value={line.unit_price}
+                        onValueChange={(unitPrice) =>
+                          updateLine(index, {
+                            unit_price: unitPrice,
+                            price_overridden_at: new Date().toISOString(),
+                          })
+                        }
+                      />:<div className="text-right font-semibold tabular-nums">{formatMoney(line.unit_price)}<p className="text-xs font-normal text-muted-foreground">{line.pricing_mode==="LIST_PRICE"?(priceReview?.changes.some(change=>change.index===index)?"Precio cotizado":line.is_product_override?"Particular de lista":"Lista vigente"):"Personalizado"}</p></div>}
+                    </div>
+
+                    <div className="space-y-1 xl:space-y-0">
+                      <Label className="text-xs text-muted-foreground xl:hidden">Total</Label>
+                      <div className="flex min-h-9 items-center rounded-lg border border-border/40 bg-muted/20 px-3 py-1">
+                        <div className="w-full break-words text-right text-sm font-semibold tabular-nums text-foreground">{formatMoney(lineTotal)}</div>
+                      </div>
+                    </div>
+
+                    <div className="col-span-2 flex items-center justify-end gap-1 xl:col-span-1">
+                      {!isManualLine ? <Button type="button" variant="ghost" size="icon" className="h-11 w-11 sm:h-9 sm:w-9" aria-label={`Editar precio de ${line.description}`} aria-expanded={isEditingPrice} onClick={()=>setExpandedLine(isEditingPrice?null:index)} title="Editar precio"><Pencil className="h-4 w-4"/></Button>:null}
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="h-11 w-11 sm:h-9 sm:w-9 text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-all"
+                        onClick={() => { setLinkingManualIndex(null); setExpandedLine(null); setLineValidationError(null); removeLine(index); }}
+                        aria-label={`Eliminar línea ${index + 1}`}
+                        title="Eliminar linea"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    </div>
+                  </div>
+                  {isEditingPrice && !isManualLine ? <div className="mt-2 rounded-lg border bg-muted/20 p-3"><h3 className="mb-2 text-xs font-semibold">Ajustes de precio · sólo este documento</h3>                    <div className="space-y-1 xl:space-y-0">
+                      <Label className="text-xs text-muted-foreground">Modo de precio</Label>
                       {isManualLine ? <div className="text-sm text-muted-foreground">Precio manual</div> : <Select
                         value={line.pricing_mode}
                         onValueChange={(value) => {
@@ -945,54 +1018,16 @@ export function DocumentsEditorDialog({
                     </div> : null}
                     </div>
 
-                    <div className="space-y-1 xl:space-y-0">
-                      <Label className="text-xs text-muted-foreground xl:hidden">Unitario final</Label>
-                      <EditableNumberInput
-                        aria-label={isManualLine ? `Precio unitario línea manual ${index + 1}` : `Precio unitario de ${line.description}`}
-                        className="h-9 text-sm tabular-nums text-right"
-                        type="number"
-                        min={0}
-                        step="any"
-                        disabled={lockPrice}
-                        value={line.unit_price}
-                        onValueChange={(unitPrice) =>
-                          updateLine(index, {
-                            unit_price: unitPrice,
-                            price_overridden_at: new Date().toISOString(),
-                          })
-                        }
-                      />
-                    </div>
-
-                    <div className="space-y-1 xl:space-y-0">
-                      <Label className="text-xs text-muted-foreground xl:hidden">Total</Label>
-                      <div className="flex min-h-9 items-center rounded-lg border border-border/40 bg-muted/20 px-3 py-1">
-                        <div className="w-full break-words text-right text-sm font-semibold tabular-nums text-foreground">{formatMoney(lineTotal)}</div>
-                      </div>
-                    </div>
-
-                    <div className="flex items-end justify-end xl:justify-center">
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        className="h-11 w-11 sm:h-9 sm:w-9 text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-all"
-                        onClick={() => { setLinkingManualIndex(null); setLineValidationError(null); removeLine(index); }}
-                        aria-label={`Eliminar línea ${index + 1}`}
-                        title="Eliminar linea"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
-                    </div>
-                  </div>
+</div>:null}
                 </div>
               );
             })}
           </div>
         </div>
 
-        <div className="space-y-2">
-          <Label htmlFor="document-notes">Notas generales</Label>
+        <div className="space-y-2 rounded-xl border bg-card p-4">
+          <div className="flex items-center justify-between"><h2 className="text-lg font-semibold">3. Observaciones para el cliente</h2><span className="text-xs text-muted-foreground">Opcional</span></div>
+          <Label htmlFor="document-notes" className="sr-only">Notas generales</Label>
           <Textarea
             id="document-notes" className="resize-none min-h-[80px]"
             placeholder="Aclaraciones adicionales del documento..."
@@ -1004,6 +1039,16 @@ export function DocumentsEditorDialog({
         </div>
 
 
+        </div>
+        </div>
+        <aside className="space-y-3 lg:sticky lg:top-0 lg:self-start" aria-label="Resumen y control previo">
+          <section className="rounded-xl border border-t-[3px] border-t-primary bg-card p-4 space-y-4"><h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Resumen del {isBudget?"presupuesto":"remito"}</h2><dl className="space-y-2 text-sm tabular-nums"><div className="flex justify-between gap-2"><dt className="text-muted-foreground">Subtotal sin IVA</dt><dd className="font-medium">{formatMoney(vat.subtotal)}</dd></div><div className="flex justify-between gap-2"><dt className="text-muted-foreground">IVA incluido</dt><dd className="font-medium">{formatMoney(vat.tax_total)}</dd></div><div className="border-t pt-3"><dt className="text-muted-foreground text-xs">Total final · ARS</dt><dd className="text-2xl font-bold tabular-nums">{formatMoney(totalDraft)}</dd></div></dl>
+          {onVatDisplayChange ? <div className="border-t pt-3"><h3 className="text-sm font-semibold mb-2">Formato para el cliente</h3><div className="grid grid-cols-2 gap-1"><Button type="button" size="sm" aria-pressed={vatDisplay==="compact"} variant={vatDisplay==="compact"?"default":"outline"} onClick={()=>onVatDisplayChange("compact")}>Simple</Button><Button type="button" size="sm" aria-pressed={vatDisplay==="detailed"} variant={vatDisplay==="detailed"?"default":"outline"} onClick={()=>onVatDisplayChange("detailed")}>IVA detallado</Button></div><p className="text-xs text-muted-foreground mt-2">Sólo cambia la presentación. Los importes se conservan.</p></div>:null}
+          <div className="border-t pt-3 space-y-2"><h3 className="text-sm font-semibold">Control previo</h3>{[[recipientReady,"Destinatario definido"],[linesReady,"Productos, cantidades e importes válidos"],[!priceUnresolved&&!priceDataError&&lines.length>0,"Precios confirmados"]].map(([ready,label])=><div key={String(label)} className="flex items-center gap-2 text-xs">{ready?<CheckCircle2 className="size-4 text-success shrink-0"/>:<AlertCircle className="size-4 text-warning shrink-0"/>}<span>{String(label)}</span></div>)}</div>
+          <Button type="button" variant="outline" disabled={!buildPreviewHtml} className="w-full" onClick={()=>setViewTab("preview")}><Eye className="size-4 mr-2"/> Vista previa del comprobante</Button></section>
+          <section className="rounded-xl border bg-card p-4 space-y-2"><h3 className="font-semibold">Próximo paso</h3><p className="text-xs leading-relaxed text-muted-foreground">{isBudget?"Emití y compartí con el cliente. Una vez aprobado, convertí a remito vinculando las líneas libres al catálogo.":"Revisá los productos y emití el remito. Caja se registra por separado. Las devoluciones quedan vinculadas al documento original."}</p></section>
+        </aside>
+        </div>
       </form>
     </EntityDialog>
     <DocumentConfirmationDialog open={issueReview} title="Confirmar emisión de remito" description={`Total con IVA: ${formatMoney(totalDraft)}. Se registrará salida de stock de ${lines.length} líneas. ${isInternal ? "Retiro interno: no se ofrece cobro automático." : "El débito de cuenta corriente se verifica según las condiciones del cliente. Caja sólo se ofrece después de emitir, sin registrar cobro automáticamente."} El servidor valida las cantidades acumuladas y las reglas de existencia antes de emitir.`} confirmLabel="Emitir remito" onOpenChange={setIssueReview} onConfirm={() => { setIssueReview(false); submitWithIntent("ISSUE_REMITO"); }} isPending={isSubmitting} tone="warning" />
