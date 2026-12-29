@@ -252,7 +252,7 @@ export default function TechniciansPage() {
           }
         />
 
-        {activeTab === "materials" && currentCompany && canReadMaterials && <WorkMaterialsPanel key={currentCompany.id} companyId={currentCompany.id} technicians={materialControl.technicians} readonly />}
+        {activeTab === "materials" && currentCompany && canReadMaterials && <WorkMaterialsPanel key={currentCompany.id} companyId={currentCompany.id} technicians={materialControl.technicians} readonly allowStandaloneConfirmation />}
         {activeTab === "daily" ? (
           <TechnicianDailyBoard
             companyId={currentCompany?.id}

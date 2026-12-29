@@ -1,5 +1,5 @@
 export type WorkMaterialRow = {
-  job_id: string; job_title: string; service_id: string; service_title: string;
+  job_id: string|null; job_title: string; service_id: string|null; service_title: string;
   document_id: string; document_number: number | null; point_of_sale: number;
   document_status: string; technician_id: string; line_id: string | null; item_id: string | null;
   description: string | null; unit: string | null; draft_quantity?: number | null; delivered: number; returned: number;

@@ -1,11 +1,13 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { getEffectiveIdentityKey } from "@/contexts/auth-query-lifecycle";
 import { useRemitoWorkflowCapability } from "@/features/documents/hooks/useRemitoWorkflow";
 import { isDocumentId } from "@/features/documents/lib/remito-workflow";
+import { InternalMaterialWithdrawalDialog } from "@/features/documents/components/InternalMaterialWithdrawalDialog";
+import { fetchInternalMaterialContext,useInternalMaterialCapability } from "@/features/documents/internal-material";
 import { RemitoReturnEditor } from "@/features/documents/components/RemitoReturnEditor";
 import { RemitoReturnStatusPanel } from "@/features/documents/components/RemitoReturnStatusPanel";
 import { AppLayout } from "@/components/AppLayout";
@@ -150,9 +152,20 @@ export default function DocumentsPage() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
-  const scope = getEffectiveIdentityKey({ actorUserId: actorUser?.id ?? null, effectiveUserId: user?.id ?? null, impersonationId: impersonationMeta?.impersonationId ?? null }) + ":" + [...roles].sort().join(",") + ":" + [...companyPermissionCodes].sort().join(",");
+  const workflowIdentity = getEffectiveIdentityKey({ actorUserId: actorUser?.id ?? null, effectiveUserId: user?.id ?? null, impersonationId: impersonationMeta?.impersonationId ?? null });
+  const scope = workflowIdentity + ":" + [...roles].sort().join(",") + ":" + [...companyPermissionCodes].sort().join(",");
   const workflowCompany = !authLoading && !switchingCompany ? currentCompany?.id ?? null : null;
   const workflow = useRemitoWorkflowCapability(workflowCompany, scope);
+  const internalCapability=useInternalMaterialCapability(workflowCompany,scope);
+  const internalCreate=internalCapability.data?.can_create===true;
+  const internalEdit=internalCapability.data?.can_edit===true;
+  const internalIssue=internalCapability.data?.can_issue===true;
+  const internalNew=searchParams.get("new")==="internal-withdrawal";
+  const internalRequestParam=searchParams.get("request_id");
+  const internalRequest=isDocumentId(internalRequestParam)?internalRequestParam:null;
+  const internalDocParam=searchParams.get("internal_document_id");
+  const internalDocId=isDocumentId(internalDocParam)?internalDocParam:null;
+  useEffect(()=>{if(internalNew&&!internalRequest)setSearchParams(old=>{const next=new URLSearchParams(old);next.set("request_id",crypto.randomUUID());return next;},{replace:true});},[internalNew,internalRequest,setSearchParams]);
   const workflowCapability = workflow.error ? null : workflow.data;
   const canCreateRemito = workflowCapability?.can_create === true;
   const canEditRemito = workflowCapability?.can_edit === true;
@@ -168,14 +181,14 @@ export default function DocumentsPage() {
   if (workflowContext.current.company !== workflowCompany || workflowContext.current.scope !== scope) workflowContext.current = { company: workflowCompany, scope };
   const activeWorkflowContext = workflowContext.current;
   const isCurrentWorkflow = () => Boolean(workflowCompany && workflowContext.current === activeWorkflowContext);
-  const previousWorkflowCompany = useRef<string | null>(workflowCompany ? workflowCompany + ":" + scope : null);
+  const previousWorkflowCompany = useRef<string | null>(null);
   useEffect(() => {
-    if (!workflowCompany) return;
-    if (previousWorkflowCompany.current && previousWorkflowCompany.current !== workflowCompany + ":" + scope) setSearchParams(old => {
-      const next = new URLSearchParams(old); ["document_id","return_origin","return_id","return_request"].forEach(key => next.delete(key)); return next;
+    if (!workflowCompany || !user?.id) return;
+    if (previousWorkflowCompany.current && previousWorkflowCompany.current !== workflowCompany + ":" + workflowIdentity) setSearchParams(old => {
+      const next = new URLSearchParams(old); ["document_id","return_origin","return_id","return_request","request_id","internal_document_id"].forEach(key => next.delete(key)); if(next.get("new")==="internal-withdrawal")next.delete("new"); return next;
     }, { replace: true });
-    previousWorkflowCompany.current = workflowCompany + ":" + scope;
-  }, [workflowCompany, scope, setSearchParams]);
+    previousWorkflowCompany.current = workflowCompany + ":" + workflowIdentity;
+  }, [workflowCompany, workflowIdentity, user?.id, setSearchParams]);
   useEffect(() => {
     if (returnOriginId && !returnRequest) setSearchParams(old => { const next = new URLSearchParams(old); next.set("return_request", crypto.randomUUID()); return next; }, { replace: true });
   }, [returnOriginId, returnRequest, setSearchParams]);
@@ -337,6 +350,9 @@ export default function DocumentsPage() {
     }
   }, [isLoading, documentsError, documentsPagination.page, documentsPage]);
   const linkedDocumentId = searchParams.get("document_id");
+  const needsInternalContext=selectedDocument?.internal_remito_type==="MATERIALES_TRABAJO"||(selectedDocument?.doc_type==="REMITO_DEVOLUCION"&&sourceDocument?.internal_remito_type==="MATERIALES_TRABAJO");
+  const internalContextQuery=useQuery({queryKey:["internal-material-context",workflowCompany,scope,selectedDocument?.id],enabled:Boolean(workflowCompany&&selectedDocument?.id&&needsInternalContext&&internalCapability.isSuccess),retry:false,queryFn:()=>fetchInternalMaterialContext(workflowCompany!,selectedDocument!.id)});
+  const internalContext=internalContextQuery.data??null;
   const serviceOptionsById = useMemo(
     () => new Map(serviceOptions.map((service) => [service.id, service])),
     [serviceOptions],
@@ -345,15 +361,24 @@ export default function DocumentsPage() {
     ? serviceOptionsById.get(selectedDocument.service_id) ?? null
     : null;
   useEffect(() => {
-    if (returnOriginId) { setDetailOpen(false); return; }
+    if (returnOriginId || internalNew) { setDetailOpen(false); return; }
     if (!linkedDocumentId) return;
     setSelectedDocId(linkedDocumentId);
     setDetailOpen(true);
-  }, [linkedDocumentId, returnOriginId]);
+  }, [linkedDocumentId, returnOriginId,internalNew]);
   const openDocumentDetail = (documentId: string, replace = false) => {
     draftOpenRequest.current += 1; setOpeningDraftId(null);
     setSelectedDocId(documentId); setDetailOpen(true); setDialogOpen(false);
-    setSearchParams(old => { const next = new URLSearchParams(old); ["return_origin","return_id","return_request"].forEach(key => next.delete(key)); next.set("document_id", documentId); return next; }, { replace });
+    setSearchParams(old => { const next = new URLSearchParams(old); ["return_origin","return_id","return_request","request_id","internal_document_id"].forEach(key => next.delete(key)); if(next.get("new")==="internal-withdrawal")next.delete("new"); next.set("document_id", documentId); return next; }, { replace });
+  };
+  const openInternalWithdrawal=(documentId?:string)=>{
+    if(!(documentId?internalEdit:internalCreate)||!workflowCompany)return;
+    setDialogOpen(false);setDetailOpen(false);setSelectedDocId(null);
+    setSearchParams(old=>{const next=new URLSearchParams(old);["document_id","return_origin","return_id","return_request","internal_document_id"].forEach(k=>next.delete(k));next.set("new","internal-withdrawal");next.set("request_id",crypto.randomUUID());if(documentId)next.set("internal_document_id",documentId);return next;});
+  };
+  const closeInternalWithdrawal=()=>{
+    if(internalDocId){openDocumentDetail(internalDocId,true);return;}
+    setSearchParams(old=>{const next=new URLSearchParams(old);["new","request_id","internal_document_id"].forEach(k=>next.delete(k));return next;},{replace:true});
   };
   const closeDocumentDetail = () => {
     setDetailOpen(false); setSelectedDocId(null);
@@ -367,7 +392,7 @@ export default function DocumentsPage() {
     setDialogOpen(false); setDetailOpen(false);
     setSearchParams(old => { const next = new URLSearchParams(old); next.set("document_id", draftId ?? originId); next.set("return_origin", originId); if (draftId) next.set("return_id", draftId); else next.delete("return_id"); next.set("return_request", crypto.randomUUID()); return next; });
   };
-  const refreshReturnWorkflow = () => void Promise.all([invalidateDocumentQueries(queryClient), invalidateStockQueries(queryClient), queryClient.invalidateQueries({ queryKey: ["cash-sales"] }), queryClient.invalidateQueries({ queryKey: ["cash-adjustments"] }), queryClient.invalidateQueries({ queryKey: ["cash-closure"] })]);
+  const refreshReturnWorkflow = () => void Promise.all([invalidateDocumentQueries(queryClient), invalidateStockQueries(queryClient), queryClient.invalidateQueries({ queryKey: ["cash-sales"] }), queryClient.invalidateQueries({ queryKey: ["cash-adjustments"] }), queryClient.invalidateQueries({ queryKey: ["cash-closure"] }),queryClient.invalidateQueries({queryKey:["service-jobs","work-materials",workflowCompany]})]);
 
 
   useEffect(() => {
@@ -459,8 +484,9 @@ export default function DocumentsPage() {
   }, [authLoading, switchingCompany, searchParams, setSearchParams, linkedDocumentId, dialogOpen, detailOpen, currentCompany, roles, openCreateDialog, toast]);
 
   const openEditDialog = async (documentId: string) => {
-    if (!canEditDocumentDraft(roles)) return;
     const known = documentsById.get(documentId) ?? (selectedDocument?.id === documentId ? selectedDocument : null);
+    if(known?.doc_type==="REMITO"&&known.internal_remito_type==="MATERIALES_TRABAJO"&&known.status==="BORRADOR"&&internalEdit){openInternalWithdrawal(documentId);return;}
+    if (!canEditDocumentDraft(roles)) return;
     if (known?.doc_type === "REMITO_DEVOLUCION") {
       const origin = known.origin_document_id ?? known.source_document_id;
       if (origin && known.status === "BORRADOR") openReturnEditor(origin, documentId);
@@ -476,6 +502,7 @@ export default function DocumentsPage() {
       const draft = await loadDraftForEditing(documentId);
       if (request !== draftOpenRequest.current || companyContext.current !== currentCompany?.id) return;
       if (draft.form.doc_type === "REMITO_DEVOLUCION") throw Error("Abrí la ficha de devolución para verificar el remito original antes de editar.");
+      if(draft.form.doc_type==="REMITO"&&draft.form.internal_remito_type==="MATERIALES_TRABAJO"&&internalEdit){openInternalWithdrawal(documentId);return;}
       if (draft.form.doc_type === "REMITO" && (!canEditRemito || draft.form.internal_remito_type === "MATERIALES_TRABAJO")) throw Error("Borrador de remito protegido. Revisalo desde la ficha.");
       setSelectedDocId(documentId);
       setDraftCompanyId(currentCompany?.id ?? null);
@@ -528,6 +555,7 @@ export default function DocumentsPage() {
     onRemitoIssued: (documentId) => {
       if (!isCurrentWorkflow()) return;
       openDocumentDetail(documentId, true);
+      if(documentsById.get(documentId)?.customer_kind==="INTERNO"||selectedDocument?.id===documentId&&selectedDocument?.customer_kind==="INTERNO")return;
       void offerIssuedRemitoCash({
         companyId: currentCompany?.id ?? null,
         documentId,
@@ -853,7 +881,10 @@ export default function DocumentsPage() {
       if (technicianError) throw technicianError;
       technicianName = technicianData?.name ?? null;
     }
-    return { document: printableDocument, lines: lineRows, technicianName };
+    const internalContext=printableDocument.internal_remito_type==="MATERIALES_TRABAJO"&&internalCapability.isSuccess
+      ?await fetchInternalMaterialContext(companyId,document.id):null;
+    if(printableDocument.internal_remito_type==="MATERIALES_TRABAJO"&&internalCapability.isSuccess&&!internalContext)throw Error("No se pudo verificar el destino del retiro.");
+    return { document: printableDocument, lines: lineRows, technicianName,internalContext };
   };
 
   const printDocument = async (document: DocRow) => {
@@ -909,6 +940,7 @@ export default function DocumentsPage() {
   };
 
   const openDocumentShare = async (document: ShareableDocument, prepared?: { link: DocumentShareLink; message: string }) => {
+    if((document as DocRow).customer_kind==="INTERNO"){toast({title:"Documento interno",description:"Descargá el PDF privado si necesitás entregarlo; no se publica un enlace."});return;}
     if (!currentCompany?.id || companyContext.current !== currentCompany.id) return;
     if (document.doc_type === "REMITO_DEVOLUCION") {
       toast({ title: "Documento no compartible", description: "Los links públicos están disponibles para presupuestos y remitos." });
@@ -1010,6 +1042,7 @@ export default function DocumentsPage() {
               <Button data-ux-control="documents.new-remito" onClick={() => openCreateDialog("REMITO")} disabled={!currentCompany || !canCreateDocumentDraft(roles) || !canCreateRemito}>
                 <Plus className="h-4 w-4" /> Remito
               </Button>
+              <Button variant="outline" onClick={()=>openInternalWithdrawal()} disabled={!internalCreate}>Retiro interno</Button>
             </div>
           )}
         />
@@ -1083,6 +1116,7 @@ export default function DocumentsPage() {
           isIssuingDocument={issueMutation.isPending}
           canPrintDocument={canPrintDocument(roles)}
           canEditDocumentDraft={canEditDocumentDraft(roles)}
+          canEditInternalMaterial={internalEdit}
           canIssueRemito={canIssueRemito(roles) && canIssueSafeRemito}
           canCloneBudgetToRemito={canCloneBudgetToRemito(roles)}
           canDuplicateDocument={canCreateDocumentDraft(roles)}
@@ -1193,13 +1227,14 @@ export default function DocumentsPage() {
                 ? allTechnicians.find((technician) => technician.id === selectedDocument.technician_id)?.name ?? "Tecnico eliminado"
                 : null
             }
+            {...{internalContext,internalContextLoading:internalContextQuery.isLoading,internalContextError:internalContextQuery.isError?getErrorMessage(internalContextQuery.error):null}}
             serviceLinkLabel={
-              selectedServiceOption
+              internalContext?.service_id ? [internalContext.job_title,internalContext.service_title].filter(Boolean).join(" / ") : selectedServiceOption
                 ? `${selectedServiceOption.jobTitle} / ${selectedServiceOption.title}`
                 : selectedDocument?.service_id ? "Servicio asociado" : null
             }
             onOpenService={
-              selectedDocument?.service_id
+              internalContext?.service_id ? ()=>navigate("/service-jobs?serviceId="+internalContext.service_id) : selectedDocument?.service_id
                 ? () => navigate(`/service-jobs?serviceId=${selectedDocument.service_id}`)
                 : undefined
             }
@@ -1207,7 +1242,7 @@ export default function DocumentsPage() {
             vatDisplay={selectedDocument ? getVatDisplay(selectedDocument.id) : "detailed"}
             onVatDisplayChange={(value) => { if (selectedDocument) changeVatDisplay(selectedDocument.id, value); }}
             canPrintDocument={canPrintDocument(roles)}
-            canEditDraft={canEditDocumentDraft(roles) && (selectedDocument?.doc_type === "PRESUPUESTO" || (canEditRemito && selectedDocument?.internal_remito_type !== "MATERIALES_TRABAJO"))}
+            canEditDraft={selectedDocument?.internal_remito_type==="MATERIALES_TRABAJO"?internalEdit:canEditDocumentDraft(roles) && (selectedDocument?.doc_type === "PRESUPUESTO" || canEditRemito)}
             workflowPanel={selectedDocument && selectedDocument.doc_type !== "PRESUPUESTO" && workflowCompany ? <RemitoReturnStatusPanel key={selectedDocument.id} companyId={workflowCompany} scope={scope} document={selectedDocument} capability={workflowCapability} capabilityError={Boolean(workflow.error)} cashView={companyPermissionCodes.includes("cash.view") || roles.includes("admin") || roles.includes("superadmin")} customerView={companyPermissionCodes.includes("customers.view") || roles.includes("admin") || roles.includes("superadmin")} onOpenDocument={openDocumentDetail} onNewReturn={openReturnEditor} onAnnul={id => setPendingAction({ kind: "annul", documentId: id })} onRefresh={refreshReturnWorkflow} isCurrentScope={isCurrentWorkflow} /> : null}
             originInternal={selectedDocument?.doc_type === "REMITO_DEVOLUCION" && sourceDocument?.customer_kind === "INTERNO"}
             onIssueRemito={canIssueSafeRemito ? doc => setPendingAction({ kind: "issue", documentId: doc.id, isReturn: false }) : undefined}
@@ -1236,6 +1271,15 @@ export default function DocumentsPage() {
         </Suspense>
       ) : null}
 
+      {workflowCompany&&internalNew&&internalRequest&&(!internalDocParam||internalDocId)&&internalCapability.isSuccess&&
+      <InternalMaterialWithdrawalDialog key={workflowCompany+":"+scope+":"+internalRequest} companyId={workflowCompany} scope={scope} requestId={internalRequest}
+        documentId={internalDocId} pointOfSale={defaultPointOfSale} canEdit={internalDocId?internalEdit:internalCreate} canIssue={internalIssue}
+        isCurrentScope={isCurrentWorkflow} onClose={closeInternalWithdrawal} onSaved={result=>{
+          if(!isCurrentWorkflow())return;
+          void Promise.all([invalidateDocumentQueries(queryClient),invalidateStockQueries(queryClient),queryClient.invalidateQueries({queryKey:["service-jobs","work-materials",workflowCompany]}),queryClient.invalidateQueries({queryKey:["internal-material-context",workflowCompany]})]);
+          openDocumentDetail(result.documentId,true);
+        }}/>}
+      {workflowCompany&&internalNew&&internalCapability.isError&&<Dialog open onOpenChange={open=>{if(!open)closeInternalWithdrawal()}}><DialogContent><DialogHeader><DialogTitle>Retiro interno no disponible</DialogTitle></DialogHeader><p>No se pudo verificar la habilitación del retiro.</p><DialogFooter><Button variant="outline" onClick={closeInternalWithdrawal}>Cerrar</Button><Button onClick={()=>void internalCapability.refetch()}>Reintentar</Button></DialogFooter></DialogContent></Dialog>}
       {workflowCompany && returnOriginId && returnRequest && (!returnIdParam || returnId) ? <RemitoReturnEditor key={`${workflowCompany}:${scope}:${returnOriginId}:${returnId ?? "new"}:${returnRequest}`} companyId={workflowCompany} scope={scope} originId={returnOriginId} returnId={returnId} requestId={returnRequest} capability={workflowCapability} capabilityError={Boolean(workflow.error)} isCurrentScope={isCurrentWorkflow} onClose={() => openDocumentDetail(returnId ?? returnOriginId, true)} onSaved={result => {
         if (!isCurrentWorkflow()) return;
         refreshReturnWorkflow();
