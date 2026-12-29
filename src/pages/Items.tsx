@@ -788,6 +788,7 @@ export default function ItemsPage() {
           userId={user.id}
           companyId={operationsItem.companyId}
           canReadAliases={hasPermission("stock.view")}
+          canReadPurchaseSources={hasPermission("suppliers.view")}
           onEdit={hasPermission("stock.edit") ? () => { setOperationsItem(null); openEdit(operationsItem.item); } : undefined}
           canPrice={hasPermission("price_lists.view")}
           canPriceEdit={hasPermission("price_lists.edit")}
