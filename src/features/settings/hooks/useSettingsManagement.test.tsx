@@ -10,8 +10,8 @@ vi.mock("@/integrations/supabase/client", () => ({
 }));
 
 describe("settings draft management", () => {
-  const setup = () => {
-    let serverSettings: CompanySettings = { ...DEFAULT_COMPANY_SETTINGS, company_id: "company-x", app_name: "Original" };
+  const setup = (logo_url: string | null = null) => {
+    let serverSettings: CompanySettings = { ...DEFAULT_COMPANY_SETTINGS, company_id: "company-x", app_name: "Original", logo_url };
     const queryClient = new QueryClient();
     const Wrapper = ({ children }: { children: ReactNode }) => (
       <QueryClientProvider client={queryClient}>
@@ -46,6 +46,16 @@ describe("settings draft management", () => {
     const { result, refresh } = setup();
     act(() => refresh("Updated"));
     await waitFor(() => expect(result.current.form.app_name).toBe("Updated"));
+    expect(result.current.dirty).toBe(false);
+  });
+  it("makes removing an existing logo a reversible draft without deleting stored files", () => {
+    const { result } = setup("https://example.invalid/logo.png");
+    expect(result.current.logoPreview).toContain("logo.png");
+    act(() => result.current.removeLogo());
+    expect(result.current.logoPreview).toBe("");
+    expect(result.current.dirty).toBe(true);
+    act(() => result.current.restore());
+    expect(result.current.logoPreview).toContain("logo.png");
     expect(result.current.dirty).toBe(false);
   });
 });

@@ -71,7 +71,12 @@ async function mockContext(browser,variant){
    case 'get_dashboard_timeseries':payload={metricVersion:2,buckets:[],paymentMethods:[]};break;
    case 'get_dashboard_period_product_insights':payload={metricVersion:2,products:[],totals:{},topItems:[]};break;
    case 'list_users_with_access':payload=[];break;
-   case 'get_public_document_payload':case 'get_public_service_document_payload':payload={status:'not_found'};break;
+      case 'get_public_document_payload':{
+    const token=r.postDataJSON()?.p_token;
+    payload=token==='qa-presentation-token'?{status:'ok',registered_customer:true,document:{...stored,customer_name:'Empresa pública demo'},lines:savedLines,company:{app_name:'Marca QA',legal_name:'Empresa QA',address:'Dirección ilustrativa',phone:'1111',whatsapp:'2222',email:'ventas@example.invalid',primary_color:'#15354d',secondary_color:'#267b7f',document_tagline:null}}:{status:'not_found'};
+    break;
+   }
+   case 'get_public_service_document_payload':payload={status:'not_found'};break;
    case 'user':payload=user;break;
    default:payload=u.pathname.includes('/rpc/')?{}:[];
   }
@@ -152,7 +157,23 @@ const assert=require('node:assert/strict');
   assert(!writeResources.some(resource=>/get_or_create_cash_closure|save|insert|update|issue|register|delete|approve|cancel/.test(resource)));
   assert(!await page.evaluate(()=>window.__qaPickerCalled));
   assert.equal(errors.length,0);
-  results.push({viewport,search:true,printRequests:2,popupBlockedFeedback:true,nativeDownload:downloaded.suggestedFilename(),nativeExcel:excel.suggestedFilename(),f5DetailRecovery:true,pdf503Feedback:true,pageErrors:errors});
+  failPdf=false;
+  await page.goto(origin+'/public/document/qa-presentation-token?iva=oculto',{waitUntil:'domcontentloaded'});
+  await page.getByText('Empresa pública demo',{exact:true}).waitFor({timeout:12000});
+  assert(await page.getByText('WhatsApp',{exact:true}).isVisible());
+  assert(await page.getByText('Marca QA',{exact:true}).first().isVisible());
+  assert.equal(await page.getByText('IVA incluido (21%)',{exact:true}).count(),0);
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  const publicDownload=page.waitForEvent('download');
+  await page.getByRole('button',{name:'Descargar PDF'}).focus();
+  await page.keyboard.press('Enter');
+  assert((await publicDownload).suggestedFilename().includes('0007-00000566'));
+  assert.equal(outputRequests.at(-1).proof.mode,'public');
+  await page.reload({waitUntil:'domcontentloaded'});
+  await page.getByText('Empresa pública demo',{exact:true}).waitFor({timeout:12000});
+  assert.equal(await page.getByText('IVA incluido (21%)',{exact:true}).count(),0);
+  assert.equal(errors.length,0);
+  results.push({viewport,search:true,printRequests:2,popupBlockedFeedback:true,nativeDownload:downloaded.suggestedFilename(),nativeExcel:excel.suggestedFilename(),f5DetailRecovery:true,pdf503Feedback:true,publicKeyboardDownload:true,publicF5Compact:true,pageErrors:errors});
   await ctx.close();
  }
  console.log(JSON.stringify(results,null,2));

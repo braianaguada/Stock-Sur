@@ -1,16 +1,25 @@
+import DOCUMENT_ARTICLE_CSS from "./document-presentation.css?raw";
 import type { CompanySettings } from "@/contexts/company-brand-context";
-import { escapeHtml, PRINT_BRAND_MARK, PRINT_FAVICON_TAG, renderOptionalPrintMeta } from "@/lib/print";
-import { buildPrintVat, formatPrintUnitPrice, PRINT_AMOUNTS_CSS } from "@/lib/print-vat";
-import { formatBusinessDate, formatDateTime } from "@/lib/formatters";
-import { DOC_LABEL, INTERNAL_REMITO_LABEL, STATUS_LABEL } from "./constants";
+import { escapeHtml, PRINT_FAVICON_TAG } from "@/lib/print";
+import { buildPrintVat, formatPrintUnitPrice } from "@/lib/print-vat";
+import { formatBusinessDate } from "@/lib/formatters";
+import { CUSTOMER_KIND_LABEL, DOC_LABEL, INTERNAL_REMITO_LABEL, STATUS_LABEL } from "./constants";
 import type { DocLineRow, DocRow } from "./types";
 import { formatNumber, resolveDocumentRecipient } from "./utils";
 import { documentHasVat, documentShowsPrices, type DocumentVatDisplay } from "./lib/presentation";
 
-type PrintableLine = Pick<
-  DocLineRow,
-  "line_order" | "sku_snapshot" | "description" | "quantity" | "unit" | "unit_price" | "line_total"
->;
+type PrintableLine = Pick<DocLineRow, "line_order" | "sku_snapshot" | "description" | "quantity" | "unit" | "unit_price" | "line_total">;
+
+export interface InternalDocumentContext {
+  destination: string | null;
+  service_id?: string | null;
+  service_title?: string | null;
+  job_id?: string | null;
+  job_title?: string | null;
+  technician_id?: string;
+  origin_document_id?: string;
+  historical?: boolean;
+}
 
 type BuildDocumentPrintHtmlParams = {
   document: DocRow;
@@ -18,296 +27,192 @@ type BuildDocumentPrintHtmlParams = {
   companySettings: CompanySettings;
   technicianName?: string | null;
   vatDisplay?: DocumentVatDisplay;
+  internalContext?: InternalDocumentContext | null;
+  originInternal?: boolean;
+  /** Public links intentionally carry only a boolean, never customer IDs. */
+  registeredCustomer?: boolean;
+  sourceDocumentLabel?: string | null;
 };
 
-const moneyFormatter = new Intl.NumberFormat("es-AR", {
-  style: "currency",
-  currency: "ARS",
-  minimumFractionDigits: 2,
-});
+const moneyFormatter = new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS", minimumFractionDigits: 2 });
+const numberFormatter = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 4 });
 
-const numberFormatter = new Intl.NumberFormat("es-AR", {
-  maximumFractionDigits: 2,
-});
-
-function optionalBadge(label: string, value: unknown) {
-  if (value === null || value === undefined || value === "") return "";
-  return `<div class="badge-line"><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong></div>`;
+function text(value: unknown): string {
+  return typeof value === "string" ? value.trim() : "";
+}
+const e = escapeHtml;
+function money(value: number | string | null | undefined): string {
+  return value == null || !Number.isFinite(Number(value)) ? "Sin verificar" : moneyFormatter.format(Number(value));
+}
+function safeHex(value: unknown, fallback: string) {
+  const normalized = text(value);
+  return /^#?[a-f0-9]{6}$/i.test(normalized) ? `#${normalized.replace(/^#/, "")}` : fallback;
+}
+function foreground(hex: string) {
+  const channels = hex.slice(1).match(/../g)?.map(c => parseInt(c, 16) / 255).map(c => c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4);
+  const lum = channels ? .2126 * channels[0] + .7152 * channels[1] + .0722 * channels[2] : 0;
+  return lum > .179 ? "#101820" : "#ffffff";
+}
+function logoUrl(value: unknown) {
+  const url = text(value);
+  // No executable URLs or external document embeds. Existing storage URLs are HTTPS.
+  return /^(https:\/\/|data:image\/(png|jpeg|webp);base64,)/i.test(url) ? url : "";
+}
+function fields(rows: Array<[string, unknown]>) {
+  return rows.flatMap(([label, value]) => {
+    const content = text(value);
+    return content ? [`<div class="stock-doc-field"><dt>${e(label)}</dt><dd>${e(content)}</dd></div>`] : [];
+  }).join("");
+}
+function stamp(label: string, value: string) {
+  return value ? `<div><span>${e(label)}</span><strong>${e(value)}</strong></div>` : "";
+}
+function date(value: string | null | undefined) {
+  return value ? formatBusinessDate(value) : "";
 }
 
 function buildRows(lines: PrintableLine[], showPrices: boolean, vat: ReturnType<typeof buildPrintVat>) {
   const columns = vat ? 6 : showPrices ? 4 : 2;
-  if (lines.length === 0) {
-    return `<tr><td colspan="${columns}" class="empty-row">Sin productos cargados</td></tr>`;
-  }
+  if (!lines.length) return `<tr><td colspan="${columns}" class="stock-doc-empty">Sin productos para mostrar</td></tr>`;
   const rows = lines.map((line, index) => {
     const rowVat = vat?.rows[index];
+    const sku = text(line.sku_snapshot);
     return `<tr>
-      <td class="c-desc">${escapeHtml(line.description)}</td>
-      <td class="c-qty">${numberFormatter.format(Number(line.quantity))} ${escapeHtml(line.unit ?? "un")}</td>
-      ${showPrices ? `<td class="c-price">${formatPrintUnitPrice(Number(line.unit_price) / (rowVat ? 1.21 : 1), "ARS")}</td>` : ""}
-      ${rowVat ? `<td class="c-price">${moneyFormatter.format(rowVat.net)}</td><td class="c-price c-line-vat">${moneyFormatter.format(rowVat.vat)}</td>` : ""}
-      ${showPrices ? `<td class="c-price c-total-price">${moneyFormatter.format(Number(line.line_total))}</td>` : ""}
+      <td class="stock-doc-description"><strong>${e(line.description)}</strong>${sku ? `<small class="stock-doc-sku">${e(sku)}</small>` : ""}</td>
+      <td class="stock-doc-qty" data-label="Cantidad">${numberFormatter.format(Number(line.quantity))} ${e(line.unit || "un")}</td>
+      ${showPrices ? `<td class="stock-doc-price" data-label="${vat ? "Unitario sin IVA" : "Precio unitario"}">${formatPrintUnitPrice(Number(line.unit_price) / (rowVat ? 1.21 : 1), "ARS")}</td>` : ""}
+      ${rowVat ? `<td class="stock-doc-price" data-label="Subtotal sin IVA">${money(rowVat.net)}</td><td class="stock-doc-price" data-label="IVA 21%">${money(rowVat.vat)}</td>` : ""}
+      ${showPrices ? `<td class="stock-doc-price stock-doc-total-price" data-label="${vat ? "Total con IVA" : "Importe"}">${money(line.line_total)}</td>` : ""}
     </tr>`;
   }).join("");
   const adjustment = vat?.adjustment;
   return rows + (adjustment && (adjustment.net || adjustment.vat)
-    ? `<tr class="vat-adjustment"><td colspan="3">Ajuste de redondeo</td><td class="c-price">${moneyFormatter.format(adjustment.net)}</td><td class="c-price c-line-vat">${moneyFormatter.format(adjustment.vat)}</td><td class="c-price c-total-price">${moneyFormatter.format(adjustment.gross)}</td></tr>` : "");
+    ? `<tr class="stock-doc-adjustment"><td colspan="3">Ajuste de redondeo</td><td class="stock-doc-price" data-label="Subtotal sin IVA">${money(adjustment.net)}</td><td class="stock-doc-price" data-label="IVA 21%">${money(adjustment.vat)}</td><td class="stock-doc-price" data-label="Total con IVA">${money(adjustment.gross)}</td></tr>` : "");
 }
 
-function getDensityClass(lineCount: number) {
-  if (lineCount >= 19) return "density-dense";
-  if (lineCount >= 9) return "density-compact";
-  return "density-normal";
-}
-
-function getDocumentTone(docType: DocRow["doc_type"]) {
-  if (docType === "PRESUPUESTO") return "tone-budget";
-  if (docType === "REMITO_DEVOLUCION") return "tone-return";
-  return "tone-remito";
-}
-
-export function buildDocumentPrintHtml({
+/** Shared read-only presentation of document snapshots. All text is escaped,
+ * colors/URL constrained, no injected scripts. The same article powers UI,
+ * public links and PDF; layout adapts via container queries, never mutates values. */
+export function buildDocumentArticle({
   document,
   lines,
   companySettings,
   technicianName,
   vatDisplay = "detailed",
+  internalContext,
+  originInternal,
+  registeredCustomer,
+  sourceDocumentLabel,
 }: BuildDocumentPrintHtmlParams) {
-  const documentTypeLabel = DOC_LABEL[document.doc_type];
-  const hasDocumentNumber = document.document_number !== null && document.document_number !== undefined;
-  const documentNumber = hasDocumentNumber
-    ? formatNumber(document.document_number, document.point_of_sale)
-    : "Pendiente de numeracion";
-  const densityClass = getDensityClass(lines.length);
-  const documentToneClass = getDocumentTone(document.doc_type);
-  const documentKindClass = document.doc_type === "PRESUPUESTO" ? "is-budget" : "is-remito";
-  const legalName = companySettings.legal_name ?? companySettings.app_name;
-  const title = `${documentTypeLabel} ${documentNumber}`;
-  const showPrices = documentShowsPrices(document, lines);
+  const label = DOC_LABEL[document.doc_type];
+  const documentNumber = document.document_number == null ? "Pendiente de numeración" : formatNumber(document.document_number, document.point_of_sale);
+  const isBudget = document.doc_type === "PRESUPUESTO";
+  const isReturn = document.doc_type === "REMITO_DEVOLUCION";
+  const internal = Boolean(internalContext || originInternal || document.customer_kind === "INTERNO");
+  const stockOnly = Boolean(internalContext || document.internal_remito_type === "MATERIALES_TRABAJO");
+  const recipientDoc = { ...document, customer_kind: internal ? "INTERNO" as const : document.customer_kind,
+    customer_id: registeredCustomer ? "registered" : document.customer_id };
+  const recipient = resolveDocumentRecipient(recipientDoc, { technicianName });
+  // Do not hide monetized historical personal purchases accidentally.
+  const showPrices = !internalContext && document.internal_remito_type !== "MATERIALES_TRABAJO" && documentShowsPrices(recipientDoc, lines);
   const hasVat = vatDisplay === "detailed" && documentHasVat(document);
-  const vat = showPrices && hasVat
-    ? buildPrintVat(lines.map((line) => Number(line.line_total)), document, 21, "gross")
-    : null;
-  const totalLabel = document.doc_type === "PRESUPUESTO" ? "Total presupuesto"
-    : document.doc_type === "REMITO" ? "Total valorizado" : "Total documento";
-  const sourceLabel =
-    document.source_document_type && document.source_document_number_snapshot
-      ? `${DOC_LABEL[document.source_document_type]} ${document.source_document_number_snapshot}`
-      : null;
-  const externalInvoice =
-    document.external_invoice_number
-      ? `${document.external_invoice_number}${document.external_invoice_date ? ` - ${formatBusinessDate(document.external_invoice_date)}` : ""}`
-      : null;
-
-  const logoMarkup = companySettings.logo_url
-    ? `<img class="brand-logo" src="${escapeHtml(companySettings.logo_url)}" alt="${escapeHtml(companySettings.app_name)}" />`
-    : `<div class="brand-fallback">${PRINT_BRAND_MARK}</div>`;
-
-  return `<!doctype html>
-<html>
-<head>
-  <meta charset="utf-8" />
-  <title>${escapeHtml(title)}</title>
-  ${PRINT_FAVICON_TAG}
-  <style>
-    @page{size:A4 portrait;margin:0}
-    *{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-    html,body{margin:0;padding:0}
-    body{font-family:Inter,Arial,sans-serif;color:#101828;background:#e7ebf0}
-    .preview-shell{width:210mm;margin:0 auto;padding:6mm 0 10mm}
-    .sheet{width:210mm;min-height:297mm;margin:0 auto;display:flex;flex-direction:column;background:#fff;border:1px solid #d0d7e2;border-radius:10px;box-shadow:0 18px 44px rgba(15,23,42,.12);overflow:hidden}
-    .tone-budget{--accent:#2563eb;--accent-soft:#eff6ff;--accent-ink:#1d4ed8}
-    .tone-remito{--accent:#15803d;--accent-soft:#f0fdf4;--accent-ink:#166534}
-    .tone-return{--accent:#b45309;--accent-soft:#fffbeb;--accent-ink:#92400e}
-    .top-rule{height:4px;background:linear-gradient(90deg,#0f172a 0%,var(--accent) 100%)}
-    .content{display:flex;min-height:calc(297mm - 4px);flex:1;flex-direction:column;padding:10mm 11mm 8.5mm}
-    .header{display:grid;grid-template-columns:minmax(0,1fr) 62mm;gap:7mm;align-items:start;border-bottom:1px solid #d9e0ea;padding-bottom:4mm}
-    .brand{display:grid;grid-template-columns:61mm minmax(0,1fr);gap:5mm;align-items:center;min-width:0}
-    .brand-mark{display:grid;place-items:center;min-height:42mm;padding:1mm;border-right:1px solid #e3e8f0;box-sizing:border-box}
-    .brand-logo{width:100%;height:100%;object-fit:contain}
-    .brand-fallback{width:32mm;height:32mm;display:grid;place-items:center}
-    .brand-fallback img{width:100%;height:100%;object-fit:contain}
-    .brand-title{margin:0;color:#0f172a;font-size:17.5px;font-weight:850;line-height:1.08;letter-spacing:0}
-    .brand-sub{margin:1.2mm 0 0;color:#475569;font-size:8.1px;line-height:1.25}
-    .company-meta{display:grid;grid-template-columns:1fr 1fr;gap:.8mm 3mm;margin-top:2.4mm;color:#64748b;font-size:7.7px;line-height:1.2}
-    .company-meta span{overflow-wrap:anywhere}
-    .doc-card{border:1px solid #cfd8e5;border-top:3px solid var(--accent);border-radius:6px;padding:3.5mm 4mm;background:linear-gradient(180deg,var(--accent-soft) 0%,#fff 100%)}
-    .doc-kicker{margin:0 0 1.5mm;color:var(--accent-ink);font-size:7px;font-weight:900;letter-spacing:.22em;text-transform:uppercase}
-    .doc-kind{margin:0;color:#0f172a;font-size:18px;font-weight:900;line-height:1}
-    .doc-number{margin:2mm 0 0;color:#0f172a;font-family:Consolas,monospace;font-size:10.2px;font-weight:850}
-    .doc-number.is-pending{font-family:Inter,Arial,sans-serif;color:#475569;font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:.08em}
-    .doc-meta{display:grid;grid-template-columns:1fr 1fr;gap:1.4mm 3mm;margin-top:3mm}
-    .status-chip{display:inline-block;width:max-content;margin-top:.3mm;border:1px solid color-mix(in srgb,var(--accent) 45%,white);border-radius:999px;padding:.5mm 1.6mm;background:#fff;color:var(--accent-ink);font-size:8px;font-weight:850}
-    .badge-line span,.meta-line span{display:block;color:#64748b;font-size:7.3px;font-weight:780;letter-spacing:.08em;text-transform:uppercase}
-    .badge-line strong,.meta-line strong{display:block;margin-top:.35mm;color:#0f172a;font-size:8.8px;line-height:1.18}
-    .meta-grid{display:grid;grid-template-columns:1.02fr .98fr;gap:5mm;margin-top:3.3mm}
-    .box{padding-top:2mm;border-top:1.5px solid #cfd8e5}
-    .box-title{margin:0 0 1.5mm;color:#334155;font-size:7.5px;font-weight:900;letter-spacing:.2em;text-transform:uppercase}
-    .meta-line{display:grid;grid-template-columns:22mm minmax(0,1fr);gap:2mm;align-items:baseline;padding:.5mm 0}
-    .meta-line span{font-size:7.3px}
-    .meta-line strong{font-size:8.7px;font-weight:650;overflow-wrap:anywhere}
-    .notes{min-height:17mm;border:2px solid var(--accent);border-radius:7px;padding:3.2mm 3.5mm;background:var(--accent-soft);box-shadow:inset 4px 0 0 var(--accent)}
-    .notes strong{display:block;margin-bottom:1.8mm;color:var(--accent-ink);font-size:8.5px;font-weight:950;letter-spacing:.14em;text-transform:uppercase}
-    .notes pre{margin:0;color:#0f172a;font-family:inherit;font-size:10px;font-weight:700;line-height:1.45;white-space:pre-wrap}
-    .service-notes{margin-top:3.6mm}
-    .lines-section{margin-top:4.5mm}
-    .section-head{display:flex;align-items:flex-end;justify-content:space-between;gap:4mm;margin-bottom:1.8mm}
-    .section-title{margin:0;color:#475569;font-size:7.5px;font-weight:850;letter-spacing:.2em;text-transform:uppercase}
-    .line-count{color:#64748b;font-size:8px}
-    table{width:100%;border-collapse:collapse;table-layout:fixed;border-top:1.5px solid #cfd8e5;border-bottom:1px solid #d8e0ea}
-    th{height:5mm;background:#f5f7fa;color:#334155;font-size:7px;font-weight:850;letter-spacing:.08em;text-align:left;text-transform:uppercase;border-bottom:1px solid #d8e0ea;padding:1.2mm 1.4mm}
-    td{height:6mm;color:#111827;font-size:10.67px;line-height:1.2;vertical-align:top;border-bottom:1px solid #e6ebf2;padding:1.2mm 1.4mm}
-    .density-compact th{height:4.6mm;padding:1mm 1.25mm}
-    .density-compact td{height:5.5mm;font-size:10.47px;padding:1mm 1.25mm}
-    .density-dense th{height:4.2mm;font-size:6.7px;padding:.8mm 1mm}
-    .density-dense td{height:5.2mm;font-size:10.12px;line-height:1.2;padding:.8mm 1mm}
-    thead{display:table-header-group} tbody tr{break-inside:avoid;page-break-inside:avoid}
-    tbody tr:nth-child(even){background:#fbfcfe}
-    tbody tr:last-child td{border-bottom:0}
-    tr{break-inside:avoid;page-break-inside:avoid}
-    thead{display:table-header-group}
-    .c-index{width:8mm;text-align:center;color:#64748b}
-    .c-desc{width:auto;font-weight:650;overflow-wrap:anywhere}
-    .c-qty{width:13mm;text-align:right}
-    .c-unit{width:8mm;text-transform:lowercase}
-    .c-money{width:23mm;text-align:right;white-space:nowrap}
-    .c-total{font-weight:800}
-    .empty-row{text-align:center;color:#64748b;padding:8mm}
-    .summary-row{margin-top:auto;display:grid;grid-template-columns:minmax(0,1fr) 52mm;gap:6mm;align-items:start;padding-top:4mm}
-    .totals{border-top:1.5px solid #cfd8e5;background:#fff}
-    .totals-line{display:flex;justify-content:space-between;gap:3mm;padding:1.6mm 0;border-bottom:1px solid #e2e8f0;color:#475569;font-size:8.1px}
-    .totals-line strong{color:#0f172a}
-    .grand-total{padding:2.6mm 0 0;border-top:2px solid var(--accent);color:#0f172a}
-    .grand-total span{display:block;color:#475569;font-size:7px;font-weight:850;letter-spacing:.18em;text-transform:uppercase}
-    .grand-total strong{display:block;margin-top:.8mm;font-size:18px;line-height:1;font-weight:950;letter-spacing:0}
-    .is-budget .summary-row{grid-template-columns:66mm;justify-content:end}
-    .is-budget .totals{border:1px solid #c7d2fe;border-top:3px solid var(--accent);border-radius:7px;padding:2.2mm 3mm;background:linear-gradient(180deg,#fff 0%,var(--accent-soft) 100%)}
-    .is-budget .totals-line{padding:1.35mm 0;font-size:8.3px}
-    .is-budget .grand-total{margin-top:1mm;padding:2.5mm 0 0;border-top:2px solid var(--accent)}
-    .is-budget .grand-total span{color:var(--accent-ink)}
-    .is-budget .grand-total strong{font-size:21px;color:#0f172a}
-    .signature-row{display:none;grid-template-columns:1fr 1fr 1fr;gap:8mm;margin-top:12mm;color:#475569;font-size:7.6px}
-    .is-remito .signature-row{display:grid}
-    .signature-line{padding-top:8mm;border-top:1px solid #cbd5e1;text-align:center}
-    .footer{display:flex;justify-content:space-between;gap:5mm;margin-top:4mm;padding-top:2.5mm;border-top:1px solid #e2e8f0;color:#64748b;font-size:7.7px;line-height:1.3}
-    .print-action{display:block;margin:5mm auto 0;border:0;border-radius:999px;background:#0f172a;color:#fff;padding:10px 16px;font-size:13px;font-weight:750;box-shadow:0 10px 22px rgba(15,23,42,.20);cursor:pointer}
-    .avoid-break{break-inside:avoid;page-break-inside:avoid}
-    .sheet{--amount-accent:#2759aa;--amount-soft:#edf4ff;--amount-ink:#204c94}
-    ${PRINT_AMOUNTS_CSS}
-    .amounts-end{margin-top:auto}
-    @media print{
-      .density-compact .amounts-table td{padding-block:.65mm}
-      .amounts-end{break-inside:avoid}
-      .amounts-end .footer{margin-top:2.5mm;padding-top:1.5mm}
-    }
-    @media print{
-      body{background:white}
-      .preview-shell{width:210mm;padding:0}
-      .sheet{width:210mm;min-height:297mm;border:0;border-radius:0;box-shadow:none}
-      .sheet{overflow:visible}
-      .content{min-height:calc(297mm - 4px)}
-      .print-action{display:none}
-    }
-  </style>
-</head>
-<body>
-  <div class="preview-shell">
-    <article class="sheet ${documentToneClass} ${densityClass} ${documentKindClass}">
-      <div class="top-rule"></div>
-      <div class="content">
-        <header class="header avoid-break">
-          <section class="brand">
-            <div class="brand-mark">${logoMarkup}</div>
-            <div>
-              <h1 class="brand-title">${escapeHtml(legalName)}</h1>
-              <p class="brand-sub">${escapeHtml(companySettings.document_tagline ?? "Documentacion comercial")}</p>
-              <div class="company-meta">
-                ${companySettings.tax_id ? `<span>CUIT ${escapeHtml(companySettings.tax_id)}</span>` : ""}
-                ${companySettings.address ? `<span>${escapeHtml(companySettings.address)}</span>` : ""}
-                ${companySettings.phone ? `<span>${escapeHtml(companySettings.phone)}</span>` : ""}
-                ${companySettings.email ? `<span>${escapeHtml(companySettings.email)}</span>` : ""}
-              </div>
-            </div>
-          </section>
-          <section class="doc-card">
-            <p class="doc-kicker">Documento</p>
-            <h2 class="doc-kind">${escapeHtml(documentTypeLabel)}</h2>
-            <p class="doc-number ${hasDocumentNumber ? "" : "is-pending"}">${escapeHtml(documentNumber)}</p>
-            <div class="doc-meta">
-              ${optionalBadge("Fecha", formatBusinessDate(document.issue_date))}
-              <div class="badge-line"><span>Estado</span><strong class="status-chip">${escapeHtml(STATUS_LABEL[document.status])}</strong></div>
-              ${document.valid_until ? optionalBadge("Validez", formatBusinessDate(document.valid_until)) : ""}
-              ${optionalBadge("PDV", String(document.point_of_sale).padStart(4, "0"))}
-            </div>
-          </section>
-        </header>
-
-        <section class="meta-grid avoid-break">
-          <div class="box">
-            <p class="box-title">${document.customer_kind === "INTERNO" ? "Destinatario" : "Cliente"}</p>
-            ${renderOptionalPrintMeta(document.customer_kind === "INTERNO" ? "Destinatario" : "Cliente", resolveDocumentRecipient(document, { technicianName }).primaryName)}
-            ${document.customer_kind !== "INTERNO" && resolveDocumentRecipient(document, { technicianName }).secondaryName ? renderOptionalPrintMeta("Nombre ocasional", resolveDocumentRecipient(document, { technicianName }).secondaryName) : ""}
-          </div>
-          <div class="box">
-            <p class="box-title">Operacion</p>
-            ${renderOptionalPrintMeta("Tipo", documentTypeLabel)}
-            ${technicianName ? renderOptionalPrintMeta("Tecnico", technicianName) : ""}
-            ${document.doc_type !== "REMITO_DEVOLUCION" && document.internal_remito_type ? renderOptionalPrintMeta("Tipo / motivo interno", INTERNAL_REMITO_LABEL[document.internal_remito_type]) : ""}
-            ${sourceLabel ? renderOptionalPrintMeta("Origen", sourceLabel) : ""}
-            ${externalInvoice ? renderOptionalPrintMeta("Factura ext.", externalInvoice) : ""}
-            ${document.payment_terms ? renderOptionalPrintMeta("Cond. venta", document.payment_terms) : ""}
-            ${document.salesperson ? renderOptionalPrintMeta("Vendedor", document.salesperson) : ""}
-            ${document.delivery_address ? renderOptionalPrintMeta("Entrega", document.delivery_address) : ""}
-            ${renderOptionalPrintMeta("Creado", formatDateTime(document.created_at))}
-          </div>
-        </section>
-
-        <section class="notes service-notes avoid-break">
-          <strong>Notas</strong>
-          <pre>${escapeHtml(document.notes ?? "-")}</pre>
-        </section>
-
-        <section class="lines-section">
-          <div class="section-head">
-            <p class="section-title">Productos</p>
-            <span class="line-count">${lines.length} item${lines.length === 1 ? "" : "s"}</span>
-          </div>
-          <table class="amounts-table">
-            <thead><tr>
-              <th class="c-desc">Descripción</th>
-              <th class="c-qty">Cant.</th>
-              ${showPrices ? `<th class="c-price">Unitario${vat ? "<small>sin IVA</small>" : ""}</th>` : ""}
-              ${vat ? '<th class="c-price">Subtotal<small>sin IVA</small></th><th class="c-price c-line-vat">IVA<small>21 %</small></th>' : ""}
-              ${showPrices ? `<th class="c-price c-total-price">${vat ? "Total<small>con IVA</small>" : "Importe"}</th>` : ""}
-            </tr></thead>
-            <tbody>${buildRows(lines, showPrices, vat)}</tbody>
-          </table>
-        </section>
-
-        <div class="amounts-end">
-        <section class="summary-row amounts-summary avoid-break">
-          ${showPrices ? `<div class="totals">
-            ${(hasVat || document.doc_type === "REMITO_DEVOLUCION" && Number(document.tax_total)>0) ? `<div class="totals-line"><span>Subtotal neto (sin IVA)</span><strong>${moneyFormatter.format(Number(document.subtotal ?? 0))}</strong></div>
-            <div class="totals-line"><span>${document.doc_type === "REMITO_DEVOLUCION" ? "IVA incluido histórico" : "IVA incluido (21%)"}</span><strong>${moneyFormatter.format(Number(document.tax_total ?? 0))}</strong></div>` : ""}
-            <div class="grand-total"><span>${escapeHtml(totalLabel)}</span><strong>${moneyFormatter.format(Number(document.total ?? 0))}</strong></div>
-          </div>` : ""}
-          <div class="signature-row">
-            <div class="signature-line">Recibi conforme</div>
-            <div class="signature-line">Aclaracion</div>
-            <div class="signature-line">Documento</div>
-          </div>
-        </section>
-
-        <footer class="footer">
-          <span>Generado por ${escapeHtml(companySettings.app_name)}</span>
-          <span>${escapeHtml(companySettings.document_footer ?? "Este documento no reemplaza comprobantes fiscales")}</span>
-        </footer>
-        </div>
+  const vat = showPrices && hasVat ? buildPrintVat(lines.map(line => Number(line.line_total)), document, 21, "gross") : null;
+  const logo = logoUrl(companySettings.logo_url);
+  const appName = text(companySettings.app_name) || text(companySettings.legal_name) || "Empresa";
+  const legalName = text(companySettings.legal_name);
+  const tagline = text(companySettings.document_tagline);
+  const primary = safeHex(companySettings.primary_color, "#15354d");
+  const secondary = safeHex(companySettings.secondary_color, "#267b7f");
+  const accent = safeHex(companySettings.accent_color, "#e8f3f2");
+  const source = text(sourceDocumentLabel) || (document.source_document_type && document.source_document_number_snapshot
+      ? `${DOC_LABEL[document.source_document_type]} ${document.source_document_number_snapshot}` : "");
+  const externalInvoice = text(document.external_invoice_number) ?
+    `${document.external_invoice_number}${document.external_invoice_date ? ` · ${date(document.external_invoice_date)}` : ""}` : "";
+  const recipientName = internal && technicianName ? technicianName : recipient.primaryName;
+  const recipientFields = fields([
+    ...(internal ? [
+      ["Tipo", recipient.primaryName === recipientName ? "" : recipient.primaryName],
+      ["Tipo / motivo interno", stockOnly ? "Materiales de trabajo" : !isReturn && document.internal_remito_type ? INTERNAL_REMITO_LABEL[document.internal_remito_type] : ""],
+      ["Servicio / destino de materiales", internalContext?.destination],
+      ["Trabajo", internalContext?.job_title],
+      ["Servicio asociado", internalContext?.service_title],
+      ["Referencia", recipient.secondaryName],
+    ] as Array<[string, unknown]> : [
+      ["Nombre ocasional", recipient.secondaryName],
+      ["CUIT", document.customer_tax_id],
+      ["Condición fiscal", document.customer_tax_condition],
+      ["Técnico asociado", technicianName],
+    ] as Array<[string, unknown]>),
+    ["Entrega", document.delivery_address],
+    ["Vendedor", document.salesperson],
+    ["Origen", source],
+    ["Factura externa", externalInvoice],
+  ]);
+  const issuerFields = fields([
+    ["CUIT", companySettings.tax_id],
+    ["Dirección", companySettings.address],
+    ["Teléfono", companySettings.phone],
+    ["WhatsApp", companySettings.whatsapp],
+    ["Correo electrónico", companySettings.email],
+  ]);
+  const note = text(document.notes);
+  const configuredFooter = text(companySettings.document_footer);
+  const footerNote = configuredFooter !== "Este documento no reemplaza comprobantes fiscales" ? configuredFooter : "";
+  const totalsLabel = isBudget ? "Total presupuesto" : isReturn ? "Total documento" : "Total valorizado";
+  const status = STATUS_LABEL[document.status] || document.status;
+  return `<article class="stock-doc ${isBudget ? "stock-doc-budget" : "stock-doc-remito"}" style="--doc-primary:${primary};--doc-on-primary:${foreground(primary)};--doc-secondary:${secondary};--doc-accent:${accent}">
+    <header class="stock-doc-hero">
+      <div class="stock-doc-brand">${logo ? `<img data-company-logo class="stock-doc-logo" src="${e(logo)}" alt="" />` : ""}<div>
+        <p class="stock-doc-brand-name">${e(appName)}</p>${tagline ? `<p class="stock-doc-tagline">${e(tagline)}</p>` : ""}
+      </div></div>
+      <div class="stock-doc-id"><p>${isBudget ? "Propuesta comercial" : isReturn ? "Comprobante de devolución" : "Comprobante de entrega"}</p><h2>${e(label)}</h2><p class="stock-doc-number ${document.document_number == null ? "is-pending" : ""}">${e(documentNumber)}</p></div>
+    </header>
+    <section class="stock-doc-band">
+      ${stamp("Fecha", date(document.issue_date))}
+      ${isBudget ? stamp("Válido hasta", date(document.valid_until)) : stamp("Operación", stockOnly ? "Retiro interno" : internal ? CUSTOMER_KIND_LABEL.INTERNO : "Entrega comercial")}
+      ${!internal ? stamp("Condición de venta", text(document.payment_terms) ? `${text(document.payment_terms)} · ARS` : showPrices ? "ARS" : "") : ""}
+      ${stamp("Estado", status)}
+    </section>
+    <div class="stock-doc-content">
+      <div class="stock-doc-details">
+        <section aria-label="${internal ? "Destinatario" : "Cliente"}"><h3>${internal ? "Destinatario" : "Cliente"}</h3><p class="stock-doc-party">${e(recipientName)}</p><dl>${recipientFields}</dl></section>
+        <section aria-label="Emisor y contacto comercial"><h3>Emisor / contacto comercial</h3><p class="stock-doc-party">${e(legalName || appName)}</p>${issuerFields ? `<dl>${issuerFields}</dl>` : ""}</section>
       </div>
-    </article>
-    <button class="print-action" onclick="window.print()">Imprimir / Guardar PDF</button>
-  </div>
-</body>
-</html>`;
+      ${internalContext?.historical && !text(internalContext.destination) ? '<p class="stock-doc-context-note">Destino histórico no registrado.</p>' : ""}
+      <div class="stock-doc-section-title"><h3>${isBudget ? "Productos cotizados" : isReturn ? "Materiales devueltos" : "Productos entregados"}</h3><span>${lines.length} ${lines.length === 1 ? "línea" : "líneas"}${showPrices ? " · ARS" : " · Sin precios"}</span></div>
+      <table class="stock-doc-table" role="table"><thead><tr>
+        <th scope="col">Producto / SKU</th><th scope="col" class="stock-doc-qty">Cant. / U.</th>
+        ${showPrices ? `<th scope="col" class="stock-doc-price">Unitario${vat ? "<small>sin IVA</small>" : ""}</th>` : ""}
+        ${vat ? '<th scope="col" class="stock-doc-price">Subtotal<small>sin IVA</small></th><th scope="col" class="stock-doc-price">IVA 21%</th>' : ""}
+        ${showPrices ? `<th scope="col" class="stock-doc-price">${vat ? "Total<small>con IVA</small>" : "Importe"}</th>` : ""}
+      </tr></thead><tbody>${buildRows(lines, showPrices, vat)}</tbody></table>
+      <section class="stock-doc-close ${showPrices ? "stock-doc-priced" : ""}">
+        ${note ? `<section class="stock-doc-notes"><h3>Observaciones / condiciones</h3><p>${e(note)}</p></section>` : ""}
+        ${showPrices ? `<section class="stock-doc-totals">
+          ${hasVat || isReturn && Number(document.tax_total)>0 ? `<div><span>Subtotal neto (sin IVA)</span><strong>${money(document.subtotal)}</strong></div><div><span>${isReturn ? "IVA incluido histórico" : "IVA incluido (21%)"}</span><strong>${money(document.tax_total)}</strong></div>` : ""}
+          <div class="stock-doc-grand grand-total"><span>${e(totalsLabel)}</span><strong>${money(document.total)}</strong></div>
+        </section>` : ""}
+      </section>
+      ${!isBudget ? '<section class="stock-doc-signatures"><h3>Constancia de entrega y recepción</h3><div><section><strong>Entregó</strong><p>Firma y aclaración</p></section><section><strong>Recibió conforme</strong><p>Firma y aclaración</p></section></div></section>' : ""}
+      ${footerNote ? `<p class="stock-doc-footer-note">${e(footerNote)}</p>` : ""}
+    </div>
+    <footer class="stock-doc-footer"><span>${e(appName)} · No reemplaza comprobante fiscal</span><span>${e(documentNumber)}</span></footer>
+  </article>`;
+}
+
+
+
+export function buildDocumentPrintHtml(params: BuildDocumentPrintHtmlParams) {
+  const { document } = params;
+  const number = document.document_number == null ? "Pendiente de numeración" : formatNumber(document.document_number, document.point_of_sale);
+  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${e(DOC_LABEL[document.doc_type])} ${e(number)}</title>${PRINT_FAVICON_TAG}<style>
+  @page{size:A4 portrait;margin:9mm}
+  *{-webkit-print-color-adjust:exact;print-color-adjust:exact}html,body{margin:0;padding:0}body{background:#e9eef2}
+  ${DOCUMENT_ARTICLE_CSS}
+  .stock-doc-print{max-width:210mm;margin:0 auto;padding:6mm}.stock-doc-print .stock-doc{border-radius:0}
+  .stock-doc-print-action{display:block;margin:16px auto;padding:10px 15px;background:#173e5b;color:#fff;border:0;border-radius:6px;font-weight:700;cursor:pointer}
+  @media print{
+    body{background:#fff}.stock-doc-print{width:100%;padding:0;max-width:none}.stock-doc{border:0!important;border-radius:0!important;container-type:normal;overflow:visible}.stock-doc-hero{border-radius:0;padding:4mm 5mm;break-inside:avoid}.stock-doc-hero:after{right:4mm}.stock-doc-brand-name{font-size:16pt}.stock-doc-id h2{font-size:16pt}.stock-doc-band{padding:2mm 5mm;break-inside:avoid}.stock-doc-content{padding:3mm 0 0}.stock-doc-details{break-inside:avoid;margin-bottom:3mm}.stock-doc-details>section{padding:2mm}.stock-doc-field{font-size:9pt;line-height:1.25;margin-top:2px}.stock-doc-party{margin-top:4px!important}.stock-doc-section-title{break-after:avoid}.stock-doc-table{font-size:9pt;display:table;table-layout:fixed}.stock-doc-table thead{display:table-header-group;position:static;width:auto;height:auto;overflow:visible;clip-path:none}.stock-doc-table tbody{display:table-row-group}.stock-doc-table tr{display:table-row;break-inside:avoid;page-break-inside:avoid;border:0;padding:0}.stock-doc-table td,.stock-doc-table th{display:table-cell;padding:1mm 1.4mm;border-bottom:1px solid #dce5eb}.stock-doc-table td[data-label]:before{display:none}.stock-doc-description strong{font-size:9.5pt}.stock-doc-table .stock-doc-qty{text-align:right;width:11%}.stock-doc-table .stock-doc-price{text-align:right;width:12.75%}.stock-doc-close{break-inside:avoid;page-break-inside:avoid;margin-top:3mm}.stock-doc-totals>div{padding:5px 9px}.stock-doc-totals .stock-doc-grand{padding:8px 9px}.stock-doc-signatures{break-inside:avoid;page-break-inside:avoid;margin-top:4mm}.stock-doc-footer-note,.stock-doc-footer{break-inside:avoid}.stock-doc-footer{margin-top:1.5mm;padding:1.5mm 3mm}.stock-doc-print-action{display:none}
+  }
+  </style></head><body><main class="stock-doc-print">${buildDocumentArticle(params)}<button class="stock-doc-print-action print-action" onclick="window.print()">Imprimir / Guardar PDF</button></main></body></html>`;
 }

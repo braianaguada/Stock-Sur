@@ -170,6 +170,9 @@ export default async function handler(request: PdfRequest, response: PdfResponse
         imagesReady,
         new Promise<void>((resolve) => window.setTimeout(resolve, 3_000)),
       ]);
+      for (const logo of document.querySelectorAll<HTMLImageElement>("img[data-company-logo]")) {
+        if (!logo.complete || !logo.naturalWidth) logo.hidden = true;
+      }
     });
     await page.emulateMediaType("print");
     const pdf = await page.pdf({
