@@ -3045,6 +3045,18 @@ export type Database = {
       customer_workspace_page: { Args: { p_company_id: string; p_search?: string; p_state?: string; p_page?: number; p_page_size?: number }; Returns: Json };
       customer_workspace_archive: { Args: { p_company_id: string; p_customer_id: string; p_archive: boolean }; Returns: undefined };
       customer_account_statement_page: { Args: { p_company_id: string; p_customer_id?: string | null; p_from?: string | null; p_to?: string | null; p_status?: string; p_search?: string; p_page?: number; p_page_size?: number }; Returns: Json };
+      list_budget_follow_up_agenda: {
+        Args: { p_company_id: string; p_search?: string; p_state?: string; p_date_from?: string | null; p_date_to?: string | null; p_page?: number; p_page_size?: number; p_selected_id?: string | null }
+        Returns: Json
+      }
+      save_budget_follow_up: {
+        Args: { p_company_id: string; p_document_id: string; p_request_id: string; p_expected_updated_at: string | null; p_priority: string; p_next_contact_on: string | null; p_notes: string | null; p_record_contact: boolean }
+        Returns: Json
+      }
+      budget_follow_up_request_applied: {
+        Args: { p_company_id: string; p_document_id: string; p_request_id: string }
+        Returns: boolean
+      }
       ux_analytics_can_manage: { Args: { p_company_id: string }; Returns: boolean };
       ux_analytics_state: { Args: { p_company_id: string }; Returns: Json };
       ux_analytics_set_enabled: { Args: { p_company_id: string; p_enabled: boolean }; Returns: Json };

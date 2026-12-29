@@ -7,8 +7,10 @@ export function resolveBudgetTrackingState(
   followUp: BudgetFollowUp | null,
   today: string,
 ): BudgetTrackingState {
-  if (RESOLVED_STATUSES.has(budget.status)) return "RESOLVED";
+  if (budget.status === "BORRADOR") return "DRAFT";
+  if (RESOLVED_STATUSES.has(budget.status) || budget.status !== "ENVIADO") return "RESOLVED";
   if (followUp?.next_contact_on && followUp.next_contact_on < today) return "OVERDUE";
+  if (followUp?.next_contact_on === today) return "DUE_TODAY";
   if (budget.valid_until && budget.valid_until < today) return "EXPIRED";
   if (followUp?.next_contact_on) return "UPCOMING";
   return "UNSCHEDULED";
@@ -16,10 +18,12 @@ export function resolveBudgetTrackingState(
 
 const STATE_ORDER: Record<BudgetTrackingState, number> = {
   OVERDUE: 0,
-  EXPIRED: 1,
-  UPCOMING: 2,
-  UNSCHEDULED: 3,
-  RESOLVED: 4,
+  DUE_TODAY: 1,
+  EXPIRED: 2,
+  UPCOMING: 3,
+  UNSCHEDULED: 4,
+  DRAFT: 5,
+  RESOLVED: 6,
 };
 
 const PRIORITY_ORDER = { HIGH: 0, NORMAL: 1, LOW: 2 } as const;

@@ -20,6 +20,12 @@ describe("budget tracking", () => {
     expect(resolveBudgetTrackingState(budget({ valid_until: "2026-08-10" }), followUp({ next_contact_on: "2026-08-12" }), "2026-08-13")).toBe("OVERDUE");
   });
 
+  it("treats the commercial date itself as a due contact, not an upcoming one", () => {
+    expect(resolveBudgetTrackingState(budget(), followUp({next_contact_on:"2026-08-13"}), "2026-08-13")).toBe("DUE_TODAY");
+    expect(resolveBudgetTrackingState(budget({valid_until:"2026-08-13"}), null, "2026-08-13")).toBe("UNSCHEDULED");
+    expect(resolveBudgetTrackingState(budget({status:"BORRADOR"}), null, "2026-08-13")).toBe("DRAFT");
+  });
+
   it("keeps final document states resolved", () => {
     expect(resolveBudgetTrackingState(budget({ status: "APROBADO" }), followUp({ next_contact_on: "2026-08-01" }), "2026-08-13")).toBe("RESOLVED");
   });
