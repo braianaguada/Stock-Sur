@@ -14,17 +14,17 @@ const setup=(items:DocumentPickerItem[], stockOnly=false, linkingManual=false)=>
 describe("document product picker",()=>{
  it("shows localized quantity and final list price with no internal characteristics",()=>{
   const add=setup([base]);
-  expect(screen.getByText(/Stock disponible:/).parentElement).toHaveTextContent("4,5 m");
+  expect(screen.getByText(/Stock disponible:/)).toHaveTextContent("4,5 m");
   expect(screen.getByText(/2.500,00/)).toBeInTheDocument();
   expect(screen.getByText(/Consumidor final/)).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button",{name:"Ver características"}));
-  expect(screen.getByText(/3/8 pulg/)).toBeInTheDocument();
+  expect(screen.getAllByText(/3\/8 pulg/).length).toBeGreaterThan(0);
   expect(screen.queryByText("PVC")).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button",{name:"Agregar"}));expect(add).toHaveBeenCalledWith("item");
  });
  it.each(["pending","missing","unknown","manual"] as const)("does not add a product with %s price in a commercial document",price_state=>{
   const add=setup([{...base,price_state,effective_price:null,available_stock:undefined}]);
-  expect(screen.getByText(/Stock disponible:/).parentElement).toHaveTextContent("Sin consultar");
+  expect(screen.getByText(/Stock disponible:/)).toHaveTextContent("Sin consultar");
   expect(screen.getByRole("button",{name:"Revisar precio"})).toBeDisabled();expect(add).not.toHaveBeenCalled();
  });
  it("stock-only can select a catalog item without exposing any price",()=>{

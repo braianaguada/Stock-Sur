@@ -28,7 +28,7 @@ import { invalidateItemQueries, invalidatePricingQueries, invalidateStockQueries
 import { queryKeys } from "@/lib/query-keys";
 import { catalogPageKey, fetchCatalogPage } from "@/features/items/catalog-page";
 import { type Item, type ItemAlias, type ItemOperationalMeta } from "@/features/items/types";
-import { createDuplicateItemForm, createItemForm, productDetailsPayload } from "@/features/items/form";
+import { createDuplicateItemForm, createItemForm, hydrateItemCreationForm, productDetailsPayload } from "@/features/items/form";
 import { validateItemCode } from "@/features/items/utils";
 import { PageContainer, PageHeader } from "@/components/ui/page";
 import { Card } from "@/components/ui/card";
@@ -151,7 +151,7 @@ export default function ItemsPage() {
     try {
       const pending = loadItemCreationAttempt(attemptKey);
       if (pending) {
-        setForm({...createItemForm(), ...pending.form});
+        setForm(hydrateItemCreationForm(pending.form, true));
         setDialogOpen(true);
         setDraftHydratedKey(newItemDraftStorageKey);
         return;
@@ -161,7 +161,7 @@ export default function ItemsPage() {
     if (raw) {
       try {
         const draft = JSON.parse(raw) as { open?: boolean; form?: typeof form };
-        if (draft.form) setForm({ ...createItemForm(), ...draft.form, initial_operation_id: draft.form.initial_operation_id || crypto.randomUUID() });
+        if (draft.form) setForm({ ...hydrateItemCreationForm(draft.form), initial_operation_id: draft.form.initial_operation_id || crypto.randomUUID() });
         if (draft.open) setDialogOpen(true);
       } catch {
         sessionStorage.removeItem(newItemDraftStorageKey);
@@ -343,11 +343,13 @@ export default function ItemsPage() {
           .select("*")
           .single();
         if (error) throw error;
-        return { item: data as Item, scope, companyId, wasCreating: false };
+        return { item: data as unknown as Item, scope, companyId, wasCreating: false };
       } else {
         if (!attemptKey || !user) throw new Error("No hay una sesión válida para iniciar el alta");
-        const data = await saveCompleteItem(attemptKey,currentCompany.id,{ ...payload, sku },form);
-        return { item: data as Item, scope, companyId, wasCreating: true };
+        const supplierCode = cleanText(form.initial_supplier_code);
+        if(supplierCode && !form.supplier_id) throw new Error("Elegí el proveedor del código alternativo");
+        const data = await saveCompleteItem(attemptKey,currentCompany.id,{ ...payload, sku, ...(supplierCode ? {initial_supplier_code:supplierCode} : {}) },form);
+        return { item: data as unknown as Item, scope, companyId, wasCreating: true };
       }
     },
     onSuccess: async ({ item: savedItem, scope: savedScope, companyId, wasCreating }) => {
@@ -523,7 +525,7 @@ export default function ItemsPage() {
     setAliasSupplierId("");
     try {
       const pending = loadItemCreationAttempt(attemptKey);
-      setForm(pending ? {...createItemForm(),...pending.form} : {...createItemForm(),initial_operation_id:crypto.randomUUID()});
+      setForm(pending ? hydrateItemCreationForm(pending.form, true) : {...createItemForm(),initial_operation_id:crypto.randomUUID()});
       if (pending) toast({ title: "Alta pendiente", description: "Reintentá con los mismos datos para verificar o completar la operación." });
     } catch (e) { toast({ title: "No se pudo recuperar el alta", description: (e as Error).message, variant: "destructive" }); return; }
     setDialogOpen(true);
@@ -553,7 +555,7 @@ export default function ItemsPage() {
     setAliasSupplierId("");
     try {
       const pending = loadItemCreationAttempt(attemptKey);
-      if (pending) { setForm({...createItemForm(),...pending.form}); toast({ title: "Alta pendiente", description: "Confirmá primero el intento anterior." }); }
+      if (pending) { setForm(hydrateItemCreationForm(pending.form, true)); toast({ title: "Alta pendiente", description: "Confirmá primero el intento anterior." }); }
       else setForm(createDuplicateItemForm(item, crypto.randomUUID()));
     } catch (e) { toast({ title: "No se pudo recuperar el alta", description: (e as Error).message, variant: "destructive" }); return; }
     setDialogOpen(true);

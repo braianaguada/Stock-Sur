@@ -5,7 +5,7 @@ import { queryKeys } from "@/lib/query-keys";
 import { buildItemDisplayName } from "@/lib/item-display";
 import { getOperationalPrice } from "@/features/pricing/operational-price";
 import type { PriceRoundingConfig } from "@/features/pricing/rounding";
-import type { ProductCharacteristic } from "@/features/items/characteristics";
+import { normalizedCharacteristicRows } from "@/features/items/characteristics";
 import type { DocumentPickerItem } from "../components/DocumentProductPicker";
 import { fetchAllPages } from "@/lib/supabase-pagination";
 import { DOC_LABEL } from "../constants";
@@ -130,12 +130,13 @@ export function useDocumentsData({
     queryKey: queryKeys.documents.items(currentCompanyId),
     enabled: Boolean(currentCompanyId) && editorOpen,
     queryFn: async () => {
-      return fetchAllPages(() => supabase
+      const rows = await fetchAllPages(() => supabase
         .from("items")
         .select("id, sku, name, supplier, attributes, brand, model, category, unit, characteristics_v2")
         .eq("company_id", currentCompanyId!)
         .eq("is_active", true)
-        .order("name").order("id")) as Promise<Array<DocumentPickerItem & { characteristics_v2?: ProductCharacteristic[] | null }>>;
+        .order("name").order("id")) as unknown as Array<DocumentPickerItem>;
+      return rows.map(item => ({...item, characteristics_v2: normalizedCharacteristicRows(item.characteristics_v2 ?? null)}));
     },
   });
 
