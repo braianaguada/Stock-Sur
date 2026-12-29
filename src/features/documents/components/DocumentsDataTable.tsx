@@ -47,6 +47,7 @@ interface DocumentsDataTableProps {
   isIssuingDocument: boolean;
   canPrintDocument: boolean;
   canEditDocumentDraft: boolean;
+  canEditInternalMaterial?: boolean;
   canIssueRemito: boolean;
   canCloneBudgetToRemito: boolean;
   canDuplicateDocument: boolean;
@@ -79,6 +80,7 @@ export function DocumentsDataTable({
   isIssuingDocument,
   canPrintDocument,
   canEditDocumentDraft,
+  canEditInternalMaterial=false,
   canIssueRemito,
   canCloneBudgetToRemito,
   canDuplicateDocument,
@@ -100,7 +102,7 @@ export function DocumentsDataTable({
           <DialogDescription>Elegí una acción para {doc.document_number ?? "este documento"}.</DialogDescription>
         </DialogHeader>
         <DialogActionGrid columns={2}>
-          {doc.doc_type !== "REMITO_DEVOLUCION" ? <DialogClose asChild><Button variant="ghost" onClick={() => onShare(doc)}>
+          {doc.doc_type !== "REMITO_DEVOLUCION" && doc.customer_kind !== "INTERNO" ? <DialogClose asChild><Button variant="ghost" onClick={() => onShare(doc)}>
             <MessageCircle className="h-4 w-4" /><span>Compartir</span>
           </Button></DialogClose> : null}
           {doc.doc_type === "REMITO" && doc.status === "EMITIDO" && cashRegisteredDocumentIds.has(doc.id) ? (
@@ -112,7 +114,7 @@ export function DocumentsDataTable({
               <Banknote className="h-4 w-4" /><span>Registrar en Caja</span>
             </Button></DialogClose>
           ) : null}
-          {doc.status === "BORRADOR" && canEditDocumentDraft && (doc.doc_type === "PRESUPUESTO" || remitoWorkflow?.can_edit) && doc.internal_remito_type !== "MATERIALES_TRABAJO" ? (
+          {doc.status === "BORRADOR" && (doc.internal_remito_type==="MATERIALES_TRABAJO"?canEditInternalMaterial:canEditDocumentDraft && (doc.doc_type === "PRESUPUESTO" || remitoWorkflow?.can_edit)) ? (
             <DialogClose asChild><Button variant="ghost" disabled={Boolean(openingDraftId)} onClick={() => onEditDraft(doc.id)}>
               <Pencil className="h-4 w-4" /><span>Editar borrador</span>
             </Button></DialogClose>
@@ -177,7 +179,7 @@ export function DocumentsDataTable({
       </DialogContent>
     </Dialog>
   ), [
-    canCloneBudgetToRemito, canEditDocumentDraft, canIssueRemito, canDuplicateDocument,
+    canCloneBudgetToRemito, canEditDocumentDraft, canEditInternalMaterial, canIssueRemito, canDuplicateDocument,
     canRegisterInCash, cashRegisteredDocumentIds, isIssuingDocument, canTransitionDocumentTo,
     onGenerateReturn, onRegisterInCash, onEditDraft, openingDraftId, onIssueRemito, onShare,
     onTransition, onCloneAsRemito, onDuplicateDocument, remitoWorkflow,
