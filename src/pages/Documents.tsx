@@ -32,9 +32,10 @@ import {
   canTransitionDocumentTo,
 } from "@/lib/permissions";
 import { queryKeys } from "@/lib/query-keys";
-import { openPrintWindow, writePrintWindow } from "@/lib/print";
+import { openPrintWindow, requestPrintWhenReady, writePrintWindow } from "@/lib/print";
+import { fetchAllPages } from "@/lib/supabase-pagination";
 import { usePdfDownloadFeedback } from "@/components/common/PdfDownloadFeedback";
-import { choosePdfSaveTarget, savePrintHtmlAsPdf } from "@/lib/pdf-download";
+import { savePrintHtmlAsPdf } from "@/lib/pdf-download";
 import { Copy, Link2, MessageCircle, Plus, Unlink } from "lucide-react";
 import { PageContainer, PageHeader } from "@/components/ui/page";
 import { EMPTY_LINE } from "@/features/documents/constants";
@@ -65,7 +66,6 @@ import { buildDocumentShareMessage, buildPublicDocumentUrl, type ShareableDocume
 import { createDocumentShareLink, prepareIssuedBudgetShare } from "@/features/documents/lib/prepareIssuedBudgetShare";
 import type {
   CustomerKind,
-  DocLineRow,
   DocRow,
   DocStatus,
   DocType,
@@ -192,7 +192,7 @@ export default function DocumentsPage() {
     [companySettings.price_rounding_enabled, companySettings.price_rounding_increment],
   );
 
-  const { search, setSearch, trimmedSearch } = useSearch();
+  const { search, setSearch, trimmedSearch } = useSearch("", `${workflowCompany ?? ""}:${scope}`);
   const preferences = tablePreferenceScope("documents", currentCompany?.id, user?.id);
   const [typeFilter, setTypeFilter] = useScopedTablePreference<DocType | "ALL">(preferences, "type", "ALL", isOneOf(["ALL", "PRESUPUESTO", "REMITO", "REMITO_DEVOLUCION"] as const));
   const [statusFilter, setStatusFilter] = useScopedTablePreference<DocStatus | "ALL">(preferences, "status", "ALL", isOneOf(["ALL", "BORRADOR", "ENVIADO", "APROBADO", "RECHAZADO", "EMITIDO", "ANULADO"] as const));
@@ -235,6 +235,8 @@ export default function DocumentsPage() {
   const [documentsPageSize, setDocumentsPageSize] = useScopedTablePreference(preferences, "page-size", 10, isOneOf(PAGE_SIZE_OPTIONS));
   const { feedback: downloadFeedback, onSaved: onPdfSaved } = usePdfDownloadFeedback(currentCompany?.id ?? null);
   const [downloadingDocumentId, setDownloadingDocumentId] = useState<string | null>(null);
+  const [printingDocumentId, setPrintingDocumentId] = useState<string | null>(null);
+  const outputLock = useRef(false);
   const [draftForm, setDraftForm] = useState<DocumentFormState>(() =>
     buildEmptyDocumentForm(defaultPointOfSale),
   );
@@ -827,123 +829,82 @@ export default function DocumentsPage() {
     if (error || !origin || companyContext.current !== companyId) throw Error("No se pudo verificar el destinatario original.");
     return origin.customer_kind === "INTERNO" ? { ...document, customer_kind: "INTERNO", customer_id: null, customer_name: null, customer_tax_id: null, customer_tax_condition: null, technician_id: origin.technician_id, internal_remito_type: origin.internal_remito_type } : document;
   };
-  const printDocument = async (document: DocRow) => {
-    const win = openPrintWindow(
-      "<!doctype html><html><head><title>Preparando documento...</title></head><body><p>Preparando documento...</p></body></html>",
-    );
-
-    if (!win) {
-      toast({
-        title: "No se pudo abrir la impresion",
-        description: "El navegador bloqueo la ventana emergente. Habilitala para Stock Sur y reintenta.",
-        variant: "destructive",
-      });
-      return;
-    }
-
-    const companyId = currentCompany?.id;
-    let printDocument: DocRow;
-    try { printDocument = await resolvePrintRecipient(document, companyId); }
-    catch (error) { win.close(); toast({ title: "No se pudo preparar la impresión", description: getErrorMessage(error), variant: "destructive" }); return; }
-    const { data: lineRows, error: linesError } = await supabase
+  const loadDocumentOutput = async (document: DocRow, companyId: string) => {
+    // Fetch the exact authorized document again instead of mixing a stale table
+    // header with freshly loaded lines. Fetch all pages, including long documents.
+    const { data: header, error: headerError } = await supabase.from("documents")
+      .select("id, doc_type, status, point_of_sale, document_number, issue_date, customer_id, technician_id, service_id, origin_document_id, customer_name, customer_tax_id, customer_tax_condition, customer_kind, internal_remito_type, payment_terms, delivery_address, salesperson, valid_until, price_list_id, source_document_id, source_document_type, source_document_number_snapshot, external_invoice_number, external_invoice_date, external_invoice_status, notes, subtotal, tax_total, total, created_at")
+      .eq("company_id", companyId).eq("id", document.id).maybeSingle();
+    if (headerError) throw headerError;
+    if (!header) throw new Error("El documento ya no está disponible.");
+    const printableDocument = await resolvePrintRecipient(header as DocRow, companyId);
+    const lineRows = await fetchAllPages(() => supabase
       .from("document_lines")
       .select("line_order, sku_snapshot, description, unit, quantity, unit_price, line_total")
       .eq("document_id", document.id)
-      .order("line_order");
-
-    if (linesError) {
-      win.close();
-      toast({
-        title: "No se pudo preparar la impresion",
-        description: getErrorMessage(linesError),
-        variant: "destructive",
-      });
-      return;
+      .order("line_order").order("id"));
+    if (lineRows.length === 0 && printableDocument.status !== "BORRADOR") {
+      throw new Error("No se pudieron verificar las líneas del documento.");
     }
-
     let technicianName: string | null = null;
-    if (printDocument.technician_id) {
-      const { data: technicianData } = await supabase
-        .from("technicians")
-        .select("name")
-        .eq("company_id", companyId!).eq("id", printDocument.technician_id)
-        .maybeSingle();
-
+    if (printableDocument.technician_id) {
+      const { data: technicianData, error: technicianError } = await supabase
+        .from("technicians").select("name")
+        .eq("company_id", companyId).eq("id", printableDocument.technician_id).maybeSingle();
+      if (technicianError) throw technicianError;
       technicianName = technicianData?.name ?? null;
     }
+    return { document: printableDocument, lines: lineRows, technicianName };
+  };
 
-    if (companyContext.current !== companyId) { win.close(); return; }
-    writePrintWindow(
-      win,
-      buildDocumentPrintHtml({
-        document: printDocument,
-        lines: (lineRows ?? []) as Array<
-          Pick<
-            DocLineRow,
-            | "line_order"
-            | "sku_snapshot"
-            | "description"
-            | "quantity"
-            | "unit"
-            | "unit_price"
-            | "line_total"
-          >
-        >,
-        companySettings,
-        technicianName,
-        vatDisplay: getVatDisplay(document.id),
-      }),
+  const printDocument = async (document: DocRow) => {
+    if (!workflowCompany || !isCurrentWorkflow() || !canPrintDocument(roles) || outputLock.current) return;
+    // Reserve the window synchronously so the browser associates it with the click.
+    const win = openPrintWindow(
+      "<!doctype html><html><head><title>Preparando documento...</title></head><body><p>Preparando documento...</p></body></html>",
     );
+    if (!win) {
+      toast({ title: "No se pudo abrir la impresión", description: "Permití las ventanas emergentes para Stock Sur y reintentá.", variant: "destructive" });
+      return;
+    }
+    outputLock.current = true;
+    setPrintingDocumentId(document.id);
+    try {
+      const resources = await loadDocumentOutput(document, workflowCompany);
+      if (!isCurrentWorkflow() || win.closed) { if (!win.closed) win.close(); return; }
+      writePrintWindow(win, buildDocumentPrintHtml({
+        ...resources, companySettings, vatDisplay: getVatDisplay(document.id),
+      }));
+      await requestPrintWhenReady(win, isCurrentWorkflow);
+    } catch (error) {
+      if (!win.closed) win.close();
+      if (isCurrentWorkflow()) toast({ title: "No se pudo preparar la impresión", description: getErrorMessage(error), variant: "destructive" });
+    } finally {
+      outputLock.current = false;
+      setPrintingDocumentId(null);
+    }
   };
 
   const downloadDocumentPdf = async (document: DocRow) => {
-    const fileName = `${document.doc_type}-${formatNumber(document.document_number, document.point_of_sale)}.pdf`;
-    let target;
-    try {
-      target = await choosePdfSaveTarget(fileName);
-    } catch (error) {
-      if (error instanceof DOMException && error.name === "AbortError") return;
-      toast({ title: "No se pudo seleccionar el archivo", description: getErrorMessage(error), variant: "destructive" });
-      return;
-    }
-
+    if (!workflowCompany || !isCurrentWorkflow() || !canPrintDocument(roles) || outputLock.current) return;
+    outputLock.current = true;
     setDownloadingDocumentId(document.id);
     try {
-      const companyId = currentCompany?.id;
-      const printDocument = await resolvePrintRecipient(document, companyId);
-      const { data: lineRows, error: linesError } = await supabase
-        .from("document_lines")
-        .select("line_order, sku_snapshot, description, unit, quantity, unit_price, line_total")
-        .eq("document_id", document.id)
-        .order("line_order");
-      if (linesError) throw linesError;
-
-      let technicianName: string | null = null;
-      if (printDocument.technician_id) {
-        const { data: technicianData, error: technicianError } = await supabase
-          .from("technicians")
-          .select("name")
-          .eq("company_id", companyId!).eq("id", printDocument.technician_id)
-          .maybeSingle();
-        if (technicianError) throw technicianError;
-        technicianName = technicianData?.name ?? null;
-      }
-
-      if (companyContext.current !== companyId) return;
+      const resources = await loadDocumentOutput(document, workflowCompany);
+      if (!isCurrentWorkflow()) return;
+      const fileName = `${resources.document.doc_type}-${formatNumber(resources.document.document_number, resources.document.point_of_sale)}.pdf`;
       const html = buildDocumentPrintHtml({
-        document: printDocument,
-        lines: (lineRows ?? []) as Array<Pick<DocLineRow, "line_order" | "sku_snapshot" | "description" | "quantity" | "unit" | "unit_price" | "line_total">>,
-        companySettings,
-        technicianName,
-        vatDisplay: getVatDisplay(document.id),
+        ...resources, companySettings, vatDisplay: getVatDisplay(document.id),
       });
-      const saved = await savePrintHtmlAsPdf({ html, fileName, proof: { mode: "authenticated", kind: "document", documentId: document.id }, target });
+      const saved = await savePrintHtmlAsPdf({ html, fileName, proof: { mode: "authenticated", kind: "document", documentId: document.id }, isCurrent: isCurrentWorkflow });
+      if (!isCurrentWorkflow()) return;
       onPdfSaved(saved);
-      toast({ title: saved?.method === "downloaded" ? "Descarga iniciada" : "PDF guardado" });
+      toast({ title: "Descarga iniciada" });
     } catch (error) {
       if (error instanceof DOMException && error.name === "AbortError") return;
-      toast({ title: "No se pudo descargar el PDF", description: getErrorMessage(error), variant: "destructive" });
+      if (isCurrentWorkflow()) toast({ title: "No se pudo descargar el PDF", description: getErrorMessage(error), variant: "destructive" });
     } finally {
+      outputLock.current = false;
       setDownloadingDocumentId(null);
     }
   };
@@ -1081,6 +1042,7 @@ export default function DocumentsPage() {
             }}
             onDownloadPdf={(document) => void downloadDocumentPdf(document)}
             downloadingDocumentId={downloadingDocumentId}
+            printingDocumentId={printingDocumentId}
           onShare={(document) => void openDocumentShare(document)}
           onEditDraft={openEditDialog}
           openingDraftId={openingDraftId}
@@ -1258,6 +1220,7 @@ export default function DocumentsPage() {
             }}
             onDownloadPdf={(document) => void downloadDocumentPdf(document)}
             downloadingDocumentId={downloadingDocumentId}
+            printingDocumentId={printingDocumentId}
           onDuplicateDocument={(document) => {
               if (!canCreateDocumentDraft(roles) || (document.doc_type !== "PRESUPUESTO" && (!canCreateRemito || document.internal_remito_type === "MATERIALES_TRABAJO"))) return;
               setPendingAction({ kind: "duplicate", documentId: document.id, closePreview: true });

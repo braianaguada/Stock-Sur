@@ -1,7 +1,7 @@
 import { isOneOf, tablePreferenceScope, useScopedTablePreference } from "@/hooks/useScopedTablePreference";
 import { UnsavedChangesDialog } from "@/components/common/UnsavedChangesDialog";
 import { useDialogDiscardGuard } from "@/hooks/use-dialog-discard-guard";
-import { useDeferredValue, useEffect, useMemo, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { ArrowDown, ArrowUp, Bot, Camera, Check, Copy, Download, Eye, ImagePlus, Link2, Mail, MessageCircle, MoreHorizontal, Pencil, Plus, Printer, RefreshCw, Trash2, X } from "lucide-react";
 import { AppLayout } from "@/components/AppLayout";
@@ -27,7 +27,7 @@ import { useCompanyBrand } from "@/contexts/company-brand-context";
 import { useToast } from "@/hooks/use-toast";
 import { getErrorMessage } from "@/lib/errors";
 import { formatBusinessDate, formatMoney } from "@/lib/formatters";
-import { openPrintWindow } from "@/lib/print";
+import { openPrintWindow, requestPrintWhenReady, writePrintWindow } from "@/lib/print";
 import { usePdfDownloadFeedback } from "@/components/common/PdfDownloadFeedback";
 import { choosePdfSaveTarget, savePrintHtmlAsPdf } from "@/lib/pdf-download";
 import {
@@ -271,18 +271,22 @@ export default function ServiceDocumentsPage() {
   const canApproveServiceDocuments = companyRoleCodes.includes("admin") || companyPermissionCodes.includes("documents.approve");
   const canPrintServiceDocuments = companyRoleCodes.includes("admin") || companyPermissionCodes.includes("documents.print");
 
+  const printCompany = useRef(currentCompany?.id);
+  printCompany.current = currentCompany?.id;
   const openServicePrint = async (document: ServiceDocument) => {
+    const companyId = currentCompany?.id;
+    if (!companyId || !canPrintServiceDocuments) return;
+    const isCurrent = () => printCompany.current === companyId;
     const win = openPrintWindow(`<!doctype html><html><head><title>Imprimiendo...</title><style>
       html,body{margin:0;padding:0;background:#fff}
       body{font-family:Arial,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;color:#334155}
       </style></head><body>Preparando impresión...</body></html>`);
-    if (!win) return;
+    if (!win) { toast({ title: "No se pudo abrir la impresión", description: "Permití las ventanas emergentes y reintentá.", variant: "destructive" }); return; }
     try {
       const resources = await fetchServiceDocumentPrintResources(currentCompany?.id ?? null, document.id);
-      win.document.open();
-      win.document.write(buildServiceDocumentPrintHtml({ document, ...resources, companySettings: settings, forPrinting: true }));
-      win.document.close();
-      win.focus();
+      if (!isCurrent() || win.closed) { if (!win.closed) win.close(); return; }
+      writePrintWindow(win, buildServiceDocumentPrintHtml({ document, ...resources, companySettings: settings, forPrinting: true }));
+      await requestPrintWhenReady(win, isCurrent);
     } catch (error) {
       win.close();
       toast({ title: "No se pudo preparar la impresión", description: getErrorMessage(error), variant: "destructive" });

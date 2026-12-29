@@ -10,36 +10,28 @@ vi.mock("@/integrations/supabase/client", () => ({
 import { choosePdfSaveTarget, savePrintHtmlAsPdf } from "./pdf-download";
 
 describe("PDF download", () => {
-  it("opens the save picker with the PDF filename before doing any generation", async () => {
-    const handle = { createWritable: vi.fn() };
-    const picker = vi.fn().mockResolvedValue(handle);
+  it("uses the browser download manager even when a save picker is available", async () => {
+    const picker = vi.fn();
     (window as Window & { showSaveFilePicker?: typeof picker }).showSaveFilePicker = picker;
-    const target = choosePdfSaveTarget("remito");
-    expect(picker).toHaveBeenCalledWith({
-      suggestedName: "remito.pdf",
-      types: [{ description: "PDF", accept: { "application/pdf": [".pdf"] } }],
-    });
-    await expect(target).resolves.toEqual({ fileName: "remito.pdf", handle });
-  });
-
-  it("keeps browser downloads available when the save picker is unsupported", async () => {
     await expect(choosePdfSaveTarget("remito.PDF")).resolves.toEqual({ fileName: "remito.pdf", handle: null });
+    expect(picker).not.toHaveBeenCalled();
   });
 
-  it.each(["AbortError", "NotAllowedError"])("does not generate or download after picker %s", async (name) => {
-    const error = new DOMException("Save picker closed or denied", name);
-    const picker = vi.fn().mockRejectedValue(error);
-    (window as Window & { showSaveFilePicker?: typeof picker }).showSaveFilePicker = picker;
-    const fetchMock = vi.fn();
-    vi.stubGlobal("fetch", fetchMock);
+  it("rejects an HTML success response instead of downloading a fake PDF", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("<html>Error</html>", { status: 200, headers: { "content-type": "text/html" } })));
     const click = vi.spyOn(HTMLAnchorElement.prototype, "click");
+    await expect(savePrintHtmlAsPdf({ html: "<html />", fileName: "remito", proof: { mode: "public", kind: "document", token: "public-token" } })).rejects.toThrow("PDF válido");
+    expect(click).not.toHaveBeenCalled();
+  });
 
-    await expect(savePrintHtmlAsPdf({
-      html: "<html>Documento</html>",
-      fileName: "remito",
-      proof: { mode: "public", kind: "document", token: "token-publico-valido-123456" },
-    })).rejects.toBe(error);
-    expect(fetchMock).not.toHaveBeenCalled();
+  it("does not download if the company/identity changed during generation", async () => {
+    let current = true;
+    vi.stubGlobal("fetch", vi.fn().mockImplementation(async () => {
+      current = false;
+      return new Response("pdf", { status: 200, headers: { "content-type": "application/pdf" } });
+    }));
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click");
+    await expect(savePrintHtmlAsPdf({ html: "<html />", fileName: "remito", proof: { mode: "public", kind: "document", token: "public-token" }, isCurrent: () => current })).rejects.toMatchObject({ name: "AbortError" });
     expect(click).not.toHaveBeenCalled();
   });
 
@@ -51,12 +43,10 @@ describe("PDF download", () => {
     getSessionMock.mockReset();
   });
 
-  it("opens the native save picker and writes the generated PDF to the selected file", async () => {
+  it("still supports an explicitly supplied save target for backwards compatibility", async () => {
     const write = vi.fn().mockResolvedValue(undefined);
     const close = vi.fn().mockResolvedValue(undefined);
     const handle = { createWritable: vi.fn().mockResolvedValue({ write, close }) };
-    const picker = vi.fn().mockResolvedValue(handle);
-    (window as Window & { showSaveFilePicker?: typeof picker }).showSaveFilePicker = picker;
     const fetchMock = vi.fn().mockResolvedValue(new Response("pdf", {
       status: 200,
       headers: { "content-type": "application/pdf" },
@@ -67,9 +57,9 @@ describe("PDF download", () => {
       html: "<html><body>Documento</body></html>",
       fileName: "Presupuesto 12",
       proof: { mode: "public", kind: "service", token: "token-publico-valido-123456" },
+      target: { fileName: "Presupuesto 12.pdf", handle },
     });
 
-    expect(picker).toHaveBeenCalledOnce();
     expect(fetchMock).toHaveBeenCalledWith("/api/render-pdf", expect.objectContaining({
       method: "POST",
       body: expect.stringContaining('"mode":"public"'),
@@ -84,7 +74,7 @@ describe("PDF download", () => {
 
   it("sends the active session when the document is private", async () => {
     getSessionMock.mockResolvedValue({ data: { session: { access_token: "access-token" } } });
-    const fetchMock = vi.fn().mockResolvedValue(new Response(new Blob(["pdf"]), { status: 200 }));
+    const fetchMock = vi.fn().mockResolvedValue(new Response(new Blob(["pdf"], { type: "application/pdf" }), { status: 200, headers: { "content-type": "application/pdf" } }));
     vi.stubGlobal("fetch", fetchMock);
     vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:pdf");
     vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);

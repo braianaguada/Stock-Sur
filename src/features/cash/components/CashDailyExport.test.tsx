@@ -8,7 +8,7 @@ vi.mock("@/hooks/use-toast", () => ({ useToast: () => ({ toast }) }));
 vi.mock("../daily-report", async (original) => ({ ...await original<typeof import("../daily-report")>(), loadDailyReport: vi.fn() }));
 
 describe("CashDailyExport", () => {
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
   beforeEach(() => {
     vi.clearAllMocks();
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
@@ -62,27 +62,38 @@ describe("CashDailyExport", () => {
     expect(writeText).not.toHaveBeenCalled();
   });
 
-  it("saves the Excel in the location selected by the user", async () => {
-    const write = vi.fn().mockResolvedValue(undefined);
-    const close = vi.fn().mockResolvedValue(undefined);
-    const picker = vi.fn().mockResolvedValue({ createWritable: vi.fn().mockResolvedValue({ write, close, abort: vi.fn() }) });
+  it("initiates a browser-managed XLSX even when a save picker exists", async () => {
+    const picker = vi.fn();
     Object.defineProperty(window, "showSaveFilePicker", { configurable: true, value: picker });
+    const createUrl = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:qa-xlsx");
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+      expect(this.download).toBe("Caja-2026-10-16.xlsx");
+      expect(this.href).toBe("blob:qa-xlsx");
+      expect(this.isConnected).toBe(true);
+    });
     vi.mocked(loadDailyReport).mockResolvedValue([["REMITO", "X", 7, 1550, 36000, "EFECT REM"]]);
     render(<CashDailyExport companyId="company-1" date="2026-10-16" />);
     fireEvent.click(screen.getByRole("button", { name: "Excel del día" }));
-    await waitFor(() => expect(close).toHaveBeenCalledOnce());
-    expect(picker).toHaveBeenCalledWith(expect.objectContaining({ suggestedName: "Caja-2026-10-16.xlsx" }));
-    expect(write.mock.calls[0][0]).toBeInstanceOf(Blob);
-    expect(write.mock.calls[0][0].size).toBeGreaterThan(0);
-    expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: "Excel guardado" }));
+    await waitFor(() => expect(click).toHaveBeenCalledOnce());
+    expect(picker).not.toHaveBeenCalled();
+    const blob = createUrl.mock.calls[0][0] as Blob;
+    expect(blob).toBeInstanceOf(Blob);
+    expect(blob.size).toBeGreaterThan(0);
+    expect(blob.type).toBe("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: "Descarga de Excel iniciada" }));
   });
 
-  it("does not fetch or show an error when the save dialog is cancelled", async () => {
-    Object.defineProperty(window, "showSaveFilePicker", { configurable: true, value: vi.fn().mockRejectedValue(new DOMException("Cancelled", "AbortError")) });
-    render(<CashDailyExport companyId="company-1" date="2026-10-16" />);
+  it("does not download if the selected company/date changes while reading the report", async () => {
+    let resolve!: (rows: Awaited<ReturnType<typeof loadDailyReport>>) => void;
+    vi.mocked(loadDailyReport).mockReturnValue(new Promise(done => { resolve = done; }));
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+    const view = render(<CashDailyExport companyId="company-1" date="2026-10-16" />);
     fireEvent.click(screen.getByRole("button", { name: "Excel del día" }));
+    view.rerender(<CashDailyExport companyId="company-2" date="2026-10-17" />);
+    resolve([["REMITO", "X", 7, 1550, 36000, "EFECT REM"]]);
     await waitFor(() => expect(screen.getByRole("button", { name: "Excel del día" })).toBeEnabled());
-    expect(loadDailyReport).not.toHaveBeenCalled();
+    expect(click).not.toHaveBeenCalled();
     expect(toast).not.toHaveBeenCalled();
   });
 

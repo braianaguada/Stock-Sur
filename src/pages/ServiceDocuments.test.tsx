@@ -136,7 +136,7 @@ describe("ServiceDocumentsPage", () => {
   it("keeps preview, print and PDF visible and sharing in secondary actions", async () => {
     const write = vi.fn();
     const focus = vi.fn();
-    vi.stubGlobal("open", vi.fn(() => ({ document: { open: vi.fn(), write, close: vi.fn() }, focus, close: vi.fn() })));
+    vi.stubGlobal("open", vi.fn(() => ({ document: { open: vi.fn(), write, close: vi.fn(), querySelectorAll: () => [], images: [] }, print: vi.fn(), focus, close: vi.fn() })));
     const target = { fileName: "Presupuesto-Servicio-SERV-000012.pdf", handle: null };
     choosePdfSaveTargetMock.mockResolvedValue(target);
     savePrintHtmlAsPdfMock.mockResolvedValue(undefined);
@@ -174,7 +174,7 @@ describe("ServiceDocumentsPage", () => {
   it.each([["REMITO", "remito"], ["QUOTE", "presupuesto"]] as const)("uses the correct preview and print/PDF typography for %s", async (type, label) => {
     documentType = type;
     const write = vi.fn();
-    vi.stubGlobal("open", vi.fn(() => ({ document: { open: vi.fn(), write, close: vi.fn() }, focus: vi.fn(), close: vi.fn() })));
+    vi.stubGlobal("open", vi.fn(() => ({ document: { open: vi.fn(), write, close: vi.fn(), querySelectorAll: () => [], images: [] }, print: vi.fn(), focus: vi.fn(), close: vi.fn() })));
     choosePdfSaveTargetMock.mockResolvedValue({ handle: null });
     savePrintHtmlAsPdfMock.mockResolvedValue(undefined);
 
