@@ -408,7 +408,7 @@ export default function PriceListsPage() {
           onTabChange={setModuleTab}
           actions={(
             <div className="flex flex-wrap gap-2">
-              <Button type="button" variant="outline" onClick={() => setQuickDialogOpen(true)} disabled={allPriceLists.length === 0}>
+              <Button data-ux-control="prices.quick" type="button" variant="outline" onClick={() => setQuickDialogOpen(true)} disabled={allPriceLists.length === 0}>
                 <Tags className="mr-2 h-4 w-4" /> Consulta rápida
               </Button>
               {moduleTab === "lists" ? (
@@ -547,7 +547,7 @@ export default function PriceListsPage() {
                 </div>
                 <div className="flex items-center gap-2">
                   {highlightedList ? (
-                    <Button type="button" onClick={() => openListDetail(highlightedList.id)}>
+                    <Button data-ux-control="prices.list" type="button" onClick={() => openListDetail(highlightedList.id)}>
                       Ver lista sugerida
                     </Button>
                   ) : null}
@@ -608,8 +608,9 @@ export default function PriceListsPage() {
                           <span className="text-right">{formatDateTime(priceList.last_recalculated_at)}</span>
                         </div>
                         <div className="flex items-center gap-2">
-                          <Button onClick={() => openListDetail(priceList.id)}>Ver lista</Button>
+                          <Button data-ux-control="prices.list" onClick={() => openListDetail(priceList.id)}>Ver lista</Button>
                           <Button
+                            data-ux-control="prices.recalculate"
                             variant="outline"
                             onClick={() => {
                               setSelectedListId(priceList.id);

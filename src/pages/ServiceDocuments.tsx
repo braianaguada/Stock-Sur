@@ -691,7 +691,7 @@ export default function ServiceDocumentsPage() {
               <Button variant="outline" onClick={openAiAssistantForNewDocument} disabled={!canManageServiceDocuments}>
                 <Bot className="mr-2 h-4 w-4" /> Crear con IA
               </Button>
-              <Button onClick={openCreate} disabled={!canManageServiceDocuments}>
+              <Button data-ux-control="services.new" onClick={openCreate} disabled={!canManageServiceDocuments}>
                 <Plus className="mr-2 h-4 w-4" /> Nuevo presupuesto
               </Button>
             </div>
@@ -751,7 +751,7 @@ export default function ServiceDocumentsPage() {
                   <Button variant="outline" onClick={openAiAssistantForNewDocument} disabled={!canManageServiceDocuments}>
                     <Bot className="mr-2 h-4 w-4" /> Crear con IA
                   </Button>
-                  <Button onClick={openCreate} disabled={!canManageServiceDocuments}>
+                  <Button data-ux-control="services.new" onClick={openCreate} disabled={!canManageServiceDocuments}>
                     <Plus className="mr-2 h-4 w-4" /> Nuevo presupuesto
                   </Button>
                 </div>
@@ -1059,8 +1059,8 @@ export default function ServiceDocumentsPage() {
               <input aria-label="Subir imágenes" type="file" accept="image/jpeg,image/png,image/webp" multiple disabled={upsertMutation.isPending || !detailReady} className="absolute inset-0 cursor-pointer opacity-0" onChange={(event) => { addAttachments(event.target.files); event.currentTarget.value = ""; }} />
             </Button>
             <Button type="button" variant="outline" className="h-8" onClick={guard.requestClose} disabled={upsertMutation.isPending}>Cancelar</Button>
-            <Button type="button" variant="outline" className="h-8" onClick={() => upsertMutation.mutate("DRAFT")} disabled={upsertMutation.isPending || !detailReady || Boolean(editingDocumentId && detailError)}>Guardar borrador</Button>
-            {canApproveServiceDocuments ? <Button type="button" className="h-8" onClick={() => upsertMutation.mutate("SENT")} disabled={upsertMutation.isPending || !detailReady || Boolean(editingDocumentId && detailError)}>{upsertMutation.isPending ? "Procesando..." : "Emitir presupuesto"}</Button> : null}
+            <Button data-ux-control="services.save" type="button" variant="outline" className="h-8" onClick={() => upsertMutation.mutate("DRAFT")} disabled={upsertMutation.isPending || !detailReady || Boolean(editingDocumentId && detailError)}>Guardar borrador</Button>
+            {canApproveServiceDocuments ? <Button data-ux-control="services.save" type="button" className="h-8" onClick={() => upsertMutation.mutate("SENT")} disabled={upsertMutation.isPending || !detailReady || Boolean(editingDocumentId && detailError)}>{upsertMutation.isPending ? "Procesando..." : "Emitir presupuesto"}</Button> : null}
           </DialogFooter>
         </DialogContent>
       </Dialog>

@@ -205,7 +205,7 @@ export default function StockPage() {
           onTabChange={setTab}
           variant="workspace"
           actions={(
-            <Button onClick={() => openCreateMovement()}>
+            <Button data-ux-control="stock.new" onClick={() => openCreateMovement()}>
               <Plus className="mr-2 h-4 w-4" /> Nuevo movimiento
             </Button>
           )}

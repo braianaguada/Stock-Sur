@@ -237,6 +237,7 @@ export function usePriceListsData({
   }, [allListSnapshots]);
 
   const updateBaseCostMutation = useMutation({
+    meta: { uxFlow: "prices.cost" },
     mutationFn: async ({ baseCost, itemId }: { baseCost: number; itemId: string }) => {
       if (!currentCompany) throw new Error("Seleccioná una empresa activa");
       if (!Number.isFinite(baseCost) || baseCost < 0) throw new Error("Ingresá un costo válido");
@@ -309,6 +310,7 @@ export function usePriceListsData({
   });
 
   const recalculateMutation = useMutation({
+    meta: { uxFlow: "prices.recalculate" },
     mutationFn: async (priceListId: string) => {
       const { data, error } = await supabase.rpc("recalculate_price_list", {
         p_price_list_id: priceListId,
@@ -326,6 +328,7 @@ export function usePriceListsData({
   });
 
   const updateProductOverrideMutation = useMutation({
+    meta: { uxFlow: "prices.override" },
     mutationFn: async ({
       itemId,
       priceListId,

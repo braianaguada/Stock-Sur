@@ -1,15 +1,23 @@
 import { Suspense, lazy, useEffect, useState } from "react";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MutationCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 import { CompanyBrandProvider } from "@/components/CompanyBrandProvider";
 import { AppErrorBoundary } from "@/components/AppErrorBoundary";
 import { billingFeatureEnabled } from "@/lib/features";
+import { UxAnalyticsProvider } from "@/features/ux-analytics/UxAnalyticsProvider";
+import { beginUxMutation, finishUxMutation } from "@/features/ux-analytics/collector";
 
 const queryClient = new QueryClient({
+  mutationCache: new MutationCache({
+    // Ignore mutation variables, response objects and error strings entirely.
+    onMutate: (_variables, mutation) => { beginUxMutation(mutation, mutation.meta?.uxFlow); },
+    onSuccess: (_data, _variables, _context, mutation) => { finishUxMutation(mutation, true); },
+    onError: (_error, _variables, _context, mutation) => { finishUxMutation(mutation, false); },
+  }),
   defaultOptions: {
     queries: {
       staleTime: 30_000,
@@ -106,6 +114,7 @@ const App = () => (
           <CompanyBrandProvider>
             <Toaster />
             <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+              <UxAnalyticsProvider>
               <Suspense fallback={<DelayedRouteLoader />}>
                 <Routes>
                   <Route path="/auth" element={<AuthRedirect />} />
@@ -144,6 +153,7 @@ const App = () => (
                   <Route path="*" element={<NotFound />} />
                 </Routes>
               </Suspense>
+              </UxAnalyticsProvider>
             </BrowserRouter>
           </CompanyBrandProvider>
         </AuthProvider>

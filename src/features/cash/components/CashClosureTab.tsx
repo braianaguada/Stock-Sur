@@ -189,7 +189,7 @@ export function CashClosureTab({
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
-          <Button onClick={() => onCloseClosure(counts)} disabled={!countsValid || closePending || closed || !canCloseCash}>
+          <Button data-ux-control="cash.close" onClick={() => onCloseClosure(counts)} disabled={!countsValid || closePending || closed || !canCloseCash}>
             {closePending ? "Cerrando..." : "Cerrar caja"}
           </Button>
           {!closed && <Button variant="outline" disabled={closePending} onClick={onRecalculate}>Actualizar totales</Button>}

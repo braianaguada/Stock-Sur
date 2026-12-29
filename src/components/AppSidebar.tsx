@@ -22,6 +22,7 @@ import { canManageUsers, canViewBilling, canViewSettings, canViewSettlements } f
 import { cn } from "@/lib/utils";
 import { billingFeatureEnabled } from "@/lib/features";
 import { appNavGroups, appNavItems } from "@/components/app-navigation";
+import { uxNavigationControl } from "@/features/ux-analytics/catalog";
 import { OperationalNotificationCenter } from "@/features/notifications/components/OperationalNotificationCenter";
 import { GlobalQuickPriceConsultation } from "@/features/price-lists/components/GlobalQuickPriceConsultation";
 
@@ -156,14 +157,14 @@ export function AppSidebar({ showOperations = true }: { showOperations?: boolean
   return (
     <>
       <aside className="app-sidebar fixed inset-y-0 left-0 z-40 hidden w-56 flex-col border-r lg:flex" aria-label="Accesos principales">
-        <Link to="/" className="mx-4 mt-5 flex items-center gap-2.5 rounded-md px-2 py-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        <Link to="/" data-ux-control="nav.home" className="mx-4 mt-5 flex items-center gap-2.5 rounded-md px-2 py-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
           {settings.logo_url ? <img src={settings.logo_url} alt="" className="h-8 w-8 shrink-0 rounded-lg object-contain" /> : <StockSurMark className="h-8 w-8" />}
           <span className="min-w-0 truncate text-lg font-bold tracking-tight text-foreground" title={settings.app_name ?? "Stock Sur"}>{settings.app_name ?? "Stock Sur"}</span>
         </Link>
         <nav aria-label="Navegación de escritorio" className="min-h-0 flex-1 overflow-y-auto px-3 pt-4 pb-2">
           <div className="space-y-1">
             <p className="px-3 text-xs font-semibold text-muted-foreground">General</p>
-            <Link to="/" aria-current={location.pathname === "/" ? "page" : undefined} className={cn("app-nav-link", location.pathname === "/" && "app-nav-link-active")}>
+            <Link to="/" data-ux-control="nav.home" aria-current={location.pathname === "/" ? "page" : undefined} className={cn("app-nav-link", location.pathname === "/" && "app-nav-link-active")}>
               <Home className="h-4 w-4 shrink-0" aria-hidden="true" /> Inicio
             </Link>
           </div>
@@ -173,7 +174,7 @@ export function AppSidebar({ showOperations = true }: { showOperations?: boolean
               {visibleNavItems.filter((item) => item.group === group.id).map((item) => {
                 const Icon = navIcons[item.url] ?? LayoutGrid;
                 const active = isItemActive(item.url);
-                return <Link key={item.url} to={item.url} aria-current={active ? "page" : undefined} className={cn("app-nav-link", active && "app-nav-link-active")}>
+                return <Link key={item.url} to={item.url} data-ux-control={uxNavigationControl(item.url)} aria-current={active ? "page" : undefined} className={cn("app-nav-link", active && "app-nav-link-active")}>
                   <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
                   <span className="min-w-0 flex-1 truncate">{item.title}</span>
                   {active ? <span className="h-1.5 w-1.5 rounded-full bg-primary" aria-hidden="true" /> : null}
@@ -242,10 +243,11 @@ export function AppSidebar({ showOperations = true }: { showOperations?: boolean
               </div>
             </div>
             <nav aria-label="Navegación principal" className="flex items-center gap-1 lg:hidden">
-              <Link to="/" aria-label="Inicio" aria-current={location.pathname === "/" ? "page" : undefined} className={cn("app-nav-link h-9 w-auto px-2.5", location.pathname === "/" && "app-nav-link-active")}><Home className="h-4 w-4" aria-hidden="true" /></Link>
+              <Link to="/" data-ux-control="nav.home" aria-label="Inicio" aria-current={location.pathname === "/" ? "page" : undefined} className={cn("app-nav-link h-9 w-auto px-2.5", location.pathname === "/" && "app-nav-link-active")}><Home className="h-4 w-4" aria-hidden="true" /></Link>
               <Dialog open={modulesOpen} onOpenChange={(open) => { setModulesOpen(open); if (!open) setModuleSearch(""); }}>
                 <DialogTrigger asChild>
                   <Button
+                    data-ux-control="nav.modules"
                     type="button"
                     variant="outline"
                     onClick={() => {
@@ -325,6 +327,7 @@ export function AppSidebar({ showOperations = true }: { showOperations?: boolean
                                 <Link
                                   key={item.url}
                                   to={item.url}
+                                  data-ux-control={uxNavigationControl(item.url)}
                                   aria-current={isActive ? "page" : undefined}
                                   onClick={() => { navigatingFromModuleRef.current = true; setModulesOpen(false); }}
                                   className={cn(

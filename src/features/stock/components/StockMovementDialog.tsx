@@ -230,7 +230,7 @@ export function StockMovementDialog({
           <p className="text-xs text-muted-foreground">La existencia puede variar si otro operador registra movimientos.</p>
         </div>}
         <div className="flex justify-end">
-          <Button type="submit" disabled={isSaving || !form.item_id || !validQuantity}>
+          <Button data-ux-control="stock.save" type="submit" disabled={isSaving || !form.item_id || !validQuantity}>
             {isSaving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
             {isSaving ? "Guardando..." : "Registrar"}
           </Button>

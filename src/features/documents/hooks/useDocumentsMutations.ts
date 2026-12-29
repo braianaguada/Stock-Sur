@@ -192,6 +192,7 @@ export function useDocumentsMutations({
   );
 
   const upsertDraftMutation = useMutation({
+    meta: { uxFlow: "documents.save" },
     mutationFn: async (intent: DocumentDraftSubmissionIntent = "SAVE_DRAFT") => {
       if (!currentCompanyId) throw new Error("Selecciona una empresa antes de crear documentos");
       if (intent === "ISSUE_REMITO" && draftForm.doc_type !== "REMITO") {

@@ -292,6 +292,7 @@ export default function ItemsPage() {
   };
 
   const saveMutation = useMutation({
+    meta: { uxFlow: "items.save" },
     mutationFn: async () => {
       if (!currentCompany) throw new Error("Seleccioná una empresa para gestionar ítems");
       const name = cleanText(form.name);
@@ -580,7 +581,7 @@ export default function ItemsPage() {
           eyebrow="Catálogo maestro"
           title="Ítems"
           actions={(
-            <Button onClick={openCreate}>
+            <Button data-ux-control="items.new" onClick={openCreate}>
               <Plus className="mr-2 h-4 w-4" /> Nuevo ítem
             </Button>
           )}
