@@ -77,3 +77,10 @@ Build ok, ESLint 0, Typecheck sin nuevos diagnósticos (88 preexistentes). Suite
 Los listados operativos principales comparten una superficie de ancho completo para encabezado, filas y paginador. Se compactó el directorio redundante de proveedores/OC y se normalizó el pie responsive. La tarjeta móvil de documentos conserva también el tipo de documento. La identificación estable del editor abarca renglones y estado vacío en ambos tamaños, no sólo la cabecera oculta.
 
 La prueba de gobernanza exige inventario y patrón explícitos en nuevos consumidores de DataTable/Table y grillas identificadas. Las tablas de impresión quedan fuera de la estilización operativa. Las comprobaciones automáticas no sustituyen una revisión visual de contenido real en staging; las capturas se generaron con datos ficticios.
+
+## Inicio · análisis ampliado
+
+| ID | Componente | Patrón | Layout |
+|---|---|---|---|
+| dashboard-analysis-ranking | src/features/index/components/AnalysisProducts.tsx | ledger | Ranking adaptable con producto, unidad, ingreso neto, costo y cobertura. |
+| dashboard-product-documents | src/features/index/components/AnalysisProducts.tsx | ledger | Comprobantes por producto, consulta paginada y permiso Documentos. |

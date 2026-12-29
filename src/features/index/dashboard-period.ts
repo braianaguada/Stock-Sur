@@ -59,7 +59,7 @@ export function buildPeriodViews(dashboard: DashboardInsights, payload?: PeriodP
       metrics: [
         { key: "period-net", label: "Resultado de movimientos", value: sum("cashNet"), format: "currency" },
         { key: "period-profit", label: "Ganancia con costo conocido", value: sum("grossProfit"), format: "currency" },
-        { key: "period-margin", label: "Margen sin impuestos", value: sum("netRevenue") ? sum("grossProfit") / sum("netRevenue") * 100 : 0, format: "percent" },
+        ...(sum("knownNetRevenue") > 0 ? [{ key: "period-margin", label: "Margen sobre ingresos con costo", value: sum("grossProfit") / sum("knownNetRevenue") * 100, format: "percent" as const }] : []),
       ],
       series: [
         { key: "period-net", label: "Resultado de caja", format: "currency", points: points("cashNet") },
