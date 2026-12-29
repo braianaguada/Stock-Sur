@@ -149,7 +149,7 @@ const pathScreens=path.resolve(process.env.QA_SCREEN_DIR || 'qa-fixtures/item-wo
   assert.equal(createRequests[1].p_cost,null);assert.equal(createRequests[1].p_initial_stock,0);
   assert.equal(createRequests[1].p_item.characteristics_v2[0].value,'5');
   await button('Terminar').click();
-  await page.goto(origin+'/documents',{waitUntil:'domcontentloaded'});await button('Presupuesto').waitFor({timeout:12000});await button('Presupuesto').click();
+  await page.goto(origin+'/documents',{waitUntil:'domcontentloaded'});await button('Nuevo presupuesto').waitFor({timeout:12000});await button('Nuevo presupuesto').click();
   const search=page.getByPlaceholder(/Buscar por SKU, nombre, alias/);await search.waitFor({timeout:10000});
   await search.fill('Válvula nueva');await page.getByRole('button',{name:'Revisar precio',exact:true}).waitFor({timeout:10000});
   assert(await page.getByRole('button',{name:'Revisar precio',exact:true}).isDisabled());
@@ -164,7 +164,7 @@ const pathScreens=path.resolve(process.env.QA_SCREEN_DIR || 'qa-fixtures/item-wo
   assert.equal(savedRequests.length,1);assert.equal(savedRequests[0].p_lines[0].description,commercialLabel);
   assert.equal(savedRequests[0].p_lines[0].sku_snapshot,'10001');
   catalog[0].name='Renombrado';catalog[0].sku='99999';catalog[0].characteristics_v2[0].value='6';
-  await page.reload({waitUntil:'domcontentloaded'});await page.locator('button[aria-label="Más acciones"]:visible').first().click();
+  await page.reload({waitUntil:'domcontentloaded'});
   await button('Editar borrador').click();await page.getByText(commercialLabel,{exact:true}).waitFor({timeout:10000}); await page.waitForTimeout(500);
   await button('Guardar borrador').click();await page.waitForFunction(()=>!document.querySelector('#document-editor-form'),{timeout:10000});
   assert.equal(savedRequests.length,2);assert.equal(savedRequests[1].p_lines[0].description,commercialLabel);assert.equal(savedRequests[1].p_lines[0].sku_snapshot,'10001');

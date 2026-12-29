@@ -61,7 +61,8 @@ try{
   const f=await mock(browser,variant,false,name==='desktop'),page=await f.ctx.newPage(),errors=[];
   page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
   await page.goto(origin+'/documents',{waitUntil:'domcontentloaded'});
-  await page.getByRole('button',{name:'Retiro interno',exact:true}).click({timeout:20000});
+  await page.getByRole('button',{name:'Nuevo remito',exact:true}).click({timeout:20000});
+  await page.getByRole('button',{name:/Retiro interno de materiales/}).click({timeout:20000});
   await page.locator('#material-technician').click();await page.getByRole('option',{name:tech.name}).click();
   await page.locator('#material-destination').fill('Servicio sin orden QA');
   if(name==='mobile'){await page.getByRole('combobox',{name:'Trabajo asociado'}).click();await page.getByRole('option',{name:'Trabajo QA / Reparación QA'}).click();}
