@@ -40,7 +40,7 @@ export function PriceListProductsTable({ rows, isLoading, errorMessage, onRetry,
         <PrimaryCell title={onViewProduct ? <button type="button" onClick={() => onViewProduct(row.original)} className="w-full break-words text-left font-semibold hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">{row.original.name}</button> : row.original.name} metadata={showAttributesInline ? row.original.attributes : undefined} />
       ),
       meta: {
-        className: "min-w-[12rem]",
+        className: "min-w-[11rem]",
       },
     },
     {
@@ -56,7 +56,7 @@ export function PriceListProductsTable({ rows, isLoading, errorMessage, onRetry,
       header: () => "Stock",
       cell: ({ row }) => <StockBadge total={stockByItemId?.get(row.original.item_id)} unit={row.original.unit} />,
       meta: {
-        className: "min-w-[9.5rem]",
+        className: "min-w-[8rem]",
       },
     },
     {
@@ -71,6 +71,9 @@ export function PriceListProductsTable({ rows, isLoading, errorMessage, onRetry,
       accessorKey: "calculated_price",
       header: () => <div className="text-right">Precio operativo</div>,
       cell: ({ row }) => {
+        if (row.original.needs_recalculation && !(row.original.manual_price_enabled && row.original.final_price_override !== null)) {
+          return <p className="text-right text-xs text-muted-foreground">Sin verificar</p>;
+        }
         if (row.original.manual_price_enabled && row.original.final_price_override !== null) {
           return (
             <div className="flex flex-col items-end gap-0.5">
@@ -78,12 +81,13 @@ export function PriceListProductsTable({ rows, isLoading, errorMessage, onRetry,
                 ${formatMoney(row.original.final_price_override)}
               </span>
               <span className="text-xs whitespace-nowrap text-muted-foreground">
-                Fórmula: ${formatMoney(row.original.calculated_price)}
+                {row.original.needs_recalculation ? "Fórmula sin verificar" : "Fórmula: $" + formatMoney(row.original.calculated_price)}
               </span>
             </div>
           );
         }
 
+        if (row.original.calculated_price === 0) return <span className="block text-right text-muted-foreground">—</span>;
         return (
           <OperationalPriceDisplay
             value={row.original.calculated_price}
@@ -129,14 +133,14 @@ export function PriceListProductsTable({ rows, isLoading, errorMessage, onRetry,
           manualPriceEnabled: row.original.manual_price_enabled,
           config: priceRoundingConfig,
         });
-        const margin = calculateGrossMargin({
+        const margin = row.original.needs_recalculation ? null : calculateGrossMargin({
           baseCost: Number(row.original.base_cost),
           grossPrice: operationalPrice.price,
           freightPct,
           taxPct,
         });
         return (
-          <div className="whitespace-nowrap text-right tabular-nums text-sm">
+          <div className={"whitespace-nowrap text-right tabular-nums text-sm " + (margin !== null && margin < 0 ? "text-destructive font-medium" : "text-foreground")}>
             {margin === null ? "—" : `${margin.toLocaleString("es-AR", { maximumFractionDigits: 1 })}%`}
           </div>
         );
@@ -148,11 +152,14 @@ export function PriceListProductsTable({ rows, isLoading, errorMessage, onRetry,
     {
       accessorKey: "needs_recalculation",
       header: () => "Estado",
-      cell: ({ row }) => (
-        <StatusBadge tone={row.original.needs_recalculation ? "warning" : "success"}>
-          {row.original.needs_recalculation ? "Pendiente" : "Actualizado"}
-        </StatusBadge>
-      ),
+      cell: ({ row }) => {
+        const { original } = row;
+        const price = getOperationalPrice({ calculatedPrice: original.calculated_price, manualPriceEnabled: original.manual_price_enabled, manualOverridePrice: original.final_price_override, config: priceRoundingConfig }).price;
+        if (original.needs_recalculation) return <StatusBadge tone="warning">Sin verificar</StatusBadge>;
+        if (price === 0) return <StatusBadge tone="warning">{original.manual_price_enabled ? "Precio cero" : "Sin precio"}</StatusBadge>;
+        if (original.base_cost <= 0) return <StatusBadge tone="warning">Sin costo</StatusBadge>;
+        return <StatusBadge tone="success">Actualizado</StatusBadge>;
+      },
       meta: {
         className: "whitespace-nowrap",
       },

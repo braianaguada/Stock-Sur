@@ -88,7 +88,7 @@ export function ItemOperationsDialog({ item, companyId, userId, canPrice, canPri
       if (error) throw error;
       setCostDraft("");
       await Promise.all([invalidatePricingQueries(qc), prices.refetch()]);
-    }, "Costo base actualizado. Revisá el estado de las listas.");
+    }, "Costo base actualizado automáticamente en las listas por fórmula. Los precios particulares se conservan.");
   }
   async function saveOverride() {
     if (!canPriceEdit || !priceDraft || (priceDraft.manual && parsedOverride === null)) return;
@@ -157,7 +157,7 @@ export function ItemOperationsDialog({ item, companyId, userId, canPrice, canPri
               <div className="mr-auto"><p className="text-sm text-muted-foreground">Costo base vigente / {item.unit}</p><p className="font-semibold tabular-nums">{money(currentCost)}</p></div>
               {canPriceEdit && item.is_active && <><div className="space-y-1"><Label htmlFor="item-new-cost">Nuevo costo</Label><Input id="item-new-cost" type="number" min={0} step="any" value={costDraft} disabled={busy} onChange={e => setCostDraft(e.target.value)} /></div><Button data-ux-control="items.cost" disabled={busy || parsedCost === null} onClick={() => void saveCost()}>Guardar costo</Button></>}
             </div>
-            {parsedCost !== null && <p role="status" className="text-sm text-muted-foreground">Vista previa de fórmulas con el nuevo costo. Los precios particulares se conservan. Las listas pendientes no son precios definitivos.</p>}
+            {parsedCost !== null && <p role="status" className="text-sm text-muted-foreground">Vista previa de fórmulas con el nuevo costo. Los precios particulares se conservan. Las listas sin verificar no muestran un precio por fórmula definitivo.</p>}
             {(prices.data?.lists ?? []).map(row => {
               const saved = getOperationalPrice({ calculatedPrice: row.calculated_price, manualOverridePrice: row.final_price_override, manualPriceEnabled: row.manual_price_enabled, config: rounding });
               const preview = parsedCost === null ? null : previewListPrice(row, parsedCost, rounding);
@@ -166,7 +166,7 @@ export function ItemOperationsDialog({ item, companyId, userId, canPrice, canPri
               return <div key={row.price_list_id} className="space-y-2 border-b pb-3">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div><p className="font-medium">{row.price_lists.name}</p><p className="text-xs text-muted-foreground">Flete {row.price_lists.flete_pct}% · Ganancia {row.price_lists.utilidad_pct}% · IVA {row.price_lists.impuesto_pct}% · ARS / {item.unit}</p></div>
-                  <div className="text-right"><p className="font-semibold tabular-nums">{money(saved.price)}</p><p className="text-xs text-muted-foreground">{saved.isProductOverride ? "Particular" : "Fórmula"}{row.needs_recalculation ? " · Pendiente de recálculo" : ""}</p><p className="text-xs text-muted-foreground">Margen neto {margin === null ? "sin dato" : `${margin.toFixed(1)}%`}</p></div>
+                  <div className="text-right"><p className="font-semibold tabular-nums">{money(row.needs_recalculation && !saved.isProductOverride ? null : saved.price)}</p><p className="text-xs text-muted-foreground">{saved.isProductOverride ? "Particular" : "Fórmula"}{row.needs_recalculation ? " · Sin verificar" : ""}</p><p className="text-xs text-muted-foreground">Margen neto {margin === null ? "sin dato" : `${margin.toFixed(1)}%`}</p></div>
                   {canPriceEdit && item.is_active && !editing && <Button size="sm" variant="outline" disabled={busy || priceDraft !== null} onClick={() => setPriceDraft({ listId: row.price_list_id, value: row.final_price_override == null ? "" : String(row.final_price_override), manual: row.manual_price_enabled })}>Cambiar precio</Button>}
                 </div>
                 <p className="text-xs text-muted-foreground">Fórmula de lista: {money(row.calculated_price)}{row.needs_recalculation ? " · Pendiente" : ""}</p>

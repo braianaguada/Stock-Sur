@@ -252,7 +252,7 @@ function SettingsWorkspace() {
                         Redondeo de precios
                       </Label>
                       <p className="text-sm text-muted-foreground">
-                        Redondea los precios sugeridos. No modifica costos ni listas originales.
+                        Redondea los precios sugeridos al múltiplo más cercano. Si un precio positivo quedara en cero, conserva el original. No modifica costos ni precios personalizados.
                       </p>
                     </div>
                   </div>

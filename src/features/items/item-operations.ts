@@ -57,7 +57,7 @@ export function catalogOperationalMeta(item: CatalogPageItem, config: PriceRound
     manualPriceEnabled: item.main_price_manual_enabled, config,
   });
   const hasMetadata = item.main_price_freight_pct != null && item.main_price_tax_pct != null && item.main_price_pending != null;
-  const price = hasMetadata && hasPrice ? operational.price : null;
+  const price = hasMetadata && hasPrice && (!item.main_price_pending || operational.isProductOverride) ? operational.price : null;
   return {
     stock: item.stock, base_cost: item.base_cost,
     main_price: price, main_price_original: item.main_price_original, main_price_list_name: item.main_price_list_name,

@@ -20,7 +20,7 @@ import { Label } from "@/components/ui/label";
 import { FilterToolbar, PageTabs } from "@/components/ui/page";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
-import { AlertTriangle, ChevronDown, CircleDollarSign, RefreshCcw, Trash2 } from "lucide-react";
+import { AlertTriangle, ChevronDown, CircleDollarSign, Trash2 } from "lucide-react";
 import { PriceListProductsTable } from "@/features/price-lists/components/PriceListProductsTable";
 import { PRICE_LIST_STATUS_LABEL, PRICE_LIST_STATUS_TONE } from "@/features/price-lists/constants";
 import type { PriceListFormState, PriceListHistoryRow, PriceListProductRow, PriceListSummary } from "@/features/price-lists/types";
@@ -49,7 +49,6 @@ type PriceListDetailDialogProps = {
   productColumnsOpen: boolean;
   productColumnVisibility: VisibilityState;
   configDraft: PriceListFormState | null;
-  isRecalculating: boolean;
   isSavingConfig: boolean;
   isDeleting: boolean;
   stockByItemId?: Map<string, number>;
@@ -65,7 +64,6 @@ type PriceListDetailDialogProps = {
   onResetProductColumns: () => void;
   onConfigDraftChange: (updater: (prev: PriceListFormState | null) => PriceListFormState | null) => void;
   onSaveConfig: () => void;
-  onRecalculate: () => void;
   onUpdateProductOverride: (itemId: string, values: { enabled: boolean; price: number | null }) => Promise<unknown> | void;
   isSavingProductOverride: boolean;
   onDelete: () => void;
@@ -78,7 +76,7 @@ const PRODUCT_COLUMN_OPTIONS: Array<{ id: string; label: string }> = [
   { id: "attributes", label: "Atributos" },
   { id: "calculated_price", label: "Precio operativo" },
   { id: "price_source", label: "Tipo de precio" },
-  { id: "estimated_margin", label: "Margen estimado" },
+  { id: "estimated_margin", label: "Margen bruto" },
   { id: "needs_recalculation", label: "Estado" },
   { id: "actions", label: "Acciones" },
 ];
@@ -97,7 +95,6 @@ export function PriceListDetailDialog({
   productColumnsOpen,
   productColumnVisibility,
   configDraft,
-  isRecalculating,
   isSavingConfig,
   isDeleting,
   renderUserName,
@@ -113,7 +110,6 @@ export function PriceListDetailDialog({
   onResetProductColumns,
   onConfigDraftChange,
   onSaveConfig,
-  onRecalculate,
   onUpdateProductOverride,
   isSavingProductOverride,
   onDelete,
@@ -173,13 +169,13 @@ export function PriceListDetailDialog({
   const parsedOverride = parsePriceDraft(overridePrice);
   const overrideBusy = overrideSaving || isSavingProductOverride;
   const overrideGuard = useDialogDiscardGuard({ open: Boolean(overrideRow), snapshot: JSON.stringify({ enabled: overrideEnabled, price: overridePrice }), busy: overrideBusy, onClose: () => setOverrideRow(null) });
-  const configBusy = isSavingConfig || isRecalculating || isDeleting;
+  const configBusy = isSavingConfig || isDeleting;
   const [configConfirm, setConfigConfirm] = useState(false);
   // Closing after a successful save must not ask to discard the saved snapshot.
   const configChanged = Boolean(configDraft && selectedList && (configDraft.name !== selectedList.name || configDraft.description !== (selectedList.description ?? "") || Number(configDraft.flete_pct) !== selectedList.flete_pct || Number(configDraft.utilidad_pct) !== selectedList.utilidad_pct || Number(configDraft.impuesto_pct) !== selectedList.impuesto_pct));
   useNavigationRisk({ dirty: open && canEdit && configChanged, busy: open && configBusy, protectReload: true });
   const selectedPrice = overrideRow ? getOperationalPrice({ calculatedPrice: overrideRow.calculated_price, manualOverridePrice: overrideRow.final_price_override, manualPriceEnabled: overrideRow.manual_price_enabled, config: priceRoundingConfig }) : null;
-  const margin = overrideRow && selectedPrice && selectedList ? calculateGrossMargin({ baseCost: overrideRow.base_cost, grossPrice: selectedPrice.price, freightPct: selectedList.flete_pct, taxPct: selectedList.impuesto_pct }) : null;
+  const margin = overrideRow && !overrideRow.needs_recalculation && selectedPrice && selectedList ? calculateGrossMargin({ baseCost: overrideRow.base_cost, grossPrice: selectedPrice.price, freightPct: selectedList.flete_pct, taxPct: selectedList.impuesto_pct }) : null;
   const saveOverride = async () => {
     if (!canEdit || !overrideEditing || !overrideRow || overrideBusy || (overrideEnabled && parsedOverride === null)) return;
     setOverrideSaving(true);
@@ -237,7 +233,7 @@ export function PriceListDetailDialog({
                     </StatusBadge>
                   </div>
                   <div className="text-muted-foreground">
-                    Último recálculo: {formatDateTime(selectedList.last_recalculated_at)} - {renderUserName(selectedList.last_recalculated_by)}
+                    Última actualización automática: {formatDateTime(selectedList.last_recalculated_at)} - {renderUserName(selectedList.last_recalculated_by)}
                   </div>
                 </div>
                 {marginSummary ? (
@@ -352,24 +348,22 @@ export function PriceListDetailDialog({
                       <p className="text-sm text-muted-foreground">{renderUserName(selectedList.updated_by)}</p>
                     </div>
                     <div className="rounded-md border p-3">
-                      <p className="text-xs uppercase tracking-wide text-muted-foreground">Último recálculo</p>
+                      <p className="text-xs uppercase tracking-wide text-muted-foreground">Última actualización automática</p>
                       <p className="mt-1 text-sm">{formatDateTime(selectedList.last_recalculated_at)}</p>
                       <p className="text-sm text-muted-foreground">{renderUserName(selectedList.last_recalculated_by)}</p>
                     </div>
                   </div>
                   <div className="rounded-md border bg-muted/20 p-3 space-y-1 text-sm">
                     <p className="font-semibold">Cálculo automático</p>
-                    <p className="text-muted-foreground">Los cambios en costo o porcentajes actualizan los precios por fórmula. Los importes personalizados se mantienen. La revisión manual recupera productos faltantes o pendientes; no vuelve a calcular toda la lista.</p>
-                    <p>{metricsUnavailable ? "No se pudo verificar la cantidad de pendientes todavía." : selectedList.pending_items_count === 0 ? "No hay pendientes registrados." : `${selectedList.pending_items_count} ${selectedList.pending_items_count === 1 ? "producto pendiente" : "productos pendientes"} de revisión.`}</p>
+                    <p className="text-muted-foreground">Los cambios en costo o porcentajes actualizan los precios por fórmula. Los importes personalizados se mantienen. No hace falta recalcular manualmente. Un precio por fórmula positivo nunca se redondea a cero.</p>
+                    <p>{metricsUnavailable ? "No se pudo verificar la cantidad de pendientes todavía." : selectedList.pending_items_count === 0 ? "Todos los productos están verificados." : `${selectedList.pending_items_count} ${selectedList.pending_items_count === 1 ? "producto sin verificar" : "productos sin verificar"}. Volvé a consultar si persiste.`}</p>
                   </div>
                   {canEdit && <div className="flex flex-col gap-3 border-t pt-4 sm:flex-row sm:items-center sm:justify-between">
                     <div className="flex flex-wrap items-center gap-2">
                       <Button onClick={onSaveConfig} disabled={configBusy || !configChanged}>
                         Guardar configuración
                       </Button>
-                      <Button title={configChanged ? "Guardá los cambios antes de recalcular" : undefined} data-ux-control="prices.recalculate" variant="outline" onClick={onRecalculate} disabled={configBusy || configChanged}>
-                        <RefreshCcw className="mr-2 h-4 w-4" /> Revisar y recalcular pendientes
-                      </Button>
+
                     </div>
                     <Button
                       variant="outline"
@@ -405,10 +399,10 @@ export function PriceListDetailDialog({
       <EntityDialog open={Boolean(overrideRow)} onOpenChange={next => { if (!next) overrideGuard.requestClose(); }} title={overrideEditing ? "Precio personalizado" : "Detalle de precio"} description={overrideRow ? `${overrideRow.name} · ${overrideRow.sku ?? "Sin SKU"} · ${selectedList?.name ?? ""}` : undefined} busy={overrideBusy} focusHeading contentClassName="sm:max-w-lg"
         footer={<><Button type="button" variant="outline" disabled={overrideBusy} onClick={overrideGuard.requestClose}>{overrideEditing ? "Cancelar" : "Cerrar"}</Button>{overrideEditing ? <Button data-ux-control="prices.override" type="button" disabled={overrideBusy || !canEdit || (overrideEnabled && parsedOverride === null)} onClick={() => void saveOverride()}>{overrideBusy ? "Guardando…" : "Guardar"}</Button> : canEdit ? <Button onClick={() => setOverrideEditing(true)}>Precio personalizado</Button> : null}</>}>
         {overrideRow && <div className="space-y-4">
-          <div className="grid grid-cols-2 gap-3 rounded-md border bg-muted/20 p-3"><div><p className="text-xs text-muted-foreground">Precio operativo actual</p><MoneyCell value={selectedPrice?.price ?? overrideRow.calculated_price} className="text-left text-base"/></div><div><p className="text-xs text-muted-foreground">Precio por fórmula</p><MoneyCell value={overrideRow.calculated_price} className="text-left"/></div><div><p className="text-xs text-muted-foreground">Margen bruto actual</p><p className="text-sm tabular-nums">{margin == null ? "Sin datos" : margin.toLocaleString("es-AR", { maximumFractionDigits: 1 }) + "%"}</p></div><div><p className="text-xs text-muted-foreground">Origen del precio</p><CategoryBadge>{overrideRow.manual_price_enabled ? "Personalizado" : "Fórmula"}</CategoryBadge></div></div>
+          <div className="grid grid-cols-2 gap-3 rounded-md border bg-muted/20 p-3"><div><p className="text-xs text-muted-foreground">Precio operativo actual</p><MoneyCell value={overrideRow.needs_recalculation && !selectedPrice?.isProductOverride ? null : selectedPrice?.price ?? overrideRow.calculated_price} className="text-left text-base"/></div><div><p className="text-xs text-muted-foreground">Precio por fórmula</p><MoneyCell value={overrideRow.needs_recalculation ? null : overrideRow.calculated_price} className="text-left"/></div><div><p className="text-xs text-muted-foreground">Margen bruto actual</p><p className="text-sm tabular-nums">{margin == null ? "Sin datos" : margin.toLocaleString("es-AR", { maximumFractionDigits: 1 }) + "%"}</p></div><div><p className="text-xs text-muted-foreground">Origen del precio</p><CategoryBadge>{overrideRow.manual_price_enabled ? "Personalizado" : "Fórmula"}</CategoryBadge></div></div>
           {overrideEditing ? <><label className="flex items-center gap-2 text-sm"><Checkbox checked={overrideEnabled} disabled={overrideBusy} onCheckedChange={checked => setOverrideEnabled(checked === true)} /><span>Usar precio personalizado</span></label>
           <div className="space-y-2"><Label htmlFor="override-price">Precio particular</Label><Input type="number" min={0} step="any" id="override-price" value={overridePrice} disabled={!overrideEnabled || overrideBusy} onChange={event => setOverridePrice(event.target.value)}/>{overrideEnabled && parsedOverride === null && <p className="text-xs text-destructive">Ingresá un precio válido, mayor o igual a 0.</p>}</div>
-          {!overrideEnabled && <p className="text-sm text-muted-foreground">Se usará el precio por fórmula de la lista cuando guardes.</p>}{overrideError && <p role="alert" className="text-sm text-destructive">No se confirmó el precio. Conservamos los cambios ingresados.</p>}</> : <dl className="grid grid-cols-2 gap-3 rounded-md border p-3">{[["Costo base",overrideRow.base_cost.toLocaleString("es-AR",{style:"currency",currency:"ARS"})],["Marca",overrideRow.brand],["Modelo",overrideRow.model],["Categoría",overrideRow.category],["Unidad",overrideRow.unit],["Estado",overrideRow.needs_recalculation ? "Pendiente de recálculo" : "Actualizado"]].map(([label,value]) => <div key={label}><dt className="text-xs text-muted-foreground">{label}</dt><dd className="break-words text-sm">{value || "—"}</dd></div>)}{overrideRow.attributes && <div className="col-span-2"><dt className="text-xs text-muted-foreground">Atributos</dt><dd className="break-words text-sm">{overrideRow.attributes}</dd></div>}</dl>}
+          {!overrideEnabled && <p className="text-sm text-muted-foreground">Se usará el precio por fórmula de la lista cuando guardes.</p>}{overrideError && <p role="alert" className="text-sm text-destructive">No se confirmó el precio. Conservamos los cambios ingresados.</p>}</> : <dl className="grid grid-cols-2 gap-3 rounded-md border p-3">{[["Costo base",overrideRow.base_cost.toLocaleString("es-AR",{style:"currency",currency:"ARS"})],["Marca",overrideRow.brand],["Modelo",overrideRow.model],["Categoría",overrideRow.category],["Unidad",overrideRow.unit],["Estado",overrideRow.needs_recalculation ? "Sin verificar" : overrideRow.calculated_price === 0 && !overrideRow.manual_price_enabled ? "Sin precio" : overrideRow.base_cost <= 0 ? "Sin costo" : "Actualizado"]].map(([label,value]) => <div key={label}><dt className="text-xs text-muted-foreground">{label}</dt><dd className="break-words text-sm">{value || "—"}</dd></div>)}{overrideRow.attributes && <div className="col-span-2"><dt className="text-xs text-muted-foreground">Atributos</dt><dd className="break-words text-sm">{overrideRow.attributes}</dd></div>}</dl>}
         </div>}
       </EntityDialog>
       <UnsavedChangesDialog open={overrideGuard.confirmOpen} onOpenChange={overrideGuard.setConfirmOpen} onDiscard={overrideGuard.discard}/>

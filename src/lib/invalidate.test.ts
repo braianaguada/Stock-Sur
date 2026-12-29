@@ -11,6 +11,11 @@ import {
 } from "@/lib/invalidate";
 
 describe("catalog page freshness", () => {
+  it("invalidates operational item detail, snapshots, quick consultation and document pricing after any price mutation", async () => {
+    const invalidateQueries = vi.fn().mockResolvedValue(undefined);
+    await invalidatePricingQueries({invalidateQueries} as unknown as QueryClient);
+    for (const key of ["item-operational-sheet","price-list-items","quick-price-search","price-list-products-v2","documents-price-list-items","price-list-counts"]) expect(invalidateQueries).toHaveBeenCalledWith({queryKey:[key]});
+  });
   it.each([
     [invalidateItemQueries, ["documents-items"], ["documents-item-aliases"]],
     [invalidateStockQueries, ["documents-item-stock"], ["dashboard-overview"]],
