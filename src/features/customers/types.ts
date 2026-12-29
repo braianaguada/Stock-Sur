@@ -7,6 +7,9 @@ export interface Customer {
   phone: string | null;
   is_occasional: boolean;
   account_due_days: number;
+  archived_at?: string | null;
+  account_balance?: number;
+  last_movement_at?: string | null;
   fiscal_profile?: CustomerFiscalProfile | null;
 }
 

@@ -101,16 +101,17 @@ export default function CashPage() {
   const requestedDate = validatedCashBusinessDate(params.get("date"));
   const readOnly = params.get("view") === "1";
   const rawTab = params.get("tab");
+  const requestedStatus = params.get("status")==="PENDIENTE_COMPROBANTE" ? "PENDIENTE_COMPROBANTE":"ALL";
   const requestedTab = rawTab === "expenses" || rawTab === "history" || (!readOnly && rawTab === "closure") ? rawTab : "day";
-  const key = [currentCompany?.id, user?.id, actorUser?.id, impersonationMeta?.impersonationId, requestedDate ?? todayBusinessDateInputValue(), readOnly].join(":");
-  return <CashWorkspace key={key} requestedDate={requestedDate} readOnly={readOnly} tab={requestedTab} setTab={(tab) => { const next = new URLSearchParams(params); next.set("tab",tab); setParams(next,{replace:true}); }} onDateChange={(date) => {
+  const key = [currentCompany?.id, user?.id, actorUser?.id, impersonationMeta?.impersonationId, requestedDate ?? todayBusinessDateInputValue(), readOnly,requestedStatus].join(":");
+  return <CashWorkspace key={key} requestedDate={requestedDate} requestedStatus={requestedStatus} readOnly={readOnly} tab={requestedTab} setTab={(tab) => { const next = new URLSearchParams(params); next.set("tab",tab); setParams(next,{replace:true}); }} onDateChange={(date) => {
     const next = new URLSearchParams(params);
     next.set("date", date);
     setParams(next, { replace: true });
   }} />;
 }
 
-function CashWorkspace({ requestedDate, readOnly, tab, setTab, onDateChange }: { requestedDate: string | null; readOnly: boolean; tab: string; setTab:(tab:string)=>void; onDateChange: (date: string) => void }) {
+function CashWorkspace({ requestedDate, requestedStatus,readOnly, tab, setTab, onDateChange }: { requestedDate: string | null; requestedStatus:string; readOnly: boolean; tab: string; setTab:(tab:string)=>void; onDateChange: (date: string) => void }) {
   const navigate = useNavigate();
   const PAGE_SIZE_OPTIONS = [10, 50, 100, 200] as const;
   const { roles, currentCompany, companyRoleCodes, companyPermissionCodes } = useAuth();
@@ -150,7 +151,7 @@ function CashWorkspace({ requestedDate, readOnly, tab, setTab, onDateChange }: {
   const [saleOpen,setSaleOpen] = useState(false);
   const [returnReviewOpen,setReturnReviewOpen] = useState(false);
   const [returnSearch,setReturnSearch] = useState("");
-  const [movementFilters,setMovementFilters] = useState(EMPTY_MOVEMENT_FILTERS);
+  const [movementFilters,setMovementFilters] = useState({...EMPTY_MOVEMENT_FILTERS,status:requestedStatus});
   const [historyFilters,setHistoryFilters] = useState(EMPTY_HISTORY_FILTERS);
   const [expenseOpen, setExpenseOpen] = useState(false);
   const [confirmation, setConfirmation] = useState<CashConfirmation | null>(null);

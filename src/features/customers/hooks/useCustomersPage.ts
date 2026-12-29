@@ -1,13 +1,9 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { deleteByStrategy } from "@/lib/deleteStrategy";
 import { getErrorMessage } from "@/lib/errors";
 import { invalidateCustomerQueries } from "@/lib/invalidate";
 import { queryKeys } from "@/lib/query-keys";
 import { supabase } from "@/integrations/supabase/client";
-import { useSearch } from "@/hooks/useSearch";
-import { fetchAllPages } from "@/lib/supabase-pagination";
-import { searchIncludes } from "@/lib/search";
 import type { CustomerFormState } from "@/features/customers/components/CustomerFormDialog";
 import type { Customer, CustomerFiscalDiagnostics } from "@/features/customers/types";
 import { canUseCustomerForInvoiceA, getCuitValidationMessage, normalizeCuit } from "@/features/customers/fiscal";
@@ -97,7 +93,10 @@ async function getFunctionErrorMessage(error: unknown) {
   return getErrorMessage(error);
 }
 
+type WorkspaceResponse = { rows: Customer[]; total: number; summary: { active: number; archived: number; debtors: number; receivable: number } };
+
 type UseCustomersPageOptions = {
+  search: string; setSearch: (value: string) => void; state: string; page: number; pageSize: number;
   companyId: string | null | undefined;
   userId: string | null | undefined;
   toast: (options: { title: string; description?: string; variant?: "default" | "destructive" }) => void;
@@ -106,9 +105,8 @@ type UseCustomersPageOptions = {
 export function useCustomersPage({
   companyId,
   userId,
-  toast,
+  toast, search, setSearch, state, page, pageSize,
 }: UseCustomersPageOptions) {
-  const { search, setSearch, trimmedSearch } = useSearch();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<Customer | null>(null);
   const [customerToDelete, setCustomerToDelete] = useState<Customer | null>(null);
@@ -116,29 +114,18 @@ export function useCustomersPage({
   const qc = useQueryClient();
 
   const customersQuery = useQuery({
-    queryKey: queryKeys.customers.list(companyId ?? null, ""),
+    queryKey: [...queryKeys.customers.list(companyId ?? null, "workspace"), search, state, page, pageSize],
     enabled: Boolean(companyId),
     queryFn: async () => {
-      const data = await fetchAllPages(() => supabase
-        .from("customers")
-        .select("*, customer_fiscal_profiles(*)")
-        .eq("company_id", companyId!)
-        .order("name").order("id"));
-      const rows = ((data ?? []) as Array<Customer & { customer_fiscal_profiles?: unknown[] }>).map((customer) => ({
-        ...customer,
-        fiscal_profile: Array.isArray(customer.customer_fiscal_profiles)
-          ? customer.customer_fiscal_profiles[0] ?? null
-          : null,
-      })) as Customer[];
-      return rows;
+      const { data, error } = await supabase.rpc("customer_workspace_page", {
+        p_company_id: companyId!, p_search: search.trim(), p_state: state, p_page: page, p_page_size: pageSize,
+      });
+      if (error) throw error;
+      if (!data || typeof data !== "object" || !("rows" in data)) throw new Error("Respuesta de clientes incompleta");
+      return data as unknown as WorkspaceResponse;
     },
   });
-
-  const customers = useMemo(() => {
-    const rows = customersQuery.data ?? [];
-    if (!trimmedSearch) return rows;
-    return rows.filter((customer) => searchIncludes([customer.name, customer.cuit, customer.email, customer.phone].filter(Boolean).join(" "), trimmedSearch));
-  }, [customersQuery.data, trimmedSearch]);
+  const customers = customersQuery.data?.rows ?? [];
 
   const saveMutation = useMutation({
     mutationFn: async () => {
@@ -245,16 +232,17 @@ export function useCustomersPage({
   });
 
   const deleteMutation = useMutation({
-    mutationFn: async (id: string) => {
-      await deleteByStrategy({ table: "customers", id });
+    mutationFn: async ({ id, archive }: { id: string; archive: boolean }) => {
+      const { error } = await supabase.rpc("customer_workspace_archive", { p_company_id: companyId!, p_customer_id: id, p_archive: archive });
+      if (error) throw error;
     },
-    onSuccess: async () => {
+    onSuccess: async (_, variables) => {
       await invalidateCustomerQueries(qc);
-      toast({ title: "Cliente eliminado" });
+      toast({ title: variables.archive ? "Cliente oculto del listado" : "Cliente visible nuevamente" });
     },
     onError: (error: unknown) => {
       toast({
-        title: "Error al eliminar",
+        title: "No se pudo cambiar la visibilidad del cliente",
         description: getErrorMessage(error),
         variant: "destructive",
       });
@@ -290,6 +278,8 @@ export function useCustomersPage({
   return {
     customerToDelete,
     customers,
+    total: customersQuery.data?.total ?? 0,
+    summary: customersQuery.data?.summary,
     customersError: customersQuery.error,
     refetchCustomers: customersQuery.refetch,
     dialogOpen,

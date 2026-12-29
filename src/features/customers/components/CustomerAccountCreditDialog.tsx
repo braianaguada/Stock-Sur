@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { EntityDialog } from "@/components/common/EntityDialog";
 import { UnsavedChangesDialog } from "@/components/common/UnsavedChangesDialog";
 import { useDialogDiscardGuard } from "@/hooks/use-dialog-discard-guard";
@@ -35,6 +35,8 @@ export function CustomerAccountCreditDialog({
   const [description, setDescription] = useState("");
   const [notes, setNotes] = useState("");
   const [isSaving, setIsSaving] = useState(false);
+  const busyRef = useRef(false);
+  const requestRef = useRef<{ fingerprint: string; id: string } | null>(null);
 
   const reset = () => {
     setAmount("");
@@ -49,19 +51,32 @@ export function CustomerAccountCreditDialog({
   });
 
   const submit = async () => {
-    if (isSaving || !companyId || !customerId || !Number.isFinite(Number(amount)) || Number(amount) <= 0 || !businessDate) return;
+    if (busyRef.current || isSaving || !companyId || !customerId || !Number.isFinite(Number(amount)) || Number(amount) <= 0 || !businessDate) return;
+    busyRef.current = true;
     setIsSaving(true);
+    const fingerprint = JSON.stringify([Number(amount),businessDate,description.trim() || "Cobro manual de cuenta corriente",notes.trim()]);
+    const key = `stock-sur:pending-manual-credit:${companyId}:${customerId}`;
     try {
-      const { error } = await supabase.rpc("register_customer_account_credit_manual", {
+      // Retain an uncertain request across F5 without retaining the sensitive notes/amount in storage.
+      const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(fingerprint));
+      const hash = Array.from(new Uint8Array(bytes), b => b.toString(16).padStart(2,"0")).join("");
+      let retained: string | null = null;
+      try { retained=sessionStorage.getItem(`${key}:${hash}`); } catch {/* blocked storage */}
+      const requestId = requestRef.current?.fingerprint === fingerprint ? requestRef.current.id : retained || crypto.randomUUID();
+      requestRef.current={fingerprint,id:requestId};
+      try {sessionStorage.setItem(`${key}:${hash}`,requestId);} catch {/* blocked storage */}
+      const { error } = await supabase.rpc("register_customer_account_credit_once", {
         p_company_id: companyId,
         p_customer_id: customerId,
+        p_request_id: requestId,
         p_amount: Number(amount),
         p_business_date: businessDate,
         p_description: description.trim() || "Cobro manual de cuenta corriente",
-        p_notes: notes || null,
-        p_metadata: { source: "customers-ui" },
+        p_notes: notes.trim() || null,
       });
       if (error) throw error;
+      try {sessionStorage.removeItem(`${key}:${hash}`);} catch {/* blocked storage */}
+      requestRef.current=null;
       onToast({ title: "Cobro registrado" });
       reset();
       onOpenChange(false);
@@ -69,6 +84,7 @@ export function CustomerAccountCreditDialog({
     } catch (error) {
       onToast({ title: "Error al registrar cobro", description: getErrorMessage(error), variant: "destructive" });
     } finally {
+      busyRef.current = false;
       setIsSaving(false);
     }
   };
@@ -76,7 +92,7 @@ export function CustomerAccountCreditDialog({
   return (
     <>
       <EntityDialog open={open} onOpenChange={(next) => { if (!next) guard.requestClose(); }}
-        title="Registrar cobro" description={customerName} busy={isSaving}
+        title="Registrar cobro" description={`${customerName} · No genera movimiento de Caja.`} busy={isSaving}
         contentClassName="sm:max-w-lg"
         footer={<><Button variant="outline" onClick={guard.requestClose} disabled={isSaving}>Cancelar</Button>
           <Button onClick={submit} disabled={isSaving || !companyId || !customerId || !Number.isFinite(Number(amount)) || Number(amount) <= 0 || !businessDate}>

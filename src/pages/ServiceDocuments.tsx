@@ -87,7 +87,9 @@ export default function ServiceDocumentsPage() {
   const status = getStatusFilter(searchParams);
   const [customerFilter, setCustomerFilter] = useState("ALL");
   const [dialogOpen, setDialogOpen] = useState(false);
-  const [previewDocumentId, setPreviewDocumentId] = useState<string | null>(null);
+  const linkedDocumentId=searchParams.get("document_id");
+  const [previewDocumentId, setPreviewDocumentId] = useState<string | null>(linkedDocumentId);
+  useEffect(()=>{if(linkedDocumentId)setPreviewDocumentId(linkedDocumentId);},[linkedDocumentId,currentCompany?.id]);
   const [editingDocumentId, setEditingDocumentId] = useState<string | null>(null);
   const [hydratedDocumentId, setHydratedDocumentId] = useState<string | null>(null);
   const [form, setForm] = useState<ServiceDocumentForm>(() => buildInitialServiceDocumentForm(settings));
@@ -1107,7 +1109,7 @@ export default function ServiceDocumentsPage() {
         error={Boolean(detailError)}
         onRetry={() => void refetchDetail()}
         open={Boolean(previewDocumentId)}
-        onClose={() => setPreviewDocumentId(null)}
+        onClose={() => {setPreviewDocumentId(null);if(linkedDocumentId)setSearchParams(old=>{const next=new URLSearchParams(old);next.delete("document_id");return next;},{replace:true});}}
         previewDocument={previewDocument}
         previewLines={previewLines}
         previewAttachments={selectedAttachments}

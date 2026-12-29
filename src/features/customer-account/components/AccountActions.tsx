@@ -8,6 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { CustomerAccountCreditDialog } from "@/features/customers/components/CustomerAccountCreditDialog";
 import { useCustomerPaymentTerm } from "../hooks/useCustomerPaymentTerm";
 import { useToast } from "@/hooks/use-toast";
+import { invalidateCustomerQueries } from "@/lib/invalidate";
 import { getErrorMessage } from "@/lib/errors";
 
 type Customer = { id: string; name: string; account_due_days: number };
@@ -74,11 +75,8 @@ export function AccountActions({ companyId, customers, selectedCustomerId }: {
       key={`${companyId}:${customer.id}`} open companyId={companyId} customerId={customer.id}
       customerName={customer.name} onOpenChange={setCreditOpen} onToast={toast}
       onSuccess={async () => {
-        await Promise.all([
-          queryClient.invalidateQueries({ queryKey: ["customer-account-statement", companyId] }),
-          queryClient.invalidateQueries({ queryKey: ["customer-account-summary", companyId, customer.id] }),
-          queryClient.invalidateQueries({ queryKey: ["customer-account-entries", companyId, customer.id] }),
-        ]);
+        await invalidateCustomerQueries(queryClient);
+        await queryClient.invalidateQueries({queryKey:["operational-alert-details",companyId]});
       }} />}
   </>;
 }

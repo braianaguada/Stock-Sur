@@ -129,6 +129,7 @@ export default function PriceListsPage() {
   const [stockFilter, setStockFilter] = useScopedTablePreference<"all" | "in_stock" | "no_stock">(preferenceScope, "stock", "all", isOneOf(["all", "in_stock", "no_stock"] as const));
   const itemIdFromQuery = searchParams.get("itemId");
   const tabFromQuery = searchParams.get("tab");
+  const alertListId=searchParams.get("listId");
   const isProductSetup = searchParams.get("setup") === "1" && Boolean(itemIdFromQuery);
   const priceRoundingConfig = useMemo(
     () => ({
@@ -327,13 +328,20 @@ export default function PriceListsPage() {
     else localStorage.removeItem(quickListStorageKey);
   }, [quickListHydratedKey, quickListId, quickListStorageKey]);
 
-  const openListDetail = (priceListId: string) => {
+  const openListDetail = useCallback((priceListId: string) => {
     setSelectedListId(priceListId);
     setDetailSearch("");
     setDetailPage(1);
     setDetailTab("products");
     setDetailDialogOpen(true);
-  };
+  }, []);
+
+  const alertListAvailable=Boolean(alertListId&&allPriceLists.some(l=>l.id===alertListId));
+  useEffect(()=>{
+    if(!alertListId||!alertListAvailable)return;
+    setModuleTab("lists");
+    openListDetail(alertListId);
+  },[alertListId,alertListAvailable,currentCompany?.id,openListDetail]);
 
   const renderUserName = useCallback(
     (userId: string | null) => {

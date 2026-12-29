@@ -1,3 +1,5 @@
+import { StatusBadge } from "@/components/common/VisualSystem";
+import { isLowCatalogStock } from "@/lib/stock-existence";
 import { useAuth } from "@/contexts/AuthContext";
 import { isOneOf, tablePreferenceScope, useScopedTablePreference } from "@/hooks/useScopedTablePreference";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -48,7 +50,8 @@ export default function StockPage() {
   const canEditStock = auth.roles.includes("superadmin") || auth.roles.includes("admin") || auth.companyRoleCodes.includes("admin") || auth.companyPermissionCodes.includes("stock.edit");
   const canViewCostLots = Boolean(auth.currentCompany && (auth.roles.includes("superadmin") || auth.roles.includes("admin") || auth.companyPermissionCodes.includes("stock.view")));
   const preferences = tablePreferenceScope("stock", auth.currentCompany?.id, auth.user?.id);
-  const [searchParams] = useSearchParams();
+  const [searchParams,setSearchParams] = useSearchParams();
+  const alertFilter=searchParams.get("alert");
   const navigate = useNavigate();
   const setupItemId = searchParams.get("setup") === "1" ? searchParams.get("itemId") : null;
   const linkedItemHandled = useRef<string | null>(null);
@@ -170,6 +173,7 @@ export default function StockPage() {
     };
 
     return [...stockRows]
+      .filter(row=>alertFilter==="negative"?row.total<0:alertFilter==="low"?isLowCatalogStock(row.total,row.demand_profile):true)
       .filter((row) => healthFilter === "ALL" || row.health === healthFilter)
       .filter((row) => demandFilter === "ALL" || row.demand_profile === demandFilter)
       .sort((left, right) => {
@@ -177,14 +181,16 @@ export default function StockPage() {
         if (diff !== 0) return diff;
         return left.item_name.localeCompare(right.item_name);
       });
-  }, [stockRows, healthFilter, demandFilter]);
+  }, [stockRows, healthFilter, demandFilter, alertFilter]);
 
   useEffect(() => {
     const itemId = searchParams.get("itemId");
-    if (!itemId) {
-      linkedItemHandled.current = null;
+    if (!itemId && (alertFilter==="negative"||alertFilter==="low")) {
+      const navigationKey=`${currentCompany?.id}:${searchParams.toString()}`;
+      if(linkedItemHandled.current!==navigationKey){ linkedItemHandled.current=navigationKey;setTab("current");setSearch("");setHealthFilter("ALL");setDemandFilter("ALL");setStockPage(1); }
       return;
     }
+    if(!itemId){linkedItemHandled.current=null;return;}
     const navigationKey = `${currentCompany?.id ?? "no-company"}:${searchParams.toString()}`;
     if (linkedItemHandled.current === navigationKey) return;
     const item = allStockRows.find((row) => row.item_id === itemId);
@@ -193,6 +199,7 @@ export default function StockPage() {
     linkedItemHandled.current = navigationKey;
     setTab(searchParams.get("tab") === "summary" ? "summary" : "current");
     setSearch(item.item_sku);
+    setHealthFilter("ALL"); setDemandFilter("ALL");setStockPage(1);
     if (canEditStock && searchParams.get("newMovement") === "1") {
       openCreateMovement({
         id: item.item_id,
@@ -206,7 +213,7 @@ export default function StockPage() {
         category: item.item_category,
       });
     }
-  }, [allStockRows, currentCompany?.id, openCreateMovement, searchParams, setSearch, setTab, canEditStock]);
+  }, [allStockRows, currentCompany?.id, openCreateMovement, searchParams, setSearch, setTab, canEditStock, alertFilter, setHealthFilter, setDemandFilter]);
   const stockPagination = usePaginationSlice({
     items: sortedStockRows,
     page: stockPage,
@@ -272,6 +279,7 @@ export default function StockPage() {
           </TabsContent>
 
           <TabsContent value="current" className="space-y-3 pt-1">
+            {(alertFilter==="negative"||alertFilter==="low")&&<div className="flex flex-wrap items-center gap-2"><StatusBadge tone={alertFilter==="negative"?"danger":"warning"}>{alertFilter==="negative"?"Existencias negativas":"Stock bajo"}</StatusBadge><Button variant="ghost" size="sm" onClick={()=>setSearchParams(old=>{const next=new URLSearchParams(old);next.delete("alert");return next;},{replace:true})}>Quitar filtro de alerta</Button></div>}
             <FilterToolbar className="grid grid-cols-2 md:grid-cols-[minmax(16rem,1fr)_minmax(9rem,0.45fr)_minmax(9rem,0.45fr)_auto] md:items-end">
               <div className="col-span-2 min-w-0 space-y-1 md:col-span-1">
                 <Label htmlFor="stock-search">Buscar</Label>
