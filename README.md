@@ -1,3 +1,10 @@
+### Inicio: análisis comercial (staging)
+
+- Operaciones conserva pendientes, accesos por permiso y la foto actual de inventario/clientes. El estado de Caja se consulta sin iniciar ni cerrar jornadas.
+- Análisis separa Resumen, Productos y Caja; selector de fechas hasta 366 días y período comparable de igual duración, netos comerciales sin IVA separados de cobros/ajustes por fecha operativa. Rentabilidad sólo sobre costos históricos conocidos, cobertura visible; no extrapola costos faltantes.
+- Top de productos del mes por ingreso y cantidades con unidad; desgloses por unidad/categoría, clientes y detalle por producto/documentos con permiso, gráficos y exportación de resultados visibles. Los filtros/ranking y detalle ampliados requieren los RPC de la migración aditiva v3 (`20261229060000_dashboard_analysis_v3.sql`, PR separado). Si el RPC está explícitamente ausente, se muestra top real por ingreso del v2 y una advertencia, sin inventar filtros, cantidad comparativa ni desgloses. Los errores de acceso/carga no se confunden con ausencia de la consulta.
+- Recarga conserva período/pestaña/filtros; la información y el detalle se aíslan por empresa e identidad efectiva. No se modifican cálculos contables, movimientos o facturación; la validación real de los RPC nuevos se hace separadamente en staging antes de aplicar la migración.
+
 ### Reconciliación de propuestas anteriores #462–466 (staging)
 
 - Precios (#462): reconciliación del estado real de pendientes, actualización automática existente y recuperación manual explícita con confirmación. Se preservan precios personalizados, importes históricos y nombre comercial Consumidor Final.

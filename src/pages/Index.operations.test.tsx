@@ -9,12 +9,13 @@ const state = vi.hoisted(() => ({ cash: true, currentCompany: { id: "fixture-com
 vi.mock("@/components/AppLayout", () => ({ AppLayout: ({ children }: { children: React.ReactNode }) => <main>{children}</main> }));
 vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => ({ currentCompany: state.currentCompany, companyPermissionCodes: ["cash.view", "stock.view"] }) }));
 vi.mock("@/contexts/company-brand-context", () => ({ useCompanyBrand: () => ({ settings: { app_name: "Empresa ficticia" } }) }));
+vi.mock("@/features/index/hooks/useDashboardAnalysis", () => ({ useDashboardRanking: () => ({ data: { kind: "unavailable" }, isLoading: false, error: null, refetch: vi.fn() }) }));
 vi.mock("@/features/index/hooks/useDashboardAiSummary", () => ({ useDashboardAiSummary: () => ({ data: undefined, isPending: false, mutate: vi.fn() }) }));
 vi.mock("@/features/index/hooks/useDashboardStats", () => ({ useDashboardStats: () => ({
   dashboard: { ...EMPTY_DASHBOARD, capabilities: { stock: false, cash: state.cash, customers: false }},
   isLoading: false, isFetching: false, hasData: true, dataUpdatedAt: Date.now(),
   error: null, refetch: vi.fn(),
-  periodData: { timeseries: { metricVersion: state.migrated ? 2 : 1, canViewCash: state.cash, buckets: [
+  periodData: state.fail ? undefined : { timeseries: { metricVersion: state.migrated ? 2 : 1, canViewCash: state.cash, buckets: [
     { periodStart: "2026-12-28", sales: 291, salesCount: 2, collectedSales: 121, creditSales: 200, physicalCashExpected: 101, cashNet: 261, adjustments: -30 },
   ], paymentMethods: [{ method: "EFECTIVO_REMITO", total: 91, count: 1 }, { method: "CUENTA_CORRIENTE", total: 200, count: 1 }] }, products: { metricVersion: 2, totals: {}, topItems: [] } },
   isPeriodLoading: false, periodError: state.fail ? new Error("Unavailable") : null, isPeriodFetching: false,

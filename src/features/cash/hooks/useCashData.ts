@@ -494,6 +494,8 @@ export function useCashData({
       qc.invalidateQueries({ queryKey: ["cash-totals", currentCompanyId ?? "no-company"] }),
       qc.invalidateQueries({ queryKey: ["dashboard-overview", currentCompanyId ?? "no-company"] }),
       qc.invalidateQueries({ queryKey: ["dashboard", "period", currentCompanyId ?? "no-company"] }),
+      qc.invalidateQueries({ queryKey: ["dashboard", "comparison", currentCompanyId ?? "no-company"] }),
+      qc.invalidateQueries({ queryKey: ["dashboard", "closure", currentCompanyId ?? "no-company"] }),
     ]);
     const essentialKeys = [
       queryKeys.cash.sales(currentCompanyId, businessDate),

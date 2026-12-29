@@ -45,6 +45,7 @@ export async function invalidateDocumentQueries(queryClient: QueryClient) {
     queryClient.invalidateQueries({ queryKey: ["cash-totals"] }),
     queryClient.invalidateQueries({ queryKey: ["cash-closure"] }),
     queryClient.invalidateQueries({ queryKey: ["dashboard-overview"] }),
+    queryClient.invalidateQueries({ queryKey: ["dashboard"] }),
     queryClient.invalidateQueries({ queryKey: queryKeys.documents.priceListItemsAll() }),
   ]);
 }
@@ -60,6 +61,7 @@ export async function invalidateStockQueries(queryClient: QueryClient) {
     queryClient.invalidateQueries({ queryKey: ["items-stock-totals"] }),
     queryClient.invalidateQueries({ queryKey: ["documents-item-stock"] }),
     queryClient.invalidateQueries({ queryKey: ["dashboard-overview"] }),
+    queryClient.invalidateQueries({ queryKey: ["dashboard"] }),
   ]);
 }
 

@@ -20,13 +20,13 @@ describe("dashboard selected period", () => {
   it("uses selected amounts and returns without leaking current month values", () => {
     const dashboard = { ...EMPTY_DASHBOARD, capabilities: { stock: true }, metrics: { ...EMPTY_DASHBOARD.metrics, salesMonth: 99999, inventoryValue: 500 } };
     const payload = { products: {}, timeseries: { buckets: [
-      { periodStart: "2026-09-01", sales: 100, salesCount: 1, cashNet: 80, grossProfit: 40, netRevenue: 100, documentCount: 1 },
-      { periodStart: "2026-09-02", sales: 50, salesCount: 1, cashNet: -10, grossProfit: -10, netRevenue: -20, documentCount: 1 },
+      { periodStart: "2026-09-01", sales: 100, salesCount: 1, cashNet: 80, grossProfit: 40, netRevenue: 100, knownNetRevenue: 70, documentCount: 1 },
+      { periodStart: "2026-09-02", sales: 50, salesCount: 1, cashNet: -10, grossProfit: -10, netRevenue: -20, knownNetRevenue: -10, documentCount: 1 },
     ], paymentMethods: [{ method: "EFECTIVO", total: 150, count: 2 }] } };
     const views = buildPeriodViews(dashboard, payload);
     expect(views[0].metrics.map(metric => metric.value)).toEqual([150, 2, 75]);
     expect(views[1].metrics[0].value).toBe(500);
-    expect(views[2].metrics.map(metric => metric.value)).toEqual([70, 30, 37.5]);
+    expect(views[2].metrics.map(metric => metric.value)).toEqual([70, 30, 50]);
     expect(views[2].series[1].points[1].value).toBe(-10);
     expect(periodPayments(payload)).toEqual([{ method: "EFECTIVO", total: 150, count: 2 }]);
     expect(buildPeriodViews(dashboard, { products: {}, timeseries: {} })[0].hasActivity).toBe(false);
