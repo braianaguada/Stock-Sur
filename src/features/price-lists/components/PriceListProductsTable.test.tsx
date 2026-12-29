@@ -75,7 +75,7 @@ describe("PriceListProductsTable", () => {
 
     expect(screen.getByText("$2.100,00")).toBeInTheDocument();
     expect(screen.getByText("Personalizado")).toBeInTheDocument();
-    expect(screen.getByText("Formula: $1.256,35")).toBeInTheDocument();
+    expect(screen.getByText("Fórmula: $1.256,35")).toBeInTheDocument();
   });
 
   it("shows gross margin over net sales instead of markup including tax", () => {

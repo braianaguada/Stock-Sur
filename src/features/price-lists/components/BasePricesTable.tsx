@@ -16,6 +16,7 @@ import { formatPercentDelta, parsePriceDraft } from "@/features/price-lists/util
 
 type BasePricesTableProps = {
   isLoading?: boolean;
+  hasFilters?: boolean;
   errorMessage?: string;
   onRetry?: () => void;
   rows: BasePriceRow[];
@@ -29,7 +30,7 @@ type BasePricesTableProps = {
 };
 
 export function BasePricesTable({
-  rows, isLoading, errorMessage, onRetry,
+  rows, isLoading, errorMessage, onRetry, hasFilters,
   isSaving,
   pageSize,
   columnVisibility,
@@ -67,21 +68,21 @@ export function BasePricesTable({
 
   const columns = useMemo<ColumnDef<BasePriceRow, unknown>[]>(() => [
     {
-      accessorKey: "sku",
-      header: () => "SKU",
-      cell: ({ row }) => <OverflowTooltip text={row.original.sku} className="block break-all font-mono text-xs" />,
+      accessorKey: "name",
+      header: () => "Producto",
+      cell: ({ row }) => (
+        <PrimaryCell title={row.original.name} metadata={[showAttributesInline ? row.original.attributes : null, columnVisibility.brand === false ? row.original.brand : null, columnVisibility.model === false ? row.original.model : null, columnVisibility.category === false ? row.original.category : null].filter(Boolean).join(" · ")} />
+      ),
       meta: {
-        className: "w-[130px]",
+        className: "min-w-[13rem]",
       },
     },
     {
-      accessorKey: "name",
-      header: () => "Nombre",
-      cell: ({ row }) => (
-        <PrimaryCell title={row.original.name} metadata={showAttributesInline ? row.original.attributes : undefined} />
-      ),
+      accessorKey: "sku",
+      header: () => "SKU",
+      cell: ({ row }) => <OverflowTooltip text={row.original.sku} className="block break-words text-xs text-muted-foreground md:whitespace-nowrap" />,
       meta: {
-        className: "w-[340px]",
+        className: "min-w-[6rem]",
       },
     },
     {
@@ -89,39 +90,39 @@ export function BasePricesTable({
       header: () => "Stock",
       cell: ({ row }) => <StockBadge total={stockByItemId?.get(row.original.item_id)} />,
       meta: {
-        className: "w-[110px]",
+        className: "whitespace-nowrap",
       },
     },
     {
       accessorKey: "attributes",
       header: () => "Atributos",
-      cell: ({ row }) => <OverflowTooltip text={row.original.attributes} className="block break-words text-xs text-muted-foreground" />,
+      cell: ({ row }) => <OverflowTooltip text={row.original.attributes} className="block break-words text-xs text-muted-foreground md:whitespace-nowrap" />,
       meta: {
-        className: "w-[240px]",
+        className: "min-w-[8rem]",
       },
     },
     {
       accessorKey: "brand",
       header: () => "Marca",
-      cell: ({ row }) => <OverflowTooltip text={row.original.brand} className="block truncate" />,
+      cell: ({ row }) => <OverflowTooltip text={row.original.brand} className="block break-words" />,
       meta: {
-        className: "w-[120px]",
+        className: "min-w-[6rem]",
       },
     },
     {
       accessorKey: "model",
       header: () => "Modelo",
-      cell: ({ row }) => <OverflowTooltip text={row.original.model} className="block truncate" />,
+      cell: ({ row }) => <OverflowTooltip text={row.original.model} className="block break-words" />,
       meta: {
-        className: "w-[120px]",
+        className: "min-w-[6rem]",
       },
     },
     {
       accessorKey: "category",
       header: () => "Categoría",
-      cell: ({ row }) => <OverflowTooltip text={row.original.category} className="block truncate" />,
+      cell: ({ row }) => <OverflowTooltip text={row.original.category} className="block break-words" />,
       meta: {
-        className: "w-[140px]",
+        className: "min-w-[6rem]",
       },
     },
     {
@@ -130,7 +131,7 @@ export function BasePricesTable({
       cell: ({ row }) => (
         row.original.previous_base_cost !== null
           ? <MoneyCell value={row.original.previous_base_cost} className="text-muted-foreground" />
-          : <div className="text-right text-muted-foreground">-</div>
+          : <div className="text-right text-muted-foreground">—</div>
       ),
     },
     {
@@ -150,7 +151,7 @@ export function BasePricesTable({
         </RowActions>
       ),
       meta: {
-        className: "w-[150px]",
+        className: "whitespace-nowrap",
       },
     },
     {
@@ -161,7 +162,7 @@ export function BasePricesTable({
         const isUp = pct !== null && pct > 0;
         const isDown = pct !== null && pct < 0;
         return (
-          <div className={`flex items-center justify-end gap-1 text-sm font-medium ${
+          <div className={`flex items-center justify-end gap-1 whitespace-nowrap text-sm font-medium tabular-nums ${
             isUp ? "text-rose-600 dark:text-rose-400"
             : isDown ? "text-emerald-600 dark:text-emerald-400"
             : "text-muted-foreground"
@@ -172,7 +173,7 @@ export function BasePricesTable({
         );
       },
       meta: {
-        className: "w-[100px]",
+        className: "whitespace-nowrap",
       },
     },
     {
@@ -180,7 +181,7 @@ export function BasePricesTable({
       header: () => "Última actualización",
       cell: ({ row }) => <span className="whitespace-nowrap text-sm text-muted-foreground">{formatTimestampDate(row.original.updated_at)}</span>,
       meta: {
-        className: "w-[150px]",
+        className: "whitespace-nowrap",
       },
     },
     {
@@ -188,18 +189,17 @@ export function BasePricesTable({
       header: () => "Usuario",
       cell: ({ row }) => <span className="text-sm text-muted-foreground">{renderUserName(row.original.updated_by)}</span>,
     },
-  ], [isSaving, renderUserName, showAttributesInline, stockByItemId]);
+  ], [isSaving, renderUserName, showAttributesInline, stockByItemId, columnVisibility]);
 
   return (
     <>
-      <DataTable tableId="base-price-list" pattern="ledger"
+      <DataTable tableId="base-price-list" pattern="ledger" mobile={{primary:"name",labels:{sku:"SKU",stock:"Stock",attributes:"Atributos",brand:"Marca",model:"Modelo",category:"Categoría",previous_base_cost:"Costo anterior",base_cost:"Costo base",cost_variation_pct:"Variación",updated_by:"Usuario",updated_at:"Última actualización"},wide:["attributes","base_cost"]}}
         isLoading={isLoading} errorMessage={errorMessage} onRetry={onRetry}
           columns={columns}
           data={rows}
-          emptyMessage="No hay productos para mostrar."
+          emptyMessage={hasFilters ? "No hay productos que coincidan con los filtros." : "No hay productos para mostrar."}
           columnVisibility={columnVisibility}
           getRowId={(row) => row.item_id}
-          density="compact"
           reserveEmptyRows={pageSize}
       />
       <Dialog open={Boolean(editingRow)} onOpenChange={(open) => { if (!open && !busy) setEditingRow(null); }}>

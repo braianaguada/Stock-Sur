@@ -8,7 +8,9 @@ import { CompanyAccessNotice } from "@/components/common/CompanyAccessNotice";
 import { DataTablePagination } from "@/components/data-table/DataTablePagination";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
+import { ClearableSearchInput } from "@/components/common/ClearableSearchInput";
+import { DataState } from "@/components/common/DataState";
+import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import {
   Select,
@@ -17,7 +19,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { ArrowDownCircle, ArrowUpCircle, Loader2, Plus, Search, Settings2, Sparkles } from "lucide-react";
+import { ArrowDownCircle, ArrowUpCircle, Loader2, Plus, Settings2, Sparkles } from "lucide-react";
 import { FilterToolbar, PageContainer, PageHeader } from "@/components/ui/page";
 import { MetricCard, MetricGrid, StatusBadge } from "@/components/common/VisualSystem";
 import { usePaginationSlice } from "@/hooks/use-pagination-slice";
@@ -36,8 +38,8 @@ const PAGE_SIZE_OPTIONS = [10, 50, 100, 200] as const;
 function formatCoverage(value: number | null, unit: "m" | "d") {
   if (value === null || !Number.isFinite(value)) return "Sin consumo";
   if (value <= 0) return `0 ${unit}`;
-  if (value < 0.1) return `<0.1 ${unit}`;
-  return `${value.toFixed(1)} ${unit}`;
+  if (value < 0.1) return `<0,1 ${unit}`;
+  return `${value.toLocaleString("es-AR", { maximumFractionDigits: 1 })} ${unit}`;
 }
 
 export default function StockPage() {
@@ -47,7 +49,7 @@ export default function StockPage() {
   const navigate = useNavigate();
   const setupItemId = searchParams.get("setup") === "1" ? searchParams.get("itemId") : null;
   const linkedItemHandled = useRef<string | null>(null);
-  const [tab, setTab] = useState("summary");
+  const [tab, setTab] = useScopedTablePreference<string>(preferences, "tab", "summary", isOneOf(["summary", "current", "movements"] as const));
   const [alertsPage, setAlertsPage] = useState(1);
   const [stockPage, setStockPage] = useState(1);
   const [alertsPageSize, setAlertsPageSize] = useScopedTablePreference(preferences, "alerts-page-size", 10, isOneOf(PAGE_SIZE_OPTIONS));
@@ -99,19 +101,19 @@ export default function StockPage() {
     ADJUSTMENT: "Ajuste",
   };
   const healthLabel: Record<StockHealth, string> = {
-    GREEN: "Verde",
-    YELLOW: "Amarillo",
-    RED: "Rojo",
+    GREEN: "OK",
+    YELLOW: "Atención",
+    RED: "Crítico",
     GRAY: "Sin datos",
   };
   const insightBadgeTone = { RED: "danger", YELLOW: "warning", BLUE: "info", GRAY: "muted" } as const;
   const demandProfileLabel: Record<DemandProfile, string> = {
-    LOW: "Rotacion baja",
-    MEDIUM: "Rotacion media",
-    HIGH: "Rotacion alta",
+    LOW: "Rotación baja",
+    MEDIUM: "Rotación media",
+    HIGH: "Rotación alta",
   };
 
-  const alerts = useMemo(() => buildStockInsights(stockRows), [stockRows]);
+  const alerts = useMemo(() => buildStockInsights(allStockRows), [allStockRows]);
   const alertsSignature = useMemo(
     () => `${currentCompany?.id ?? "none"}:${alerts.map((alert) => `${alert.id}:${alert.priority}`).join("|")}`,
     [alerts, currentCompany?.id],
@@ -178,7 +180,7 @@ export default function StockPage() {
         category: item.item_category,
       });
     }
-  }, [allStockRows, currentCompany?.id, openCreateMovement, searchParams, setSearch]);
+  }, [allStockRows, currentCompany?.id, openCreateMovement, searchParams, setSearch, setTab]);
   const stockPagination = usePaginationSlice({
     items: sortedStockRows,
     page: stockPage,
@@ -198,7 +200,8 @@ export default function StockPage() {
           <CompanyAccessNotice description="Necesitas una empresa activa para ver existencias y registrar movimientos de stock." />
         ) : null}
         <PageHeader
-          eyebrow="Control de existencias"
+          eyebrow="Inventario"
+          className="[&>div]:max-md:items-stretch [&>div]:max-md:flex-col [&>div>div:first-child]:max-md:basis-auto"
           title="Stock"
           tabs={[
             { label: "Resumen", value: "summary" },
@@ -214,7 +217,6 @@ export default function StockPage() {
             </Button>
           )}
         />
-        {stockError ? <div role="alert">No se pudo cargar el stock. <Button variant="outline" onClick={() => void retryStock()}>Reintentar</Button></div> : null}
         {setupItemId ? (
           <Card className="flex flex-col gap-3 border-primary/25 bg-primary/5 p-4 shadow-none sm:flex-row sm:items-center sm:justify-between">
             <div>
@@ -228,16 +230,17 @@ export default function StockPage() {
         ) : null}
 
         <Tabs value={tab} onValueChange={setTab}>
-          <TabsContent value="summary" className="space-y-6 pt-1">
+          <TabsContent value="summary" className="space-y-3 pt-1">
+            {stockError ? <DataState variant="error" title="No se pudo cargar el stock" actionLabel="Reintentar" onAction={() => void retryStock()} /> : loadingStock ? <DataState variant="loading" title="Cargando resumen" /> : <>
             <MetricGrid columns={3}>
               <MetricCard
-                label="Riesgo critico"
+                label="Riesgo crítico"
                 value={insightCounts.RED}
                 format="plain"
                 tone="danger"
               />
               <MetricCard
-                label="Atencion"
+                label="Atención"
                 value={insightCounts.YELLOW}
                 format="plain"
                 tone="warning"
@@ -283,20 +286,20 @@ export default function StockPage() {
               </Button>
             </div>
             {alerts.length > 0 ? (
-              <Card>
-                <CardHeader className="border-b border-border/70 bg-[hsl(var(--panel))]/55">
-                  <CardTitle className="text-lg">Alertas operativas</CardTitle>
+              <Card className="shadow-none">
+                <CardHeader className="border-b border-border/70 px-3 py-3">
+                  <CardTitle className="text-base">Alertas operativas</CardTitle>
                 </CardHeader>
-                <CardContent className="pt-7">
-                  <div className="space-y-2.5 pt-4">
+                <CardContent className="p-0">
+                  <div className="divide-y">
                     {groupStockAlerts(alertsPagination.pagedItems, stockRows).map(group => (
-                      <section key={group.kind} className="overflow-hidden rounded-xl border border-border/70">
-                        <div className="flex flex-wrap items-center justify-between gap-2 bg-muted/30 px-4 py-2">
+                      <section key={group.kind} className="min-w-0 overflow-hidden">
+                        <div className="flex flex-wrap items-center justify-between gap-2 bg-muted/30 px-3 py-2">
                           <StatusBadge tone={insightBadgeTone[group.tone]}>{getStockInsightKindLabel(group.kind)} · {group.products.length}</StatusBadge>
                           <span className="text-xs text-muted-foreground">{group.action}</span>
                         </div>
                         <ul className="divide-y divide-border/50">
-                          {group.products.map(product => <li key={product.id} className="px-4 py-2 text-sm">
+                          {group.products.map(product => <li key={product.id} className="px-3 py-2 text-sm">
                             <p className="break-words font-semibold">{product.name}{product.detail ? <span className="font-normal"> · {product.detail}</span> : null}</p>
                             {product.sku ? <p className="text-xs text-muted-foreground">{product.sku}</p> : null}
                           </li>)}
@@ -304,7 +307,7 @@ export default function StockPage() {
                       </section>
                     ))}
                   </div>
-                  <div className="pt-4">
+                  <div>
                     <DataTablePagination
                       page={alertsPagination.page}
                       totalPages={alertsPagination.totalPages}
@@ -323,49 +326,48 @@ export default function StockPage() {
                   </div>
                 </CardContent>
               </Card>
-            ) : null}
+            ) : <DataState variant="empty" title="No hay alertas operativas" description="Las existencias no presentan alertas según las reglas actuales." />}
+            </>}
           </TabsContent>
 
-          <TabsContent value="current" className="space-y-5 pt-1">
-            <FilterToolbar>
-              <div className="relative max-w-sm flex-1 min-w-[200px]">
-                <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  id="stock-search"
-                  name="stock-search"
-                  aria-label="Buscar item en stock"
-                  placeholder="Buscar por nombre, SKU, marca, modelo o atributos..."
-                  className="pl-9"
-                  value={search}
-                  onChange={(event) => setSearch(event.target.value)}
-                />
+          <TabsContent value="current" className="space-y-3 pt-1">
+            <FilterToolbar className="grid grid-cols-2 md:grid-cols-[minmax(16rem,1fr)_minmax(9rem,0.45fr)_minmax(9rem,0.45fr)_auto] md:items-end">
+              <div className="col-span-2 min-w-0 space-y-1 md:col-span-1">
+                <Label htmlFor="stock-search">Buscar</Label>
+                <ClearableSearchInput id="stock-search" name="stock-search" aria-label="Buscar ítem en stock" placeholder="Nombre, SKU, marca o atributos" value={search} onValueChange={(value) => { setSearch(value); setStockPage(1); }} />
               </div>
-              <div className="w-full md:w-44">
+              <div className="min-w-0 space-y-1">
+                <Label htmlFor="stock-health">Estado</Label>
                 <Select value={healthFilter} onValueChange={(v) => { setHealthFilter(v as StockHealth | "ALL"); setStockPage(1); }}>
-                  <SelectTrigger><SelectValue placeholder="Semáforo" /></SelectTrigger>
+                  <SelectTrigger id="stock-health"><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="ALL">Todos los estados</SelectItem>
-                    <SelectItem value="RED">🔴 Crítico</SelectItem>
-                    <SelectItem value="YELLOW">🟡 Atención</SelectItem>
-                    <SelectItem value="GREEN">🟢 OK</SelectItem>
-                    <SelectItem value="GRAY">⚪ Sin datos</SelectItem>
+                    <SelectItem value="ALL">Todos</SelectItem>
+                    <SelectItem value="RED">Crítico</SelectItem>
+                    <SelectItem value="YELLOW">Atención</SelectItem>
+                    <SelectItem value="GREEN">OK</SelectItem>
+                    <SelectItem value="GRAY">Sin datos</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
-              <div className="w-full md:w-44">
+              <div className="min-w-0 space-y-1">
+                <Label htmlFor="stock-demand">Demanda</Label>
                 <Select value={demandFilter} onValueChange={(v) => { setDemandFilter(v as DemandProfile | "ALL"); setStockPage(1); }}>
-                  <SelectTrigger><SelectValue placeholder="Demanda" /></SelectTrigger>
+                  <SelectTrigger id="stock-demand"><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="ALL">Toda la demanda</SelectItem>
+                    <SelectItem value="ALL">Todas</SelectItem>
                     <SelectItem value="HIGH">Alta rotación</SelectItem>
                     <SelectItem value="MEDIUM">Rotación media</SelectItem>
                     <SelectItem value="LOW">Baja rotación</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
+              <Button className={`col-span-2 md:col-span-1 ${!search && healthFilter === "ALL" && demandFilter === "ALL" ? "hidden md:inline-flex" : ""}`} type="button" variant="outline" disabled={!search && healthFilter === "ALL" && demandFilter === "ALL"} onClick={() => { setSearch(""); setHealthFilter("ALL"); setDemandFilter("ALL"); setStockPage(1); }}>Limpiar filtros</Button>
             </FilterToolbar>
-            <Card className="min-w-0 border-border/70 shadow-none">
+            <Card className="min-w-0 border-0 bg-transparent shadow-none md:border md:border-border/70 md:bg-card">
               <StockCurrentTable
+                errorMessage={stockError ? "No se pudo cargar el stock" : undefined}
+                onRetry={() => void retryStock()}
+                hasFilters={Boolean(search || healthFilter !== "ALL" || demandFilter !== "ALL")}
                 rows={stockPagination.pagedItems}
                 isLoading={loadingStock}
                 pageSize={stockPageSize}
@@ -375,7 +377,7 @@ export default function StockPage() {
                 demandProfileLabel={demandProfileLabel}
               />
 
-            <DataTablePagination
+            {!stockError && !loadingStock ? <DataTablePagination
               page={stockPagination.page}
               totalPages={stockPagination.totalPages}
               totalItems={sortedStockRows.length}
@@ -389,27 +391,22 @@ export default function StockPage() {
                 setStockPage(1);
               }}
               itemLabel="productos"
-            />
+            /> : null}
         </Card>
           </TabsContent>
 
-          <TabsContent value="movements" className="space-y-5 pt-1">
-            <FilterToolbar><div className="relative max-w-sm flex-1 min-w-[200px]">
-              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                aria-label="Buscar movimiento"
-                placeholder="Buscar por producto, marca, atributos o referencia..."
-                className="pl-9"
-                value={movementSearch}
-                onChange={(event) => {
-                  setMovementSearch(event.target.value);
-                  setMovementsPage(1);
-                }}
-              />
-            </div></FilterToolbar>
-            <Card className="min-w-0 border-border/70 shadow-none">
-              {movementsError ? <div role="alert">No se pudieron cargar los movimientos. <Button variant="outline" onClick={() => void retryMovements()}>Reintentar</Button></div> : null}
-              <StockMovementsTable
+          <TabsContent value="movements" className="space-y-3 pt-1">
+            <FilterToolbar>
+              <div className="min-w-0 flex-1 space-y-1">
+                <Label htmlFor="movement-search">Buscar</Label>
+                <ClearableSearchInput id="movement-search" aria-label="Buscar movimiento" placeholder="Producto, SKU o referencia" value={movementSearch} onValueChange={(value) => { setMovementSearch(value); setMovementsPage(1); }} />
+              </div>
+            </FilterToolbar>
+            <Card className="min-w-0 border-0 bg-transparent shadow-none md:border md:border-border/70 md:bg-card">
+                            <StockMovementsTable
+                errorMessage={movementsError ? "No se pudieron cargar los movimientos" : undefined}
+                onRetry={() => void retryMovements()}
+                hasFilters={Boolean(movementSearch)}
                 movements={filteredMovements}
                 isLoading={loadingMovements}
                 pageSize={movementsPageSize}
@@ -418,7 +415,7 @@ export default function StockPage() {
                 typeLabel={typeLabel}
               />
 
-            <DataTablePagination
+            {!movementsError && !loadingMovements ? <DataTablePagination
               page={movementsPagination.page}
               totalPages={movementsPagination.totalPages}
               totalItems={movementTotal}
@@ -432,7 +429,7 @@ export default function StockPage() {
                 setMovementsPage(1);
               }}
               itemLabel="movimientos"
-            />
+            /> : null}
         </Card>
           </TabsContent>
         </Tabs>

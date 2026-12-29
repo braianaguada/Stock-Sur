@@ -2,6 +2,7 @@ import { validateSaleQuantity } from '@/lib/stock-quantity';
 import { useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { isShortCatalogSearch, tablePreferenceScope, useScopedTablePreference } from "@/hooks/useScopedTablePreference";
 import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
 import { clearSessionDraft, useSessionDraft } from "@/hooks/use-session-draft";
@@ -98,7 +99,7 @@ export function useStockPage({ movementsEnabled = false, movementsPage = 1, move
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const { user, currentCompany } = useAuth();
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useScopedTablePreference(tablePreferenceScope("stock", currentCompany?.id, user?.id), "catalog-search", "", isShortCatalogSearch);
   const deferredSearch = useDeferredValue(search);
   const [movementSearch, setMovementSearch] = useState("");
   const deferredMovementSearch = useDeferredValue(movementSearch);
@@ -114,7 +115,6 @@ export function useStockPage({ movementsEnabled = false, movementsPage = 1, move
   );
 
   useEffect(() => {
-    setSearch("");
     setMovementSearch("");
     setHydratedDraftKey(null);
     setDialogOpen(false);

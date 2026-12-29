@@ -32,21 +32,21 @@ export function PriceListProductsTable({ rows, isLoading, errorMessage, onRetry,
 
   const columns = useMemo<ColumnDef<PriceListProductRow, unknown>[]>(() => [
     {
-      accessorKey: "sku",
-      header: () => "SKU",
-      cell: ({ row }) => <OverflowTooltip text={row.original.sku} className="block break-all font-mono text-xs" />,
-      meta: {
-        className: "w-[130px]",
-      },
-    },
-    {
       accessorKey: "name",
-      header: () => "Nombre",
+      header: () => "Producto",
       cell: ({ row }) => (
         <PrimaryCell title={row.original.name} metadata={showAttributesInline ? row.original.attributes : undefined} />
       ),
       meta: {
-        className: "w-[300px]",
+        className: "min-w-[12rem]",
+      },
+    },
+    {
+      accessorKey: "sku",
+      header: () => "SKU",
+      cell: ({ row }) => <OverflowTooltip text={row.original.sku} className="block break-words text-xs text-muted-foreground md:whitespace-nowrap" />,
+      meta: {
+        className: "min-w-[6rem]",
       },
     },
     {
@@ -54,15 +54,15 @@ export function PriceListProductsTable({ rows, isLoading, errorMessage, onRetry,
       header: () => "Stock",
       cell: ({ row }) => <StockBadge total={stockByItemId?.get(row.original.item_id)} />,
       meta: {
-        className: "w-[110px]",
+        className: "whitespace-nowrap",
       },
     },
     {
       accessorKey: "attributes",
       header: () => "Atributos",
-      cell: ({ row }) => <OverflowTooltip text={row.original.attributes} className="block break-words text-xs text-muted-foreground" />,
+      cell: ({ row }) => <OverflowTooltip text={row.original.attributes} className="block break-words text-xs text-muted-foreground md:whitespace-nowrap" />,
       meta: {
-        className: "w-[260px]",
+        className: "min-w-[8rem]",
       },
     },
     {
@@ -72,11 +72,11 @@ export function PriceListProductsTable({ rows, isLoading, errorMessage, onRetry,
         if (row.original.manual_price_enabled && row.original.final_price_override !== null) {
           return (
             <div className="flex flex-col items-end gap-0.5">
-              <span className="font-mono text-sm font-bold text-foreground">
+              <span className="tabular-nums text-sm font-semibold text-foreground">
                 ${formatMoney(row.original.final_price_override)}
               </span>
-              <span className="truncate text-[10px] text-muted-foreground">
-                Formula: ${formatMoney(row.original.calculated_price)}
+              <span className="text-xs whitespace-nowrap text-muted-foreground">
+                Fórmula: ${formatMoney(row.original.calculated_price)}
               </span>
             </div>
           );
@@ -87,17 +87,17 @@ export function PriceListProductsTable({ rows, isLoading, errorMessage, onRetry,
             value={row.original.calculated_price}
             config={priceRoundingConfig}
             formatValue={(value) => `$${formatMoney(value)}`}
-            valueClassName="font-mono text-sm font-bold text-foreground"
+            valueClassName="tabular-nums text-sm font-semibold text-foreground"
           />
         );
       },
       meta: {
-        className: "w-[150px]",
+        className: "whitespace-nowrap",
       },
     },
     {
       id: "price_source",
-      header: () => "Precio",
+      header: () => "Tipo de precio",
       cell: ({ row }) => {
         const operationalPrice = getOperationalPrice({
           calculatedPrice: row.original.calculated_price,
@@ -107,14 +107,14 @@ export function PriceListProductsTable({ rows, isLoading, errorMessage, onRetry,
         });
         return (
           <CategoryBadge
-            title={operationalPrice.source === "PRODUCT_OVERRIDE" ? "Usa precio personalizado para esta lista" : "Usa precio calculado por formula"}
+            title={operationalPrice.source === "PRODUCT_OVERRIDE" ? "Usa precio personalizado para esta lista" : "Usa precio calculado por fórmula"}
           >
-            {operationalPrice.source === "PRODUCT_OVERRIDE" ? "Personalizado" : "Formula"}
+            {operationalPrice.source === "PRODUCT_OVERRIDE" ? "Personalizado" : "Fórmula"}
           </CategoryBadge>
         );
       },
       meta: {
-        className: "w-[120px]",
+        className: "whitespace-nowrap",
       },
     },
     {
@@ -134,13 +134,25 @@ export function PriceListProductsTable({ rows, isLoading, errorMessage, onRetry,
           taxPct,
         });
         return (
-          <div className="text-right font-mono text-xs">
-            {margin === null ? "-" : `${margin.toLocaleString("es-AR", { maximumFractionDigits: 1 })}%`}
+          <div className="whitespace-nowrap text-right tabular-nums text-sm">
+            {margin === null ? "—" : `${margin.toLocaleString("es-AR", { maximumFractionDigits: 1 })}%`}
           </div>
         );
       },
       meta: {
-        className: "w-[110px]",
+        className: "whitespace-nowrap",
+      },
+    },
+    {
+      accessorKey: "needs_recalculation",
+      header: () => "Estado",
+      cell: ({ row }) => (
+        <StatusBadge tone={row.original.needs_recalculation ? "danger" : "success"}>
+          {row.original.needs_recalculation ? "Pendiente" : "Actualizado"}
+        </StatusBadge>
+      ),
+      meta: {
+        className: "whitespace-nowrap",
       },
     },
     {
@@ -154,31 +166,18 @@ export function PriceListProductsTable({ rows, isLoading, errorMessage, onRetry,
         </RowActions>
       ),
       meta: {
-        className: "w-[90px]",
-      },
-    },
-    {
-      accessorKey: "needs_recalculation",
-      header: () => "Estado",
-      cell: ({ row }) => (
-        <StatusBadge tone={row.original.needs_recalculation ? "danger" : "success"}>
-          {row.original.needs_recalculation ? "Pendiente" : "Actualizado"}
-        </StatusBadge>
-      ),
-      meta: {
-        className: "w-[110px]",
+        className: "whitespace-nowrap",
       },
     },
   ], [freightPct, onEditProductOverride, priceRoundingConfig, showAttributesInline, stockByItemId, taxPct]);
 
   return (
-    <DataTable tableId="price-list-products" pattern="ledger"
+    <DataTable tableId="price-list-products" pattern="ledger" mobile={{primary:"name",labels:{sku:"SKU",stock:"Stock",attributes:"Atributos",calculated_price:"Precio operativo",price_source:"Tipo de precio",estimated_margin:"Margen bruto",needs_recalculation:"Estado"},wide:["attributes","calculated_price"]}}
         isLoading={isLoading} errorMessage={errorMessage} onRetry={onRetry}
         columns={columns}
         data={rows}
         emptyMessage="No hay productos para mostrar."
         columnVisibility={columnVisibility}
-        density="compact"
       />
   );
 }

@@ -1,11 +1,11 @@
+import { ClearableSearchInput } from "@/components/common/ClearableSearchInput";
 import { isOneOf, tablePreferenceScope, useScopedTablePreference } from "@/hooks/useScopedTablePreference";
 import { Suspense, lazy, useEffect, useState } from "react";
-import { Plus, Search, Scale } from "lucide-react";
+import { Plus, Scale } from "lucide-react";
 import { AppLayout } from "@/components/AppLayout";
 import { ConfirmDeleteDialog } from "@/components/common/ConfirmDeleteDialog";
 import { CompanyAccessNotice } from "@/components/common/CompanyAccessNotice";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { FilterToolbar, PageContainer, PageHeader } from "@/components/ui/page";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -194,10 +194,7 @@ export default function SuppliersPage() {
         />
 
         <FilterToolbar>
-          <div className="relative w-full md:max-w-sm">
-            <Search aria-hidden="true" className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input aria-label="Buscar proveedores" placeholder="Buscar por nombre, contacto o email" className="pl-9" value={search} onChange={(e) => setSearch(e.target.value)} />
-          </div>
+          <div className="w-full md:max-w-sm"><ClearableSearchInput aria-label="Buscar proveedores" placeholder="Buscar nombre, contacto o correo…" value={search} onValueChange={setSearch} /></div>
           <div className="w-full md:w-56">
             <Select value={statusFilter} onValueChange={(value) => setStatusFilter(value as "active" | "inactive" | "all")}>
               <SelectTrigger aria-label="Filtrar proveedores por estado">
@@ -210,6 +207,7 @@ export default function SuppliersPage() {
               </SelectContent>
             </Select>
           </div>
+        {(search.trim() || statusFilter !== "active") ? <Button type="button" variant="ghost" onClick={() => { setSearch(""); setStatusFilter("active"); }}>Limpiar filtros</Button> : null}
         </FilterToolbar>
 
         <SuppliersTable

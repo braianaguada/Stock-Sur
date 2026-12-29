@@ -1,6 +1,7 @@
+import { ClearableSearchInput } from "@/components/common/ClearableSearchInput";
 import { TableEmptyState } from "@/components/common/TableEmptyState";
 import { isOneOf, tablePreferenceScope, useScopedTablePreference } from "@/hooks/useScopedTablePreference";
-import { ExternalLink, Eye, PackageCheck, Pencil, Plus, Power, Printer, Search, Trash2, UserRound } from "lucide-react";
+import { ExternalLink, Eye, PackageCheck, Pencil, Plus, Power, Printer, Trash2, UserRound } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import type { ColumnDef } from "@tanstack/react-table";
@@ -110,6 +111,8 @@ export default function TechniciansPage() {
   const {
     technicians,
     isLoading,
+    techniciansError,
+    retryTechnicians,
     search,
     setSearch,
     statusFilter,
@@ -258,10 +261,7 @@ export default function TechniciansPage() {
         ) : activeTab === "technicians" ? (
           <div className="grid gap-4">
             <FilterToolbar>
-              <div className="relative w-full md:max-w-sm">
-                <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                <Input aria-label="Buscar tecnicos" value={search} onChange={(event) => setSearch(event.target.value)} className="pl-9" placeholder="Buscar por nombre, telefono o nota..." />
-              </div>
+              <div className="w-full md:max-w-sm"><ClearableSearchInput aria-label="Buscar técnicos" placeholder="Buscar nombre, teléfono o nota…" value={search} onValueChange={setSearch} /></div>
               <Select value={statusFilter} onValueChange={(value) => setStatusFilter(value as typeof statusFilter)}>
                 <SelectTrigger aria-label="Estado" className="w-full md:w-44"><SelectValue /></SelectTrigger>
                 <SelectContent>
@@ -270,7 +270,8 @@ export default function TechniciansPage() {
                   <SelectItem value="all">Todos</SelectItem>
                 </SelectContent>
               </Select>
-            </FilterToolbar>
+            {(search.trim() || statusFilter !== "active") ? <Button type="button" variant="ghost" onClick={() => { setSearch(""); setStatusFilter("active"); }}>Limpiar filtros</Button> : null}
+        </FilterToolbar>
 
             <Card className="min-w-0 border-border/70 shadow-none">
               <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
@@ -282,8 +283,10 @@ export default function TechniciansPage() {
                   columns={technicianColumns}
                   data={pagination.pagedItems}
                   isLoading={isLoading}
-                  loadingMessage="Cargando tecnicos..."
-                  emptyMessage="No hay tecnicos cargados."
+                  loadingMessage="Cargando técnicos…"
+                  errorMessage={techniciansError ? "No se pudieron cargar los técnicos." : undefined}
+                  onRetry={retryTechnicians}
+                  emptyMessage={search.trim() || statusFilter !== "active" ? "No hay técnicos que coincidan con los filtros." : "No hay técnicos activos."}
                   getRowId={(technician) => technician.id}
                 />
               </CardContent>
@@ -356,15 +359,7 @@ export default function TechniciansPage() {
                   <SelectItem value="REMITO_DEVOLUCION">Devoluciones</SelectItem>
                 </SelectContent>
               </Select>
-              <div className="relative w-full md:min-w-[260px] md:flex-1">
-                <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  value={controlState.search}
-                  onChange={(event) => setControlState((current) => ({ ...current, search: event.target.value }))}
-                  className="pl-9"
-                  placeholder="Remito, factura externa, cliente, tecnico o material..."
-                />
-              </div>
+              <div className="w-full md:min-w-[260px] md:flex-1"><ClearableSearchInput aria-label="Buscar movimientos de materiales" value={controlState.search} onValueChange={(search) => setControlState((current) => ({ ...current, search }))} placeholder="Buscar remito, factura, cliente o material…" /></div>
             </FilterToolbar>
 
             <p className="text-sm text-muted-foreground">El balance es la diferencia entre entregas y devoluciones registradas; no acredita consumo real.</p>

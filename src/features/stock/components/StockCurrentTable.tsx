@@ -1,14 +1,17 @@
 import { useMemo } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { DataTable } from "@/components/data-table/DataTable";
-import { CategoryBadge, HealthBadge, PrimaryCell } from "@/components/common/VisualSystem";
-import { buildItemDisplayName } from "@/lib/item-display";
+import { HealthBadge, PrimaryCell } from "@/components/common/VisualSystem";
+import { buildItemDisplayMeta } from "@/lib/item-display";
 import { cn } from "@/lib/utils";
 import type { DemandProfile, StockHealth, StockRow } from "@/features/stock/types";
 
 type StockCurrentTableProps = {
   rows: StockRow[];
   isLoading: boolean;
+  errorMessage?: string;
+  onRetry?: () => void;
+  hasFilters?: boolean;
   pageSize: number;
   formatCoverage: (value: number | null, unit: "m" | "d") => string;
   formatQuantity: (value: number, unit: string | null) => string;
@@ -52,7 +55,7 @@ function CoverageBar({ row, formatCoverage }: { row: StockRow; formatCoverage: (
 
 export function StockCurrentTable({
   rows,
-  isLoading,
+  isLoading, errorMessage, onRetry, hasFilters,
   pageSize,
   formatCoverage,
   formatQuantity,
@@ -61,18 +64,10 @@ export function StockCurrentTable({
 }: StockCurrentTableProps) {
   const columns = useMemo<ColumnDef<StockRow, unknown>[]>(() => [
     {
-      accessorKey: "item_sku",
-      header: () => "SKU",
-      cell: ({ row }) => <span className="block break-all font-mono text-xs">{row.original.item_sku}</span>,
-      meta: {
-        className: "w-[140px]",
-      },
-    },
-    {
       accessorKey: "item_name",
-      header: () => "Nombre",
+      header: () => "Producto",
       cell: ({ row }) => (
-        <PrimaryCell title={buildItemDisplayName({
+        <PrimaryCell title={row.original.item_name} metadata={buildItemDisplayMeta({
               name: row.original.item_name,
               brand: row.original.item_brand,
               model: row.original.item_model,
@@ -80,7 +75,15 @@ export function StockCurrentTable({
             })} />
       ),
       meta: {
-        className: "w-[300px]",
+        className: "min-w-[13rem]",
+      },
+    },
+    {
+      accessorKey: "item_sku",
+      header: () => "SKU",
+      cell: ({ row }) => <span className="block break-words text-xs text-muted-foreground md:whitespace-nowrap">{row.original.item_sku}</span>,
+      meta: {
+        className: "min-w-[7rem]",
       },
     },
     {
@@ -88,39 +91,37 @@ export function StockCurrentTable({
       header: () => "Unidad",
       cell: ({ row }) => <span className="text-sm">{row.original.item_unit}</span>,
       meta: {
-        className: "w-[80px]",
+        className: "whitespace-nowrap",
       },
     },
     {
       id: "health",
-      header: () => "Estado",
+      header: () => "Estado / demanda",
       cell: ({ row }) => (
-        <div className="flex flex-wrap gap-1">
+        <div className="flex flex-col items-start gap-1">
           <HealthBadge tone={healthTone[row.original.health]}>
             {healthLabel[row.original.health]}
           </HealthBadge>
-          <CategoryBadge>
-            {demandProfileLabel[row.original.demand_profile]}
-          </CategoryBadge>
+          <span className="whitespace-nowrap text-xs text-muted-foreground">{demandProfileLabel[row.original.demand_profile]}</span>
         </div>
       ),
       meta: {
-        className: "w-[180px]",
+        className: "min-w-[8rem]",
       },
     },
     {
       id: "coverage",
-      header: () => <div className="text-right pr-2">Cobertura</div>,
+      header: () => <div className="text-right">Cobertura</div>,
       cell: ({ row }) => (
         <CoverageBar row={row.original} formatCoverage={formatCoverage} />
       ),
       meta: {
-        className: "w-[140px]",
+        className: "min-w-[7rem]",
       },
     },
     {
       id: "total",
-      header: () => <div className="text-right">Stock</div>,
+      header: () => <div className="text-right">Existencia</div>,
       cell: ({ row }) => (
         <div className={cn(
           "text-right text-sm font-semibold tabular-nums",
@@ -130,20 +131,20 @@ export function StockCurrentTable({
         </div>
       ),
       meta: {
-        className: "w-[90px]",
+        className: "whitespace-nowrap text-right",
       },
     },
   ], [demandProfileLabel, formatCoverage, formatQuantity, healthLabel]);
 
   return (
-    <DataTable tableId="stock-current" pattern="ledger"
+    <DataTable tableId="stock-current" pattern="list" mobile={{primary:"item_name",labels:{item_sku:"SKU",item_unit:"Unidad",health:"Estado / demanda",coverage:"Cobertura",total:"Existencia"},wide:["health"]}}
+      errorMessage={errorMessage} onRetry={onRetry}
       columns={columns}
       data={rows}
       isLoading={isLoading}
       loadingMessage="Cargando..."
-      emptyMessage="No hay stock para mostrar"
+      emptyMessage={hasFilters ? "No hay productos que coincidan con los filtros." : "No hay stock para mostrar."}
       className="table-auto"
-      density="compact"
       reserveEmptyRows={pageSize}
     />
   );

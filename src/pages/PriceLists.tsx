@@ -1,15 +1,19 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import type { VisibilityState } from "@tanstack/react-table";
+import type { ColumnDef, VisibilityState } from "@tanstack/react-table";
 import { AppLayout } from "@/components/AppLayout";
 import { CompanyAccessNotice } from "@/components/common/CompanyAccessNotice";
 import { ConfirmDeleteDialog } from "@/components/common/ConfirmDeleteDialog";
 import { DataTablePagination } from "@/components/data-table/DataTablePagination";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { Input } from "@/components/ui/input";
+import { ClearableSearchInput } from "@/components/common/ClearableSearchInput";
+import { Label } from "@/components/ui/label";
+import { DataTable } from "@/components/data-table/DataTable";
+import { RowActionButton, RowActions } from "@/components/common/RowActions";
+import { isOneOf, tablePreferenceScope, useScopedTablePreference } from "@/hooks/useScopedTablePreference";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import {
   Select,
@@ -20,7 +24,7 @@ import {
 } from "@/components/ui/select";
 import { useAuth } from "@/contexts/AuthContext";
 import { useCompanyBrand } from "@/contexts/company-brand-context";
-import { Plus, RefreshCcw, Search, Tags, X } from "lucide-react";
+import { Eye, Plus, RefreshCcw, Tags, X } from "lucide-react";
 import { BasePricesTable } from "@/features/price-lists/components/BasePricesTable";
 import { PriceListCreateDialog } from "@/features/price-lists/components/PriceListCreateDialog";
 import { PriceListDetailDialog } from "@/features/price-lists/components/PriceListDetailDialog";
@@ -28,11 +32,11 @@ import { ServerQuickPriceConsultation } from "@/features/price-lists/components/
 import { DEFAULT_PRICE_LIST_FORM, PRICE_LIST_STATUS_LABEL } from "@/features/price-lists/constants";
 import { resolveConsultListIdForQuery } from "@/features/price-lists/lib/consultation";
 import { resolvePriceListsNavigation, type PersistedPriceListsNavigation } from "@/features/price-lists/lib/navigation";
-import type { PriceListFormState } from "@/features/price-lists/types";
+import type { PriceListFormState, PriceListSummary } from "@/features/price-lists/types";
 import { usePriceListsData } from "@/features/price-lists/use-price-lists-data";
 import { getErrorMessage } from "@/lib/errors";
 import { formatDateTime } from "@/features/price-lists/utils";
-import { CategoryBadge, InfoBadge, StatusBadge } from "@/components/common/VisualSystem";
+import { CategoryBadge, InfoBadge, PrimaryCell, StatusBadge } from "@/components/common/VisualSystem";
 import { FilterToolbar, PageContainer, PageHeader } from "@/components/ui/page";
 
 const PAGE_SIZE_OPTIONS = [10, 50, 100, 200] as const;
@@ -44,20 +48,21 @@ const DEFAULT_BASE_COLUMN_VISIBILITY: VisibilityState = {
   sku: true,
   name: true,
   stock: true,
-  attributes: true,
-  brand: true,
-  model: true,
-  category: true,
+  attributes: false,
+  brand: false,
+  model: false,
+  category: false,
   previous_base_cost: true,
   base_cost: true,
   cost_variation_pct: true,
   updated_at: true,
-  updated_by: true,
+  updated_by: false,
 };
 const DEFAULT_DETAIL_COLUMN_VISIBILITY: VisibilityState = {
   sku: true,
   name: true,
-  attributes: true,
+  stock: true,
+  attributes: false,
   calculated_price: true,
   price_source: true,
   estimated_margin: true,
@@ -81,6 +86,7 @@ const BASE_COLUMN_OPTIONS: Array<{ id: keyof typeof DEFAULT_BASE_COLUMN_VISIBILI
 
 export default function PriceListsPage() {
   const { currentCompany, user } = useAuth();
+  const preferenceScope = tablePreferenceScope("price-lists", currentCompany?.id, user?.id);
   const { settings: companySettings } = useCompanyBrand();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -94,7 +100,7 @@ export default function PriceListsPage() {
   const [moduleTab, setModuleTab] = useState("base");
   const [baseSearch, setBaseSearch] = useState("");
   const [basePage, setBasePage] = useState(1);
-  const [basePageSize, setBasePageSize] = useState<(typeof PAGE_SIZE_OPTIONS)[number]>(10);
+  const [basePageSize, setBasePageSize] = useScopedTablePreference(preferenceScope, "base-page-size", 10, isOneOf(PAGE_SIZE_OPTIONS));
   const [listSearch, setListSearch] = useState("");
   const [detailSearch, setDetailSearch] = useState("");
   const [detailPage, setDetailPage] = useState(1);
@@ -116,7 +122,7 @@ export default function PriceListsPage() {
   const [uiStateHydratedKey, setUiStateHydratedKey] = useState<string | null>(null);
   const [createForm, setCreateForm] = useState<PriceListFormState>(DEFAULT_PRICE_LIST_FORM);
   const [configDraft, setConfigDraft] = useState<PriceListFormState | null>(null);
-  const [stockFilter, setStockFilter] = useState<"all" | "in_stock" | "no_stock">("all");
+  const [stockFilter, setStockFilter] = useScopedTablePreference<"all" | "in_stock" | "no_stock">(preferenceScope, "stock", "all", isOneOf(["all", "in_stock", "no_stock"] as const));
   const itemIdFromQuery = searchParams.get("itemId");
   const tabFromQuery = searchParams.get("tab");
   const isProductSetup = searchParams.get("setup") === "1" && Boolean(itemIdFromQuery);
@@ -129,7 +135,7 @@ export default function PriceListsPage() {
   );
 
   const {
-    itemIdentity, stockByItemId, marginSummary, baseQuery, detailQuery, metricsQuery,
+    itemIdentity, stockByItemId, marginSummary, baseQuery, detailQuery, metricsQuery, priceListsQuery,
     pagedBaseRows,
     allPriceLists,
     priceLists,
@@ -383,6 +389,16 @@ export default function PriceListsPage() {
     </div>
   );
 
+  const listColumns: ColumnDef<PriceListSummary, unknown>[] = [
+    { accessorKey: "name", header: "Lista de precios", cell: ({ row }) => <PrimaryCell title={row.original.name} metadata={row.original.description} /> },
+    { id: "configuration", header: "Configuración", cell: ({ row }) => renderPricingSummary(row.original) },
+    { accessorKey: "total_items_count", header: "Productos", meta: { className: "text-right", cellClassName: "text-right tabular-nums" } },
+    { accessorKey: "pending_items_count", header: "Pendientes", meta: { className: "text-right", cellClassName: "text-right tabular-nums" } },
+    { accessorKey: "last_recalculated_at", header: "Último recálculo", cell: ({ row }) => <span className="text-muted-foreground">{formatDateTime(row.original.last_recalculated_at)}</span> },
+    { accessorKey: "status", header: "Estado", cell: ({ row }) => <StatusBadge tone={row.original.status === "UPDATED" ? "success" : "warning"}>{PRICE_LIST_STATUS_LABEL[row.original.status]}</StatusBadge> },
+    { id: "actions", header: "Acciones", cell: ({ row }) => <RowActions><RowActionButton label="Ver lista" tone="view" data-ux-control="prices.list" onClick={() => openListDetail(row.original.id)}><Eye className="h-4 w-4" /></RowActionButton><RowActionButton label="Recalcular" tone="edit" data-ux-control="prices.recalculate" disabled={recalculateMutation.isPending} onClick={() => { setSelectedListId(row.original.id); recalculateMutation.mutate(row.original.id); }}><RefreshCcw className="h-4 w-4" /></RowActionButton></RowActions> },
+  ];
+
   const clearQueryItem = () => {
     const next = new URLSearchParams(searchParams);
     next.delete("itemId");
@@ -398,7 +414,8 @@ export default function PriceListsPage() {
 
         <PageHeader
           variant="workspace"
-          eyebrow="Pricing operativo"
+          eyebrow="Gestión comercial"
+          className="[&>div]:max-md:items-stretch [&>div]:max-md:flex-col [&>div>div:first-child]:max-md:basis-auto"
           title="Precios"
           tabs={[
             { label: "Precios base", value: "base" },
@@ -426,7 +443,7 @@ export default function PriceListsPage() {
         />
 
         <Tabs value={moduleTab} onValueChange={setModuleTab}>
-          <TabsContent value="base" className="space-y-5 pt-1">
+          <TabsContent value="base" className="space-y-3 pt-1">
             {isProductSetup ? (
               <Card className="flex flex-col gap-3 border-primary/25 bg-primary/5 p-4 shadow-none sm:flex-row sm:items-center sm:justify-between">
                 <div>
@@ -437,42 +454,24 @@ export default function PriceListsPage() {
               </Card>
             ) : null}
             <Collapsible open={baseColumnsOpen} onOpenChange={setBaseColumnsOpen}>
-              <FilterToolbar>
-                <div className="relative max-w-sm min-w-[260px] flex-1">
-                  <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                  <Input
-                    placeholder="Buscar por SKU, nombre, marca, modelo, atributos o categoria..."
-                    className="pl-9"
-                    value={baseSearch}
-                    onChange={(event) => {
-                      setBaseSearch(event.target.value);
-                      setBasePage(1);
-                    }}
-                  />
+              <FilterToolbar className="grid grid-cols-2 md:grid-cols-[minmax(16rem,1fr)_minmax(9rem,.4fr)_auto_auto]">
+                <div className="col-span-2 min-w-0 space-y-1 md:col-span-1">
+                  <Label htmlFor="base-price-search">Buscar</Label>
+                  <ClearableSearchInput id="base-price-search" placeholder="Nombre, SKU, marca o atributos" value={baseSearch} onValueChange={(value) => { setBaseSearch(value); setBasePage(1); }} />
                 </div>
-                <div className="w-full md:w-44">
-                  <Select
-                    value={stockFilter}
-                    onValueChange={(value) => {
-                      setStockFilter(value as "all" | "in_stock" | "no_stock");
-                      setBasePage(1);
-                    }}
-                  >
-                    <SelectTrigger>
-                      <SelectValue placeholder="Stock" />
-                    </SelectTrigger>
+                <div className="min-w-0 space-y-1">
+                  <Label htmlFor="base-price-stock">Existencia</Label>
+                  <Select value={stockFilter} onValueChange={(value) => { setStockFilter(value as "all" | "in_stock" | "no_stock"); setBasePage(1); }}>
+                    <SelectTrigger id="base-price-stock"><SelectValue /></SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="all">Todos los stocks</SelectItem>
+                      <SelectItem value="all">Todas</SelectItem>
                       <SelectItem value="in_stock">Con stock</SelectItem>
                       <SelectItem value="no_stock">Sin stock</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
-                <CollapsibleTrigger asChild>
-                  <Button variant="outline" type="button">
-                    Columnas
-                  </Button>
-                </CollapsibleTrigger>
+                <CollapsibleTrigger asChild><Button className="self-end" variant="outline" type="button">Columnas</Button></CollapsibleTrigger>
+                <Button className={`col-span-2 self-end md:col-span-1 ${!baseSearch && stockFilter === "all" ? "hidden md:inline-flex" : ""}`} variant="outline" type="button" disabled={!baseSearch && stockFilter === "all"} onClick={() => { setBaseSearch(""); setStockFilter("all"); setBasePage(1); }}>Limpiar filtros</Button>
               </FilterToolbar>
               <CollapsibleContent>
                 <Card className="mt-3 space-y-3 p-4 shadow-none">
@@ -503,9 +502,10 @@ export default function PriceListsPage() {
                 </Card>
               </CollapsibleContent>
             </Collapsible>
-            <Card className="shadow-none">
+            <Card className="min-w-0 border-0 bg-transparent shadow-none md:border md:border-border/70 md:bg-card">
               <BasePricesTable
                 rows={pagedBaseRows}
+                hasFilters={Boolean(baseSearch || stockFilter !== "all")}
                 isLoading={baseQuery.isLoading}
                 errorMessage={baseQuery.error ? getErrorMessage(baseQuery.error) : undefined}
                 onRetry={() => void baseQuery.refetch()}
@@ -516,7 +516,7 @@ export default function PriceListsPage() {
                 renderUserName={renderUserName}
                 onSaveDraftValue={handleSaveBaseCost}
               />
-            <DataTablePagination
+            {!baseQuery.isLoading && !baseQuery.isError ? <DataTablePagination
               page={basePagination.page}
               totalPages={basePagination.totalPages}
               totalItems={basePagination.totalItems}
@@ -527,11 +527,11 @@ export default function PriceListsPage() {
               onPageChange={setBasePage}
               onPageSizeChange={(value) => setBasePageSize(value as (typeof PAGE_SIZE_OPTIONS)[number])}
               itemLabel="productos"
-            />
+            /> : null}
             </Card>
           </TabsContent>
 
-          <TabsContent value="lists" className="space-y-5 pt-1">
+          <TabsContent value="lists" className="space-y-3 pt-1">
             {itemIdFromQuery ? (
               <Card className="flex flex-col gap-3 border-primary/20 bg-primary/5 p-4 text-sm shadow-none sm:flex-row sm:items-center sm:justify-between">
                 <div className="space-y-1">
@@ -558,74 +558,11 @@ export default function PriceListsPage() {
               </Card>
             ) : null}
 
-            <Card className="space-y-4 p-4 shadow-none sm:p-5">
-              <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-                <div>
-                  <h3 className="text-base font-semibold">Listas configuradas</h3>
-                </div>
-                <div className="relative w-full md:max-w-sm">
-                  <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                  <Input
-                    placeholder="Buscar lista..."
-                    className="pl-9"
-                    value={listSearch}
-                    onChange={(event) => setListSearch(event.target.value)}
-                  />
-                </div>
-              </div>
-
-              <div className="grid gap-3">
-                {priceLists.length === 0 ? (
-                  <Card>
-                    <CardContent className="py-10 text-center text-muted-foreground">
-                      No hay listas de precios creadas.
-                    </CardContent>
-                  </Card>
-                ) : (
-                  priceLists.map((priceList) => (
-                    <Card key={priceList.id}>
-                      <CardHeader className="space-y-3">
-                        <div className="flex items-start justify-between gap-3">
-                          <div className="space-y-1">
-                            <CardTitle className="text-base">{priceList.name}</CardTitle>
-                            <p className="text-sm text-muted-foreground">{priceList.description || "Sin descripción"}</p>
-                          </div>
-                          <StatusBadge tone={priceList.status === "UPDATED" ? "success" : "warning"}>
-                            {PRICE_LIST_STATUS_LABEL[priceList.status]}
-                          </StatusBadge>
-                        </div>
-                        <div className="rounded-2xl border border-border/60 bg-[hsl(var(--panel))]/45 p-3">
-                          {renderPricingSummary(priceList)}
-                        </div>
-                      </CardHeader>
-                      <CardContent className="space-y-3 text-sm">
-                        <div className="grid grid-cols-2 gap-2 text-muted-foreground">
-                          <span>Productos</span>
-                          <span className="text-right">{priceList.total_items_count}</span>
-                          <span>Pendientes</span>
-                          <span className="text-right">{priceList.pending_items_count}</span>
-                          <span>Ult. recálculo</span>
-                          <span className="text-right">{formatDateTime(priceList.last_recalculated_at)}</span>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <Button data-ux-control="prices.list" onClick={() => openListDetail(priceList.id)}>Ver lista</Button>
-                          <Button
-                            data-ux-control="prices.recalculate"
-                            variant="outline"
-                            onClick={() => {
-                              setSelectedListId(priceList.id);
-                              recalculateMutation.mutate(priceList.id);
-                            }}
-                            disabled={recalculateMutation.isPending}
-                          >
-                            <RefreshCcw className="mr-2 h-4 w-4" /> Recalcular
-                          </Button>
-                        </div>
-                      </CardContent>
-                    </Card>
-                  ))
-                )}
-              </div>
+            <FilterToolbar><div className="flex-1 min-w-0 space-y-1"><Label htmlFor="price-list-search">Buscar</Label><ClearableSearchInput id="price-list-search" placeholder="Nombre o descripción de lista" value={listSearch} onValueChange={setListSearch} /></div></FilterToolbar>
+            <Card className="min-w-0 border-0 bg-transparent shadow-none md:border md:border-border/70 md:bg-card">
+              <DataTable tableId="price-lists-directory" pattern="list" mobile={{primary:"name",labels:{configuration:"Configuración",total_items_count:"Productos",pending_items_count:"Pendientes",last_recalculated_at:"Último recálculo",status:"Estado"},wide:["configuration","last_recalculated_at"]}}
+                columns={listColumns} data={priceLists} getRowId={(row) => row.id} isLoading={priceListsQuery.isLoading || metricsQuery.isLoading} errorMessage={priceListsQuery.isError || metricsQuery.isError ? "No se pudieron cargar las listas de precios" : undefined}
+                onRetry={() => { void priceListsQuery.refetch(); void metricsQuery.refetch(); }} emptyMessage={listSearch ? "No encontramos listas con esa búsqueda." : "Todavía no hay listas de precios."} />
             </Card>
           </TabsContent>
         </Tabs>

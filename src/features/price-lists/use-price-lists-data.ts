@@ -105,7 +105,7 @@ export function usePriceListsData({
   });
   const stockByItemId = useMemo(() => new Map([...baseRows,...selectedListProducts].map(row => [row.item_id,Number(row.stock)])), [baseRows,selectedListProducts]);
 
-  const { data: priceListsRaw = [] } = useQuery({
+  const priceListsQuery = useQuery({
     queryKey: queryKeys.pricing.lists(currentCompany?.id ?? null),
     enabled: Boolean(currentCompany),
     queryFn: async () => {
@@ -119,6 +119,7 @@ export function usePriceListsData({
     },
   });
 
+  const priceListsRaw = useMemo(() => priceListsQuery.data ?? [], [priceListsQuery.data]);
   const metricsQuery = useQuery({
     queryKey: [...queryKeys.pricing.listCounts(companyId), detailEnabled ? selectedListId : null, priceRoundingConfig],
     enabled: Boolean(companyId),
@@ -429,7 +430,7 @@ export function usePriceListsData({
     itemIdentity: itemIdentityQuery.data,
     stockByItemId,
     marginSummary: metricsQuery.data?.marginSummary ?? null,
-    baseQuery, detailQuery, metricsQuery,
+    baseQuery, detailQuery, metricsQuery, priceListsQuery,
     basePagination: { page: baseQuery.data?.page ?? basePage, totalItems: baseQuery.data?.totalItems ?? 0, totalPages: baseQuery.data?.totalPages ?? 1 },
     detailPagination: { page: detailQuery.data?.page ?? detailPage, totalItems: detailQuery.data?.totalItems ?? 0, totalPages: detailQuery.data?.totalPages ?? 1 },
   };

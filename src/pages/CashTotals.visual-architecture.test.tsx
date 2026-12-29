@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { beforeEach, vi } from "vitest";
 import CashTotalsPage from "./CashTotals";
@@ -11,10 +11,10 @@ vi.mock("@/contexts/AuthContext", () => ({
   useAuth: () => ({ currentCompany: { id: "company-1" } }),
 }));
 
-const reportState = vi.hoisted(() => ({ failed: false, retry: vi.fn() }));
+const reportState = vi.hoisted(() => ({ failed: false, retry: vi.fn(), calls: vi.fn() }));
 
 vi.mock("@/features/cash/hooks/useCashTotalsReport", () => ({
-  useCashTotalsReport: () => reportState.failed ? ({ error: new Error("503"), refetch: reportState.retry }) : ({
+  useCashTotalsReport: (...args: unknown[]) => (reportState.calls(...args), reportState.failed ? ({ error: new Error("503"), refetch: reportState.retry }) : ({
     data: {
       summary: {
         businessDate: "__summary__",
@@ -66,11 +66,11 @@ vi.mock("@/features/cash/hooks/useCashTotalsReport", () => ({
     error: null,
     isLoading: false,
     isFetching: false,
-  }),
+  })),
 }));
 
 describe("CashTotalsPage visual architecture", () => {
-  beforeEach(() => { reportState.failed = false; });
+  beforeEach(() => { reportState.failed = false; reportState.calls.mockClear(); });
 
   it("does not report zero totals when the server fails", () => {
     reportState.failed = true;
@@ -88,6 +88,20 @@ describe("CashTotalsPage visual architecture", () => {
     expect(within(soldTotal!).getByText(/2\.100/)).toBeInTheDocument();
     expect(screen.getAllByText("Efectivo neto")).toHaveLength(2);
     expect(screen.getByText("Gastos totales")).toBeInTheDocument();
+  });
+
+  it("opens the exact selected date detail and resets invalid reference without querying", () => {
+    render(<CashTotalsPage />);
+    fireEvent.click(screen.getByRole("button", { name: /Ver detalle del/ }));
+    expect(screen.getByRole("dialog", { name: /Detalle del/ })).toBeInTheDocument();
+    expect(screen.getByText("Neto total del día")).toBeInTheDocument();
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cerrar" }));
+    fireEvent.change(screen.getByLabelText("Mes de referencia"), { target: { value: "" } });
+    expect(screen.getByRole("alert")).toHaveTextContent("Seleccioná una fecha");
+    expect(reportState.calls).toHaveBeenLastCalledWith(null, expect.any(String), expect.any(String));
+    expect(screen.queryByText("Total vendido")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Mes actual" }));
+    expect(reportState.calls).toHaveBeenLastCalledWith("company-1", expect.any(String), expect.any(String));
   });
 
   it("uses the canonical data table for the daily breakdown", () => {

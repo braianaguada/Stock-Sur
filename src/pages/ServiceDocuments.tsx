@@ -701,7 +701,7 @@ export default function ServiceDocumentsPage() {
         />
 
         <FilterToolbar>
-          <div className="w-full md:max-w-sm"><ClearableSearchInput placeholder="Buscar cliente, numero o referencia..." value={search} onValueChange={setSearch} /></div>
+          <div className="w-full md:max-w-sm"><ClearableSearchInput aria-label="Buscar presupuestos de servicio" placeholder="Buscar cliente, número o referencia…" value={search} onValueChange={setSearch} /></div>
           <div className="w-full md:w-56">
             <Select value={status} onValueChange={(value) => {
               const next = new URLSearchParams(searchParams);
@@ -721,7 +721,7 @@ export default function ServiceDocumentsPage() {
           </div>
           <div className="w-full md:w-56">
             <Select value={customerFilter} onValueChange={setCustomerFilter}>
-              <SelectTrigger><SelectValue placeholder="Cliente" /></SelectTrigger>
+              <SelectTrigger aria-label="Cliente"><SelectValue placeholder="Cliente" /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="ALL">Todos los clientes</SelectItem>
                 {customers.map((customer) => (
@@ -732,6 +732,7 @@ export default function ServiceDocumentsPage() {
               </SelectContent>
             </Select>
           </div>
+        {(search.trim() || status !== "ALL" || customerFilter !== "ALL") ? <Button type="button" variant="ghost" onClick={() => { setSearch(""); setCustomerFilter("ALL"); const next = new URLSearchParams(searchParams); next.delete("status"); setSearchParams(next, { replace: true }); }}>Limpiar filtros</Button> : null}
         </FilterToolbar>
 
         <Card className="min-w-0 border-0 bg-transparent shadow-none md:border md:border-border/70 md:bg-card">

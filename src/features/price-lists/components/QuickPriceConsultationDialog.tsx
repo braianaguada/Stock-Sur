@@ -1,14 +1,9 @@
 import { useMemo, useState } from "react";
-import { Search } from "lucide-react";
+import { EntityDialog } from "@/components/common/EntityDialog";
+import { ClearableSearchInput } from "@/components/common/ClearableSearchInput";
+import { DataState } from "@/components/common/DataState";
 import { StatusBadge } from "@/components/common/VisualSystem";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { StockBadge } from "@/features/price-lists/components/StockBadge";
 import type { PriceListProductRow, PriceListSummary } from "@/features/price-lists/types";
@@ -22,6 +17,8 @@ const RESULT_LIMIT = 30;
 type QuickPriceConsultationDialogProps = {
   open: boolean;
   isLoading?: boolean;
+  listsError?: string | null;
+  onRetryLists?: () => void;
   searchValue?: string;
   onSearchChange?: (value: string) => void;
   resultsLoading?: boolean;
@@ -42,6 +39,8 @@ type QuickPriceConsultationDialogProps = {
 export function QuickPriceConsultationDialog({
   open,
   isLoading = false,
+  listsError,
+  onRetryLists,
   searchValue,
   onSearchChange,
   resultsLoading = false,
@@ -72,25 +71,18 @@ export function QuickPriceConsultationDialog({
   );
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent aria-describedby={undefined} variant="form" className="sm:max-w-3xl">
-        <DialogHeader>
-          <DialogTitle>Consulta rápida de precios</DialogTitle>
-        </DialogHeader>
-
-        {isLoading ? (
-          <div className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">
-            Cargando listas y productos...
-          </div>
+    <EntityDialog open={open} onOpenChange={onOpenChange} title="Consulta rápida de precios"
+      description="Buscá productos, verificá existencias y el precio final de la lista elegida."
+      mobileFullScreen contentClassName="sm:max-w-3xl" footer={<Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cerrar</Button>}>
+        {listsError ? <DataState variant="error" title="No se pudieron cargar las listas" description={listsError} actionLabel={onRetryLists ? "Reintentar" : undefined} onAction={onRetryLists} /> : isLoading ? (
+          <DataState variant="loading" title="Cargando listas de precios" />
         ) : priceLists.length === 0 ? (
-          <div className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">
-            Primero necesitás crear una lista de precios.
-          </div>
+          <DataState variant="empty" title="No hay listas de precios disponibles" description="Creá una lista de precios o consultá tus permisos." />
         ) : (
           <div className="space-y-4">
             <div className="grid gap-3 sm:grid-cols-[minmax(0,220px)_1fr]">
-              <Select value={selectedListId ?? undefined} onValueChange={onSelectedListIdChange}>
-                <SelectTrigger aria-label="Lista para consultar">
+              <div className="space-y-1 min-w-0"><label className="text-xs font-medium" htmlFor="quick-list">Lista</label><Select value={selectedListId ?? undefined} onValueChange={onSelectedListIdChange}>
+                <SelectTrigger id="quick-list" aria-label="Lista para consultar">
                   <SelectValue placeholder="Elegir lista" />
                 </SelectTrigger>
                 <SelectContent>
@@ -98,21 +90,15 @@ export function QuickPriceConsultationDialog({
                     <SelectItem key={priceList.id} value={priceList.id}>{priceList.name}</SelectItem>
                   ))}
                 </SelectContent>
-              </Select>
-              <div className="relative">
-                <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  autoFocus
-                  value={search}
-                  onChange={(event) => setSearch(event.target.value)}
-                  placeholder="Código, nombre, marca, modelo o atributo..."
-                  className="pl-9"
-                  aria-label="Buscar producto para consultar"
-                />
+              </Select></div>
+              <div className="min-w-0 space-y-1">
+                <label className="text-xs font-medium" htmlFor="quick-product-search">Producto</label>
+                <ClearableSearchInput id="quick-product-search" value={search} onValueChange={setSearch}
+                  placeholder="Código, nombre, marca o modelo" aria-label="Buscar producto para consultar" />
               </div>
             </div>
 
-            {resultsError ? (
+            {resultsError && !resultsLoading ? (
               <div role="alert" className="space-y-2 text-sm text-destructive">
                 <p>{resultsError}</p>
                 <Button type="button" variant="outline" onClick={onRetry}>Reintentar</Button>
@@ -128,7 +114,8 @@ export function QuickPriceConsultationDialog({
                 No hay productos que coincidan en esta lista.
               </div>
             ) : (
-              <div className="max-h-[55vh] space-y-2 overflow-y-auto pr-1" aria-label="Resultados de precios">
+              <div className="space-y-2" aria-label="Resultados de precios">
+                <p role="status" className="text-xs text-muted-foreground">{matchingProducts.length} resultado{matchingProducts.length === 1 ? "" : "s"} en esta página</p>
                 {matchingProducts.map((product) => {
                   const operationalPrice = getOperationalPrice({
                     calculatedPrice: product.calculated_price,
@@ -138,20 +125,20 @@ export function QuickPriceConsultationDialog({
                   });
 
                   return (
-                    <div key={product.item_id} className="grid gap-3 rounded-xl border p-3 sm:grid-cols-[1fr_auto_auto] sm:items-center">
-                      <div className="min-w-0">
-                        <p className="truncate font-semibold">{product.name}</p>
-                        <p className="truncate text-xs text-muted-foreground">
-                          {product.sku || "Sin código"}{product.brand ? ` · ${product.brand}` : ""}{product.model ? ` · ${product.model}` : ""}
+                    <div key={product.item_id} className="grid grid-cols-2 gap-3 rounded-lg border bg-card p-3 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-center">
+                      <div className="min-w-0 col-span-2 sm:col-span-1">
+                        <p className="break-words font-semibold">{product.name}</p>
+                        <p className="break-words text-xs text-muted-foreground">
+                          {product.sku || "Sin código"}{product.brand ? ` · ${product.brand}` : ""}{product.model ? ` · ${product.model}` : ""}{product.unit ? ` · ${product.unit}` : ""}
                         </p>
                       </div>
-                      <div className="flex items-center gap-2 sm:justify-end">
-                        <StockBadge total={stockByItemId.get(product.item_id)} />
+                      <div className="flex flex-wrap items-center gap-2 sm:justify-end">
+                        <span className="text-xs text-muted-foreground">Stock</span><StockBadge total={stockByItemId.get(product.item_id)} />
                         {product.needs_recalculation ? <StatusBadge tone="warning">Recalcular</StatusBadge> : null}
                       </div>
-                      <div className="sm:min-w-32 sm:text-right">
-                        <p className="font-mono text-lg font-bold">${formatMoney(operationalPrice.price)}</p>
-                        <p className="text-[11px] text-muted-foreground">
+                      <div className="min-w-0 text-right sm:min-w-32">
+                        <p className="break-words tabular-nums text-lg font-semibold">${formatMoney(operationalPrice.price)}</p>
+                        <p className="text-xs text-muted-foreground">
                           {operationalPrice.source === "PRODUCT_OVERRIDE" ? "Personalizado" : "Precio de lista"}
                         </p>
                       </div>
@@ -165,18 +152,14 @@ export function QuickPriceConsultationDialog({
             )}
 
             {onPageChange && normalizedSearch && !resultsError ? (
-              <div className="flex items-center justify-between gap-2" aria-label="Paginas de precios">
+              <div className="sticky bottom-0 flex items-center justify-between gap-2 bg-background py-2 border-t" aria-label="Páginas de precios">
                 <Button type="button" variant="outline" disabled={page <= 1 || resultsLoading} onClick={() => onPageChange(page - 1)}>Anterior</Button>
-                <span className="text-sm">Pagina {page}</span>
+                <span className="text-sm">Página {page}</span>
                 <Button type="button" variant="outline" disabled={!hasMore || resultsLoading} onClick={() => onPageChange(page + 1)}>Siguiente</Button>
               </div>
             ) : null}
-            <div className="flex justify-end">
-              <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cerrar</Button>
-            </div>
           </div>
         )}
-      </DialogContent>
-    </Dialog>
+    </EntityDialog>
   );
 }

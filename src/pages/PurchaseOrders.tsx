@@ -1,8 +1,9 @@
+import { ClearableSearchInput } from "@/components/common/ClearableSearchInput";
 import { isOneOf, tablePreferenceScope, useScopedTablePreference } from "@/hooks/useScopedTablePreference";
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { ColumnDef } from "@tanstack/react-table";
-import { Eye, Search, Send, ShoppingCart, Trash2, XCircle } from "lucide-react";
+import { Eye, Send, ShoppingCart, Trash2, XCircle } from "lucide-react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { AppLayout } from "@/components/AppLayout";
 import { CompanyAccessNotice } from "@/components/common/CompanyAccessNotice";
@@ -215,10 +216,7 @@ export default function PurchaseOrders() {
         />
         <div className="rounded-xl border border-border/70 p-4"><PrintModelButton key={companyId} /></div>
         <FilterToolbar>
-          <div className="relative w-full md:max-w-sm">
-            <Search aria-hidden="true" className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input aria-label="Buscar órdenes de compra" className="pl-9" placeholder="Buscar por número o proveedor" value={search} onChange={(event) => setSearch(event.target.value)} />
-          </div>
+          <div className="w-full md:max-w-sm"><ClearableSearchInput aria-label="Buscar órdenes de compra" placeholder="Buscar número o proveedor…" value={search} onValueChange={setSearch} /></div>
           <Select value={status} onValueChange={(value) => setStatus(value as PurchaseOrderStatus | "ALL")}>
             <SelectTrigger aria-label="Filtrar órdenes por estado" className="w-full md:w-52"><SelectValue /></SelectTrigger>
             <SelectContent>
@@ -226,6 +224,7 @@ export default function PurchaseOrders() {
               {Object.entries(PURCHASE_ORDER_STATUS_LABELS).map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}
             </SelectContent>
           </Select>
+        {(search.trim() || status !== "ALL") ? <Button type="button" variant="ghost" onClick={() => { setSearch(""); setStatus("ALL"); }}>Limpiar filtros</Button> : null}
         </FilterToolbar>
 
         <Card className="min-w-0 border-0 bg-transparent shadow-none md:border md:border-border/70 md:bg-card">
