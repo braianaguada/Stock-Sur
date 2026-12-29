@@ -18,3 +18,5 @@ El cliente conserva el intento pendiente entre pestañas y sesiones del mismo na
 ## Prueba SQL sintética
 
 `qa-fixtures/atomic-item-creation-probe.mjs` usa PGlite instalado aparte, con tablas y triggers mínimos. Ejecutar desde la raíz con `PGLITE_MODULE=/ruta/a/@electric-sql/pglite/dist/index.js node qa-fixtures/atomic-item-creation-probe.mjs`. Verifica fórmula, particular, alias y stock; reintento; rechazo de payload distinto; rollback; permisos y aislamiento simulados. **No sustituye** la prueba de la base real ni prueba concurrencia real.
+
+La conciliación real de staging detectó la migración FIFO histórica 20261027120000, que restringe INSERT en stock_movements.id para usuarios autenticados. Se agrega register_item_stock_entry_atomic para guardar la entrada de ficha con ID repetible, permisos de empresa y triggers FIFO, sin reampliar privilegios ni inventar costo de compra. Probar acceso y replay con rol authenticated.

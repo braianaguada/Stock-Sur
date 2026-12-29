@@ -3132,6 +3132,10 @@ export type Database = {
           unit: string
         }[]
       }
+      register_item_stock_entry_atomic: {
+        Args: { p_company_id: string; p_item_id: string; p_operation_id: string; p_quantity: number }
+        Returns: Database["public"]["Tables"]["stock_movements"]["Row"]
+      }
       create_item_complete: {
         Args: {
           p_company_id: string

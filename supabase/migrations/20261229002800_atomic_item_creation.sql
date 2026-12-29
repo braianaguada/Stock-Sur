@@ -43,9 +43,9 @@ declare
   v_entry record;
 begin
   if v_actor is null
-     or not public.is_company_member(v_actor,p_company_id)
-     or not public.has_company_permission(v_actor,p_company_id,'stock.edit')
-     or not public.has_company_permission(v_actor,p_company_id,'stock.view')
+     or not coalesce(public.is_company_member(v_actor,p_company_id),false)
+     or not coalesce(public.has_company_permission(v_actor,p_company_id,'stock.edit'),false)
+     or not coalesce(public.has_company_permission(v_actor,p_company_id,'stock.view'),false)
      or not exists(select 1 from public.companies where id=p_company_id and status='ACTIVE')
   then raise exception 'Sin permiso para crear ítems en esta empresa' using errcode='42501'; end if;
 
@@ -57,7 +57,7 @@ begin
   then raise exception 'Datos de alta inválidos' using errcode='22023'; end if;
 
   if (p_cost is not null or p_prices <> '{}'::jsonb)
-    and not public.has_company_permission(v_actor,p_company_id,'price_lists.edit')
+    and not coalesce(public.has_company_permission(v_actor,p_company_id,'price_lists.edit'),false)
   then raise exception 'Sin permiso para editar precios en esta empresa' using errcode='42501'; end if;
 
   v_request := jsonb_build_object('item',p_item,'cost',p_cost,'stock',p_initial_stock,'aliases',p_aliases,'prices',p_prices);
