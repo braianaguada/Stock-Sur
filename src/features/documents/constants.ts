@@ -3,7 +3,7 @@ import type { CustomerKind, DocStatus, DocType, InternalRemitoType, LineDraft, L
 export const DOC_LABEL: Record<DocType, string> = {
   PRESUPUESTO: "Presupuesto",
   REMITO: "Remito",
-  REMITO_DEVOLUCION: "Devolucion de remito",
+  REMITO_DEVOLUCION: "Devolución de remito",
 };
 
 export const STATUS_LABEL: Record<DocStatus, string> = {
@@ -21,7 +21,7 @@ export const DOCUMENT_STATUS_TONE = {
 
 export const CUSTOMER_KIND_LABEL: Record<CustomerKind, string> = {
   GENERAL: "Cliente general",
-  INTERNO: "Personal / tecnico interno",
+  INTERNO: "Personal / técnico interno",
   EMPRESA: "Empresa",
 };
 
@@ -32,7 +32,7 @@ export const INTERNAL_REMITO_LABEL: Record<InternalRemitoType, string> = {
 };
 
 export const PRICING_MODE_LABEL: Record<LinePricingMode, string> = {
-  LIST_PRICE: "Precio lista",
+  LIST_PRICE: "Precio de lista",
   MANUAL_MARGIN: "Margen manual",
   MANUAL_PRICE: "Precio manual",
 };

@@ -19,7 +19,7 @@ let conversionArgs=null,target=null,targetLines=[];
 async function mockContext(browser,variant){
  stored=null;savedLines=[];savedRequests=[];writeResources=[];conversionArgs=null;target=null;targetLines=[];
  const context=await browser.newContext({viewport:{width:variant.width,height:variant.height},isMobile:variant.isMobile??false,hasTouch:variant.hasTouch??false});
- await context.addInitScript(s=>{window.print=()=>{window.__qaPrintCalled=true;};if(!sessionStorage.getItem('ux-qa-seeded')){localStorage.setItem('sb-stock-sur-tests-auth-token',JSON.stringify(s));sessionStorage.setItem('ux-qa-seeded','yes')}},session);
+ await context.addInitScript(s=>{window.print=()=>{window.__qaPrintCalled=true;};if(window.top!==window)return;if(!sessionStorage.getItem('ux-qa-seeded')){localStorage.setItem('sb-stock-sur-tests-auth-token',JSON.stringify(s));sessionStorage.setItem('ux-qa-seeded','yes')}},session);
  await context.route('**/*',async route=>{
   const r=route.request(),u=new URL(r.url());if(u.hostname==='127.0.0.1')return route.continue();
   if(u.hostname!=='stock-sur-tests.invalid')return route.abort();
@@ -37,6 +37,7 @@ async function mockContext(browser,variant){
    case 'suppliers':payload=[{id:'supplier-demo',company_id:company,name:'Proveedor Demo',is_active:true}];break;
    case 'price_lists':payload=[{id:listId,name:'Principal',flete_pct:10,utilidad_pct:55,impuesto_pct:21,round_mode:'none',round_to:null}];break;
    case 'price_list_items':payload=[{item_id:item.id,is_active:true,base_cost:10000,calculated_price:19900,flete_pct:10,utilidad_pct:55,impuesto_pct:21,final_price_override:null,manual_price_enabled:false}];break;
+   case 'get_remito_workflow_capability':payload={version:1,can_create:true,can_edit:true,can_issue:true,can_annul:true,can_refund:true};break;
    case 'list_document_salespeople':case 'documents_page_cash_usage':payload=[];break;
    case 'list_documents_page':payload={rows:stored?(target?[target,stored]:[stored]):[],total:stored?(target?2:1):0,page:1};break;
    case 'save_document_draft_atomic':{
@@ -73,9 +74,7 @@ const assert=require('node:assert/strict');
  await new Promise(r=>server.listen(4200,'127.0.0.1',r));
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH??'/tmp/chromium',headless:true,args:['--no-sandbox']});
  const ctx=await mockContext(browser,variants.desktop);const page=await ctx.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error' && /TypeError|ReferenceError|Minified React/.test(m.text()))errors.push(m.text())});
- await page.goto(origin+'/documents',{waitUntil:'domcontentloaded'});
- await page.getByRole('button',{name:'Presupuesto rápido'}).waitFor({timeout:12000});
- await page.getByRole('button',{name:'Presupuesto rápido'}).click();
+ await page.goto(origin+'/documents?new=quick-budget',{waitUntil:'domcontentloaded'});
  await page.getByPlaceholder('Escribí el producto a cotizar').fill('Equipo de internet QA');
  await page.getByRole('button',{name:'Agregar línea manual'}).click();
  await page.getByRole('spinbutton',{name:'Cantidad línea manual 1'}).fill('2');
@@ -85,6 +84,7 @@ const assert=require('node:assert/strict');
  assert.equal(stored.status,'ENVIADO');
  const originalLines=JSON.stringify(savedLines);
  await page.reload({waitUntil:'domcontentloaded'});
+ await page.getByRole('button',{name:'Volver',exact:true}).click();
  await page.locator('button[aria-label="Más acciones"]:visible').first().waitFor({timeout:10000});
  await page.locator('button[aria-label="Más acciones"]:visible').first().click();
  await page.getByRole('button',{name:'Aprobar y crear remito'}).click();

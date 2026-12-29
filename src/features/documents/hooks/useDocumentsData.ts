@@ -50,18 +50,16 @@ export function useDocumentsData({
   currentCompanyId,
 }: UseDocumentsDataParams) {
   const trimmedSearch = search.trim();
-  const { data: customers = [] } = useQuery({
+  const { data: customers = [], error: customersError, refetch: refetchCustomers } = useQuery({
     queryKey: queryKeys.documents.customers(currentCompanyId),
     enabled: Boolean(currentCompanyId),
     queryFn: async () => {
-      const { data, error } = await supabase
+      return fetchAllPages(() => supabase
         .from("customers")
         .select("id, name, cuit, phone, account_due_days")
         .eq("company_id", currentCompanyId!)
         .eq("is_occasional", false)
-        .order("name");
-      if (error) throw error;
-      return data ?? [];
+        .order("name").order("id"));
     },
   });
 
@@ -75,17 +73,16 @@ export function useDocumentsData({
     },
   });
 
-  const { data: allTechnicians = [] } = useQuery({
+  const { data: allTechnicians = [], error: techniciansError, refetch: refetchTechnicians } = useQuery({
     queryKey: queryKeys.documents.technicians(currentCompanyId),
     enabled: Boolean(currentCompanyId),
     queryFn: async () => {
-      const { data, error } = await supabase
+      const data = await fetchAllPages(() => supabase
         .from("technicians")
         .select("*")
         .eq("company_id", currentCompanyId!)
-        .order("name");
-      if (error) throw error;
-      return (data ?? []).map((technician) => ({ ...technician, is_active: technician.is_active ?? true }));
+        .order("name").order("id"));
+      return data.map((technician) => ({ ...technician, is_active: technician.is_active ?? true }));
     },
   });
   const technicians = useMemo(
@@ -93,18 +90,16 @@ export function useDocumentsData({
     [allTechnicians],
   );
 
-  const { data: serviceOptions = [] } = useQuery({
+  const { data: serviceOptions = [], error: servicesError, refetch: refetchServices } = useQuery({
     queryKey: ["documents", "service-options", currentCompanyId],
     enabled: Boolean(currentCompanyId) && (editorOpen || Boolean(selectedDocId)),
     queryFn: async () => {
-      const { data, error } = await supabase
+      const data = await fetchAllPages(() => supabase
         .from("service_job_services")
         .select("id, title, status, job_id, service_jobs(id, title, customer_id, customers(id, name))")
         .eq("company_id", currentCompanyId!)
-        .order("updated_at", { ascending: false })
-        .limit(300);
-      if (error) throw error;
-      return (data ?? []).map((service) => {
+        .order("updated_at", { ascending: false }).order("id"));
+      return data.map((service) => {
         const job = Array.isArray(service.service_jobs) ? service.service_jobs[0] : service.service_jobs;
         const customer = Array.isArray(job?.customers) ? job?.customers[0] : job?.customers;
         return {
@@ -432,6 +427,8 @@ export function useDocumentsData({
 
   return {
     customers,
+    recipientDataError: customersError ?? techniciansError ?? servicesError,
+    refetchRecipients: () => Promise.all([refetchCustomers(),refetchTechnicians(),refetchServices()]),
     technicians,
     salespeople,
     allTechnicians,

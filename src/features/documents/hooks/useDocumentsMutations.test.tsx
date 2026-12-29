@@ -125,6 +125,22 @@ const basePriceRow: PriceListItemRow = {
 };
 
 describe("document submission intents", () => {
+  it("requires explicit per-line review even if changed catalog prices cancel out to the same total",async()=>{
+    vi.mocked(supabase.rpc).mockReset();
+    const second={...baseLine,item_id:"item-2",quantity:1,unit_price:200,suggested_unit_price:200};
+    const first={...baseLine,quantity:1,unit_price:100,suggested_unit_price:100};
+    const {result}=renderHook(()=>useDocumentsMutations({currentCompanyId:"company-1",userId:"user-1",documents:[],customers:[],technicians:[],serviceOptions:[],lines:[first,second],draftForm:baseDraftForm,totalDraft:300,editingDocId:null,priceByItem:new Map([["item-1",200],["item-2",100]]),priceListItemByItemId:new Map([["item-1",{...basePriceRow,calculated_price:200}],["item-2",{...basePriceRow,item_id:"item-2",calculated_price:100}]]),resetDraftForm:vi.fn(),setDialogOpen:vi.fn(),toast:vi.fn()}));
+    await expect(result.current.upsertDraftMutation.mutateAsync("SAVE_DRAFT")).rejects.toThrow(/Cambió el precio/);
+    expect(supabase.rpc).not.toHaveBeenCalled();
+  });
+
+  it("emits an existing budget draft only after saving its exact ID and preserves its POS",async()=>{
+    vi.mocked(supabase.rpc).mockReset().mockResolvedValueOnce({data:"draft-existing",error:null,count:null,status:200,statusText:"OK"}).mockResolvedValueOnce({data:null,error:null,count:null,status:200,statusText:"OK"});
+    const {result}=renderHook(()=>useDocumentsMutations({currentCompanyId:"company-1",defaultPointOfSale:1,userId:"user-1",documents:[{id:"draft-existing",doc_type:"PRESUPUESTO",status:"BORRADOR"} as DocRow],customers:[],technicians:[],serviceOptions:[],lines:[baseLine],draftForm:{...baseDraftForm,point_of_sale:7},totalDraft:2512.7,editingDocId:"draft-existing",priceByItem:new Map([["item-1",1256.35]]),priceListItemByItemId:new Map([["item-1",basePriceRow]]),resetDraftForm:vi.fn(),setDialogOpen:vi.fn(),toast:vi.fn()}));
+    await result.current.upsertDraftMutation.mutateAsync("SEND_BUDGET");
+    expect(supabase.rpc).toHaveBeenNthCalledWith(1,"save_document_draft_atomic",expect.objectContaining({p_document_id:"draft-existing",p_header:expect.objectContaining({point_of_sale:7,total:2512.7})}));
+    expect(supabase.rpc).toHaveBeenNthCalledWith(2,"transition_document_status",{p_document_id:"draft-existing",p_target_status:"ENVIADO"});
+  });
   it("sends the saved commercial snapshot even after the product was renamed", async () => {
     vi.mocked(supabase.rpc).mockReset().mockResolvedValueOnce({ data: "doc-1", error: null, count: null, status: 200, statusText: "OK" });
     const line = { ...baseLine, sku_snapshot: "OLD", description: "Descripción original" };

@@ -1,5 +1,5 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
@@ -36,10 +36,10 @@ import { openPrintWindow, requestPrintWhenReady, writePrintWindow } from "@/lib/
 import { fetchAllPages } from "@/lib/supabase-pagination";
 import { usePdfDownloadFeedback } from "@/components/common/PdfDownloadFeedback";
 import { savePrintHtmlAsPdf } from "@/lib/pdf-download";
-import { Copy, Link2, MessageCircle, Plus, Unlink } from "lucide-react";
+import { Copy, Link2, MessageCircle, Plus, Unlink, PackageCheck, Truck } from "lucide-react";
 import { PageContainer, PageHeader } from "@/components/ui/page";
 import { EMPTY_LINE } from "@/features/documents/constants";
-import { validateManualLineCatalogLink, quotedLinesTotal } from "@/features/documents/lib/manual-budget-lines";
+import { validateManualLineCatalogLink, quotedLinesTotal, quotedLineTotal } from "@/features/documents/lib/manual-budget-lines";
 import { fetchBudgetConversionLines, type BudgetConversionLine } from "@/features/documents/lib/budget-conversion-links";
 import { BudgetConversionDialog } from "@/features/documents/components/BudgetConversionDialog";
 import { invalidateDocumentQueries, invalidateStockQueries } from "@/lib/invalidate";
@@ -57,6 +57,10 @@ import { useDocumentsData } from "@/features/documents/hooks/useDocumentsData";
 import { useDocumentDraftLoader } from "@/features/documents/hooks/useDocumentDraftLoader";
 import { useDocumentsMutations } from "@/features/documents/hooks/useDocumentsMutations";
 import { buildDocumentLineFromItem } from "@/features/documents/lib/buildDocumentLineFromItem";
+import { inspectDraftPricing, applyDraftPriceChoice, hasVerifiedCatalogPrice } from "@/features/documents/lib/draft-price-review";
+import { splitDocumentIncludedVat } from "@/features/documents/lib/included-vat";
+import { customerPaymentTerms } from "@/features/documents/lib/payment-terms";
+import { businessDateFromTimestamp } from "@/lib/formatters";
 import { mergeComboDocumentLines } from "@/features/documents/lib/mergeComboDocumentLines";
 import { DUPLICATE_DOCUMENT_CONFIRMATION } from "@/features/documents/lib/duplicate";
 import { buildDocumentPrintHtml } from "@/features/documents/print";
@@ -73,9 +77,8 @@ import type {
   DocumentShareLink,
   InternalRemitoType,
   LineDraft,
-  PriceListItemRow,
 } from "@/features/documents/types";
-import { formatNumber } from "@/features/documents/utils";
+import { buildDocumentCustomerSnapshot, formatNumber } from "@/features/documents/utils";
 import { buildComboLines } from "@/features/combos/lib/buildComboLines";
 import { roundPrice } from "@/features/pricing/rounding";
 import { buildWhatsAppUrl } from "@/features/services/share";
@@ -241,6 +244,8 @@ export default function DocumentsPage() {
     buildEmptyDocumentForm(defaultPointOfSale),
   );
   const [lines, setLines] = useState<LineDraft[]>([]);
+  const [draftVatDisplay, setDraftVatDisplay] = useState<DocumentVatDisplay>("detailed");
+  const [remitoPurposeOpen, setRemitoPurposeOpen] = useState(false);
   const [manualListSelected, setManualListSelected] = useState(false);
   const [draftCompanyId, setDraftCompanyId] = useState<string | null>(null);
   const [conversionCandidate, setConversionCandidate] = useState<{ companyId: string; document: DocRow; lines: BudgetConversionLine[] } | null>(null);
@@ -248,6 +253,8 @@ export default function DocumentsPage() {
 
   const {
     customers,
+    recipientDataError,
+    refetchRecipients,
     technicians,
     salespeople,
     allTechnicians,
@@ -311,26 +318,40 @@ export default function DocumentsPage() {
   }, [documentsById, editingDocId]);
   const itemsById = useMemo(() => new Map(items.map((item) => [item.id, item])), [items]);
   const combosById = useMemo(() => new Map(combos.map((combo) => [combo.id, combo])), [combos]);
-  const totalDraft = useMemo(
-    () => lines.some(line => !line.item_id)
-      ? quotedLinesTotal(lines)
-      : lines.reduce((accumulator, line) => accumulator + line.quantity * line.unit_price, 0),
-    [lines],
-  );
-  const applyRounding = useCallback(
-    (price: number) => {
-      const selectedPriceList = priceLists.find((priceList) => priceList.id === draftForm.price_list_id) ?? null;
-      let nextPrice = price;
-      if (selectedPriceList && selectedPriceList.round_mode !== "none") {
-        if (selectedPriceList.round_mode === "integer") nextPrice = Math.round(price);
-        if (selectedPriceList.round_mode === "tens") nextPrice = Math.round(price / 10) * 10;
-        if (selectedPriceList.round_mode === "hundreds") nextPrice = Math.round(price / 100) * 100;
-        if (selectedPriceList.round_mode === "x99") nextPrice = Math.floor(price / 100) * 100 + 99;
-      }
-      return roundPrice(nextPrice, priceRoundingConfig);
+  const totalDraft = useMemo(() => quotedLinesTotal(lines), [lines]);
+  // All operational prices use the same company rounding as Ítems, Precios and the quick-price tool.
+  const applyRounding = useCallback((price: number) => roundPrice(price, priceRoundingConfig), [priceRoundingConfig]);
+  const itemsQueryKey = queryKeys.documents.items(currentCompany?.id ?? null);
+  const listsQueryKey = queryKeys.documents.priceLists(currentCompany?.id ?? null);
+  const pricesQueryKey = queryKeys.documents.priceListItems(currentCompany?.id ?? null, draftForm.price_list_id);
+  const itemsQueryState = queryClient.getQueryState(itemsQueryKey);
+  const listsQueryState = queryClient.getQueryState(listsQueryKey);
+  const pricesQueryState = queryClient.getQueryState(pricesQueryKey);
+  const draftPriceReview = useMemo(() => inspectDraftPricing({
+    lines, items: itemsById, prices: priceListItemByItemId, rounding: priceRoundingConfig,
+    ready: itemsQueryState?.status === "success" && itemsQueryState?.fetchStatus === "idle" && pricesQueryState?.status === "success" && pricesQueryState?.fetchStatus === "idle",
+  }), [lines, itemsById, priceListItemByItemId, priceRoundingConfig, itemsQueryState?.status, itemsQueryState?.fetchStatus, pricesQueryState?.status, pricesQueryState?.fetchStatus]);
+  const priceReviewUnresolved = draftPriceReview.changes.length > 0 || draftPriceReview.blocked.length > 0;
+  const internalMaterialCapability = useQuery({
+    queryKey: ["internal-material-capability", workflowCompany, scope],
+    enabled: Boolean(workflowCompany && canCreateDocumentDraft(roles)),
+    retry: false,
+    queryFn: async () => {
+      const { data, error } = await (supabase.rpc as unknown as (name: string, args: { p_company_id: string }) => PromiseLike<{data: unknown;error: unknown}>)("get_internal_material_capability", { p_company_id: workflowCompany! });
+      if (error) throw error;
+      if (!data || typeof data !== "object" || !("can_create" in data)) throw new Error("No se pudo verificar la capacidad de retiro interno.");
+      return data as {can_read:boolean;can_create:boolean;can_edit:boolean;can_issue:boolean;can_link:boolean};
     },
-    [draftForm.price_list_id, priceLists, priceRoundingConfig],
-  );
+  });
+  const canStartInternalWithdrawal = Boolean(workflowCompany && canCreateDocumentDraft(roles) && internalMaterialCapability.data?.can_create === true && !internalMaterialCapability.error);
+  const startInternalWithdrawal = () => {
+    if (!canStartInternalWithdrawal || !isCurrentWorkflow()) return;
+    setRemitoPurposeOpen(false);
+    setDialogOpen(false);
+    setDetailOpen(false);
+    setSearchParams(old => { const next = new URLSearchParams(old); ["document_id","return_origin","return_id","return_request","internal_document_id"].forEach(key => next.delete(key)); next.set("new","internal-withdrawal"); next.set("request_id",crypto.randomUUID()); return next; });
+  };
+
   useEffect(() => {
     if (!isLoading && !documentsError && documentsPagination.page !== documentsPage) {
       setDocumentsPage(documentsPagination.page);
@@ -380,44 +401,11 @@ export default function DocumentsPage() {
   }, [dialogOpen, editingDocId, manualListSelected, draftForm.price_list_id, priceLists]);
 
 
-  const syncLineWithPriceList = useCallback(
-    (
-      line: LineDraft,
-      priceListRow: PriceListItemRow | undefined,
-      forceListPrice = false,
-    ): LineDraft => {
-      if (!priceListRow) return line;
-      const item = itemsById.get(priceListRow.item_id);
-      if (!item) return line;
-
-      return buildDocumentLineFromItem({
-        item,
-        quantity: line.quantity,
-        currentLine: line,
-        priceListRow,
-        priceByItem,
-        applyRounding: (price) => roundPrice(price, priceRoundingConfig),
-        forceListPrice,
-      });
-    },
-    [itemsById, priceByItem, priceRoundingConfig],
-  );
-
-  useEffect(() => {
-    if (!draftForm.price_list_id) return;
-
-    setLines((previousLines) =>
-      previousLines.map((line) => {
-        if (!line.item_id) return line;
-        return syncLineWithPriceList(line, priceListItemByItemId.get(line.item_id));
-      }),
-    );
-  }, [draftForm.price_list_id, priceListItemByItemId, syncLineWithPriceList]);
-
   const resetDraftForm = useCallback(() => {
     setEditingDocId(null);
     setDraftCompanyId(null);
     setManualListSelected(false);
+    setDraftVatDisplay("detailed");
     setDraftForm(buildEmptyDocumentForm(defaultPointOfSale));
     setLines([]);
   }, [defaultPointOfSale]);
@@ -482,6 +470,7 @@ export default function DocumentsPage() {
       setEditingDocId(draft.editingDocId);
       setManualListSelected(draft.form.doc_type === "PRESUPUESTO" && !draft.form.price_list_id);
       setDraftForm(draft.form);
+      setDraftVatDisplay(readDocumentVatDisplay(currentCompany?.id, draft.editingDocId));
       setLines(draft.lines);
       setDetailOpen(false);
       setDialogOpen(true);
@@ -542,7 +531,7 @@ export default function DocumentsPage() {
   const prepareBudgetConversion = async (documentId: string) => {
     const companyId = currentCompany?.id;
     const source = documentsById.get(documentId);
-    if (!companyId || !source || !canCloneBudgetToRemito(roles) || conversionPreparing.current ||
+    if (!companyId || !source || !canCloneBudgetToRemito(roles) || !canCreateRemito || !isCurrentWorkflow() || conversionPreparing.current ||
       cloneAsRemitoMutation.isPending || conversionCandidate) return;
     conversionPreparing.current = true;
     try {
@@ -643,18 +632,21 @@ export default function DocumentsPage() {
           currentLine: draftLines[index],
           priceListRow: priceListItemByItemId.get(itemId),
           priceByItem,
-          applyRounding: (price) => roundPrice(price, priceRoundingConfig),
+          applyRounding,
           forceListPrice: true,
         })
       : buildDocumentLineFromItem({
           item,
           quantity: draftLines[index].quantity,
           currentLine: draftLines[index],
-          applyRounding: (price) => roundPrice(price, priceRoundingConfig),
+          applyRounding,
         });
   };
 
   const onAddItem = (itemId: string) => {
+    if (!draftForm.price_list_id || !itemsById.has(itemId) || (pricesQueryState?.status !== "success" || pricesQueryState?.fetchStatus !== "idle") || !hasVerifiedCatalogPrice(priceListItemByItemId.get(itemId))) {
+      toast({title:"Precio no confirmado", description:"Elegí una lista con precio disponible para este producto.", variant:"destructive"}); return;
+    }
     setLines((previous) => {
       const existingIndex = previous.findIndex((l) => l.item_id === itemId);
       if (existingIndex >= 0) {
@@ -679,7 +671,7 @@ export default function DocumentsPage() {
     const item = itemsById.get(itemId);
     const priceListRow = priceListItemByItemId.get(itemId);
     if (draftForm.doc_type !== "PRESUPUESTO" || !draftForm.price_list_id ||
-      !manualLine || manualLine.item_id || !item || !priceListRow) return false;
+      !manualLine || manualLine.item_id || !item || !priceListRow || pricesQueryState?.fetchStatus !== "idle" || !hasVerifiedCatalogPrice(priceListRow)) return false;
     try {
       validateManualLineCatalogLink(manualLine, item.unit);
       const linked = buildDocumentLineFromItem({
@@ -711,6 +703,9 @@ export default function DocumentsPage() {
     if (!combo || !combo.is_active || !Number.isFinite(quantity) || quantity <= 0) return;
     const comboLines = comboLinesByComboId.get(comboId) ?? [];
     if (comboLines.length === 0) return;
+    if (!draftForm.price_list_id || pricesQueryState?.fetchStatus !== "idle" || comboLines.some(line => !hasVerifiedCatalogPrice(priceListItemByItemId.get(line.item_id)) || !itemsById.has(line.item_id))) {
+      toast({title:"Combo incompleto en esta lista",description:"Verificá los precios de todos sus productos antes de agregarlo.",variant:"destructive"});return;
+    }
     const builtLines = buildComboLines({
       comboName: combo.name,
       lines: comboLines,
@@ -730,6 +725,9 @@ export default function DocumentsPage() {
 
     const hasLoadedLines = lines.some(line => Boolean(line.item_id));
 
+    if (hasLoadedLines && !priceListId) {
+      toast({title:"El documento contiene productos del catálogo",description:"Elegí otra lista o quitá explícitamente los productos vinculados antes de trabajar sin lista.",variant:"destructive"}); return;
+    }
     if (hasLoadedLines) {
       setPendingAction({ kind: "change-price-list", priceListId });
       return;
@@ -747,7 +745,7 @@ export default function DocumentsPage() {
             return {
               title: "Cambiar lista de precios",
               description:
-                `Se quitarán ${lines.filter(line => Boolean(line.item_id)).length} líneas de catálogo para evitar mezclar listas. Se conservarán ${lines.filter(line => !line.item_id).length} líneas manuales.`,
+                `Se conservarán todas las líneas y cantidades. Compararemos los precios de ${lines.filter(line => Boolean(line.item_id)).length} productos con la nueva lista; vos elegís conservar o actualizar los importes.`,
               confirmLabel: "Cambiar lista",
               tone: "warning",
             };
@@ -794,7 +792,6 @@ export default function DocumentsPage() {
       case "change-price-list":
         setManualListSelected(!action.priceListId);
         setDraftForm((previousForm) => ({ ...previousForm, price_list_id: action.priceListId }));
-        setLines(previous => previous.filter(line => !line.item_id));
         break;
       case "annul": {
         const doc = documentsById.get(action.documentId) ?? (selectedDocument?.id === action.documentId ? selectedDocument : null);
@@ -818,6 +815,27 @@ export default function DocumentsPage() {
 
   const removeLine = (index: number) => {
     setLines((previousLines) => previousLines.filter((_, lineIndex) => lineIndex !== index));
+  };
+
+  const buildDraftPreviewHtml = () => {
+    const existing = editingDocId ? documentsById.get(editingDocId) : null;
+    const selectedCustomer = customers.find(customer => customer.id === draftForm.customer_id) ?? null;
+    const snapshot = buildDocumentCustomerSnapshot({customerId:draftForm.customer_id,manualCustomerName:draftForm.customer_name,pickedCustomer:selectedCustomer,manualTaxId:draftForm.customer_tax_id,manualTaxCondition:draftForm.customer_tax_condition});
+    const document: DocRow = {
+      id: existing?.id ?? "", doc_type: draftForm.doc_type, status: "BORRADOR", point_of_sale: draftForm.point_of_sale,
+      document_number: null, issue_date: existing?.issue_date ?? businessDateFromTimestamp(new Date().toISOString()),
+      customer_id: snapshot.customer_id, customer_name: snapshot.customer_name, customer_tax_id: snapshot.customer_tax_id,
+      customer_tax_condition: snapshot.customer_tax_condition, customer_kind:draftForm.customer_kind,
+      internal_remito_type:draftForm.internal_remito_type || null, technician_id:draftForm.technician_id || null,
+      service_id:draftForm.service_id || null, payment_terms:customerPaymentTerms(selectedCustomer),
+      delivery_address:draftForm.delivery_address || null, salesperson:draftForm.salesperson || null,
+      valid_until:draftForm.valid_until || null, price_list_id:draftForm.price_list_id || null,
+      source_document_id:existing?.source_document_id ?? null, source_document_type:existing?.source_document_type ?? null,
+      source_document_number_snapshot:existing?.source_document_number_snapshot ?? null, external_invoice_number:null,
+      external_invoice_date:null,external_invoice_status:null,notes:draftForm.notes || null,
+      ...splitDocumentIncludedVat(totalDraft), created_at:existing?.created_at ?? new Date().toISOString(),
+    };
+    return buildDocumentPrintHtml({document,lines:lines.map((line,index)=>({line_order:index+1,sku_snapshot:line.sku_snapshot||null,description:line.description,unit:line.unit,quantity:line.quantity,unit_price:line.unit_price,line_total:quotedLineTotal(line)})),companySettings,technicianName:technicians.find(technician=>technician.id===draftForm.technician_id)?.name ?? null,vatDisplay:draftVatDisplay});
   };
 
   const resolvePrintRecipient = async (document: DocRow, companyId: string | undefined): Promise<DocRow> => {
@@ -1001,14 +1019,11 @@ export default function DocumentsPage() {
           onTabChange={(value)=>{if(value==="agenda")navigate("/documents/follow-up");}}
           actions={(
             <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap">
-              <Button data-ux-control="documents.new-budget" className="col-span-2 sm:col-auto" variant="outline" onClick={() => openCreateDialog("PRESUPUESTO", true)} disabled={!currentCompany || !canCreateDocumentDraft(roles)}>
-                <Plus className="h-4 w-4" /> Presupuesto rápido
-              </Button>
               <Button data-ux-control="documents.new-budget" variant="outline" onClick={() => openCreateDialog("PRESUPUESTO")} disabled={!currentCompany || !canCreateDocumentDraft(roles)}>
-                <Plus className="h-4 w-4" /> Presupuesto
+                <Plus className="h-4 w-4" /> Nuevo presupuesto
               </Button>
-              <Button data-ux-control="documents.new-remito" onClick={() => openCreateDialog("REMITO")} disabled={!currentCompany || !canCreateDocumentDraft(roles) || !canCreateRemito}>
-                <Plus className="h-4 w-4" /> Remito
+              <Button data-ux-control="documents.new-remito" onClick={() => setRemitoPurposeOpen(true)} disabled={!workflowCompany || !canCreateDocumentDraft(roles) || (!canCreateRemito && !canStartInternalWithdrawal)}>
+                <Plus className="h-4 w-4" /> Nuevo remito
               </Button>
             </div>
           )}
@@ -1084,7 +1099,7 @@ export default function DocumentsPage() {
           canPrintDocument={canPrintDocument(roles)}
           canEditDocumentDraft={canEditDocumentDraft(roles)}
           canIssueRemito={canIssueRemito(roles) && canIssueSafeRemito}
-          canCloneBudgetToRemito={canCloneBudgetToRemito(roles)}
+          canCloneBudgetToRemito={canCloneBudgetToRemito(roles) && canCreateRemito}
           canDuplicateDocument={canCreateDocumentDraft(roles)}
           canRegisterInCash={canRegisterInCash}
           canTransitionDocumentTo={(status) =>
@@ -1112,6 +1127,17 @@ export default function DocumentsPage() {
         </div>
       </PageContainer>
 
+      <Dialog open={remitoPurposeOpen} onOpenChange={setRemitoPurposeOpen}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader><DialogTitle>¿Qué tipo de remito necesitás?</DialogTitle><p className="text-sm text-muted-foreground">Elegí la finalidad antes de cargar productos.</p></DialogHeader>
+          <div className="grid gap-3">
+            <Button type="button" variant="outline" disabled={!canCreateRemito} className="h-auto items-start justify-start gap-3 whitespace-normal px-4 py-4 text-left" onClick={() => {setRemitoPurposeOpen(false);openCreateDialog("REMITO");}}><Truck className="mt-0.5 size-5 shrink-0" /><span><strong className="block">Entrega comercial</strong><span className="block text-xs font-normal text-muted-foreground">Cliente, catálogo y precios; al emitir se registra salida de stock.</span></span></Button>
+            <Button type="button" variant="outline" disabled={!canStartInternalWithdrawal} className="h-auto items-start justify-start gap-3 whitespace-normal px-4 py-4 text-left" onClick={startInternalWithdrawal}><PackageCheck className="mt-0.5 size-5 shrink-0" /><span><strong className="block">Retiro interno de materiales</strong><span className="block text-xs font-normal text-muted-foreground">Técnico y destino; sin precios, sin Caja ni cuenta corriente.</span>{!canStartInternalWithdrawal ? <span className="block text-xs text-muted-foreground">No disponible hasta verificar permiso y actualización.</span> : null}</span></Button>
+          </div>
+          <DialogFooter><Button variant="ghost" onClick={() => setRemitoPurposeOpen(false)}>Cancelar</Button></DialogFooter>
+        </DialogContent>
+      </Dialog>
+
       {dialogOpen ? (
         <Suspense fallback={<DocumentsDialogLoader />}>
           <DocumentsEditorDialog
@@ -1123,7 +1149,17 @@ export default function DocumentsPage() {
             lines={lines}
             setLines={setLines}
             totalDraft={totalDraft}
+            priceReview={draftPriceReview}
+            onPriceChoice={(choice) => setLines(previous => applyDraftPriceChoice(previous, draftPriceReview, choice, user?.id, new Date().toISOString()))}
+            priceDataLoading={Boolean(draftForm.price_list_id && (pricesQueryState?.fetchStatus === "fetching" || itemsQueryState?.fetchStatus === "fetching" || pricesQueryState?.status === "pending" || itemsQueryState?.status === "pending"))}
+            priceDataError={pricesQueryState?.error ?? itemsQueryState?.error ?? listsQueryState?.error}
+            onRetryPriceData={() => {void queryClient.invalidateQueries({queryKey:pricesQueryKey});void queryClient.invalidateQueries({queryKey:itemsQueryKey});void queryClient.invalidateQueries({queryKey:listsQueryKey});}}
+            vatDisplay={draftVatDisplay}
+            onVatDisplayChange={setDraftVatDisplay}
+            buildPreviewHtml={() => buildDraftPreviewHtml()}
             customers={customers}
+            recipientDataError={recipientDataError}
+            onRetryRecipients={()=>void refetchRecipients()}
           salespeople={salespeople}
             technicians={technicians}
             serviceOptions={serviceOptions}
@@ -1142,13 +1178,14 @@ export default function DocumentsPage() {
             removeLine={removeLine}
             onSubmit={(intent, shareAfterIssue) => {
               const companyId = currentCompany?.id;
-              if (!companyId || companyId !== draftCompanyId) return;
+              if (!companyId || companyId !== draftCompanyId || !isCurrentWorkflow() || priceReviewUnresolved) return;
               if (draftForm.doc_type !== "PRESUPUESTO" && !(editingDocId ? canEditRemito : canCreateRemito)) return;
               if (intent === "ISSUE_REMITO" && !canIssueSafeRemito) return;
+              if (intent === "SEND_BUDGET" && !canTransitionDocumentTo(roles,"ENVIADO")) return;
               upsertDraftMutation.mutate(intent, {
                 onSuccess: async (result) => {
-                  if (draftForm.doc_type === "REMITO" && isCurrentWorkflow()) { openDocumentDetail(result.documentId, true); }
-                  if (!shareAfterIssue || intent !== "SEND_BUDGET" || result.issueError || !companyId || companyContext.current !== companyId) return;
+                  if (isCurrentWorkflow()) { changeVatDisplay(result.documentId, draftVatDisplay); openDocumentDetail(result.documentId, true); }
+                  if (!shareAfterIssue || intent !== "SEND_BUDGET" || result.issueError || !isCurrentWorkflow() || !companyId || companyContext.current !== companyId) return;
                   try {
                     const prepared = await prepareIssuedBudgetShare(companyId, result.documentId);
                     if (companyContext.current !== companyId) return;
@@ -1172,6 +1209,7 @@ export default function DocumentsPage() {
       {detailOpen && !returnOriginId ? (
         <Suspense fallback={<DocumentsDialogLoader />}>
           <DocumentsPreviewDialog
+            {...{onApproveBudget:canTransitionDocumentTo(roles,"APROBADO") ? (doc:DocRow)=>{if(doc.doc_type==="PRESUPUESTO"&&doc.status==="ENVIADO"&&isCurrentWorkflow()) transitionMutation.mutate({documentId:doc.id,targetStatus:"APROBADO"});}:undefined,onConvertBudget:canCloneBudgetToRemito(roles)&&canCreateRemito ? (doc:DocRow)=>{if(doc.doc_type==="PRESUPUESTO"&&doc.status==="APROBADO")void prepareBudgetConversion(doc.id);}:undefined}}
             open={detailOpen}
             onOpenChange={(nextOpen) => {
               if (!nextOpen && openingDraftId) { draftOpenRequest.current += 1; setOpeningDraftId(null); }

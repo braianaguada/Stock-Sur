@@ -71,12 +71,13 @@ function renderTable(documents: DocRow[], overrides: Partial<ComponentProps<type
 }
 
 describe("DocumentsDataTable duplicate action", () => {
-  it("keeps invoice and technician details accessible without extra text rows", () => {
+  it("shows invoice and technician details in both responsive layouts", () => {
     renderTable([{ ...baseDocument, doc_type: "REMITO", status: "EMITIDO", external_invoice_status: "ACTIVE", external_invoice_number: "9-1818" }], { technicianNamesById: new Map([["tech-1", "Juan"]]) });
     const table = within(screen.getByRole("table"));
     expect(table.getByLabelText("Factura A: 9-1818")).toHaveAttribute("title", "Factura A: 9-1818");
-    expect(table.getByLabelText("Tecnico: Juan")).toHaveAttribute("title", "Tecnico: Juan");
-    expect(table.queryByText("Factura: 9-1818")).not.toBeInTheDocument();
+    expect(table.getByText("Técnico: Juan")).toBeInTheDocument();
+    expect(within(screen.getByTestId("documents-mobile-list")).getByText("Técnico: Juan")).toBeInTheDocument();
+    expect(table.getByText("Factura A: 9-1818")).toBeInTheDocument();
   });
   it("offers retry on page errors instead of reporting an empty history", () => {
     const onRetry = vi.fn();
@@ -241,6 +242,7 @@ describe("responsive document action parity", () => {
   it.each([
     [{ ...baseDocument }, "Editar borrador", "onEditDraft", ["doc-1"]],
     [{ ...baseDocument }, "Marcar enviado", "onTransition", ["doc-1", "ENVIADO"]],
+    [{ ...baseDocument, status: "ENVIADO" }, "Registrar aprobación", "onTransition", ["doc-1", "APROBADO"]],
     [{ ...baseDocument, status: "ENVIADO" }, "Aprobar y crear remito", "onCloneAsRemito", ["doc-1"]],
     [{ ...baseDocument, doc_type: "REMITO" }, "Emitir remito", "onIssueRemito", ["doc-1"]],
     [{ ...baseDocument, doc_type: "REMITO", status: "EMITIDO" }, "Nueva devolución", "onGenerateReturn", ["doc-1"]],

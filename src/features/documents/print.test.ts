@@ -239,7 +239,7 @@ describe("buildDocumentPrintHtml", () => {
       companySettings: DEFAULT_COMPANY_SETTINGS,
     });
 
-    expect(html).toContain("Devolucion de remito");
+    expect(html).toContain("Devolución de remito");
     expect(html).toContain("Origen");
     expect(html).toContain("0009-00000032");
     expect(html).not.toContain("Descuento de sueldo");
