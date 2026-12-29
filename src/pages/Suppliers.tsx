@@ -1,22 +1,31 @@
 import { useSupplierCart } from "@/features/suppliers/hooks/useSupplierCart";
 import { ClearableSearchInput } from "@/components/common/ClearableSearchInput";
 import { isOneOf, tablePreferenceScope, useScopedTablePreference } from "@/hooks/useScopedTablePreference";
-import { Suspense, lazy, useEffect, useState } from "react";
-import { Plus, Scale } from "lucide-react";
+import { Suspense, lazy, useEffect, useState, useMemo } from "react";
+import { Plus, Scale, ShoppingCart, ArrowLeft } from "lucide-react";
 import { AppLayout } from "@/components/AppLayout";
 import { ConfirmDeleteDialog } from "@/components/common/ConfirmDeleteDialog";
 import { CompanyAccessNotice } from "@/components/common/CompanyAccessNotice";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { FilterToolbar, PageContainer, PageHeader } from "@/components/ui/page";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { useSearchParams, useNavigate } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
+import { DataState } from "@/components/common/DataState";
+import { UnsavedChangesDialog } from "@/components/common/UnsavedChangesDialog";
+import { validQuantity } from "@/features/suppliers/cart";
+import { useNavigationRisk } from "@/hooks/use-navigation-risk";
+import { useSupplierPurchaseOrders } from "@/features/purchase-orders/hooks";
+import { fetchSuppliers, fetchSupplierDirectoryVersions } from "@/features/suppliers/queries";
+import { getEffectiveIdentityKey } from "@/contexts/auth-query-lifecycle";
+import { displayStatus } from "@/features/purchase-orders/receipts";
 import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
 import { SuppliersTable } from "@/features/suppliers/components/SuppliersTable";
 import { DataTablePagination } from "@/components/data-table/DataTablePagination";
 import { useSuppliersPage } from "@/features/suppliers/hooks/useSuppliersPage";
 import { usePaginationSlice } from "@/hooks/use-pagination-slice";
-import type { SupplierComparisonOffer } from "@/features/suppliers/comparison/domain";
+import type { CatalogLine } from "@/features/suppliers/types";
 
 const SupplierFormDialog = lazy(async () => {
   const module = await import("@/features/suppliers/components/SupplierFormDialog");
@@ -62,24 +71,27 @@ function SupplierDialogLoader() {
 }
 
 export default function SuppliersPage() {
-  const { currentCompany, user } = useAuth();
-  const preferences = tablePreferenceScope("suppliers", currentCompany?.id, user?.id);
+  const { currentCompany, user, actorUser, impersonationMeta, isImpersonating, roles, companyPermissionCodes } = useAuth();
+  const identity=getEffectiveIdentityKey({actorUserId:actorUser?.id??null,effectiveUserId:user?.id??null,impersonationId:impersonationMeta?.impersonationId??null});
+  const preferences = tablePreferenceScope("suppliers", currentCompany?.id, user?identity:null);
+  const canEdit=!isImpersonating && (roles.includes("admin")||roles.includes("superadmin")||companyPermissionCodes.includes("suppliers.edit"));
+  const canViewStock=roles.includes("admin")||roles.includes("superadmin")||companyPermissionCodes.includes("stock.view");
+  const [searchParams,setSearchParams]=useSearchParams();
+  const navigate=useNavigate();
+  const comparisonOpen=searchParams.get("view")==="comparison";
+  const cartOpen=searchParams.get("view")==="cart";
+  const setComparisonOpen=(open:boolean)=>setSearchParams(open?{view:"comparison"}:{});
+  const openCartPage=()=>setSearchParams({view:"cart"});
   const { toast } = useToast();
   const cart = useSupplierCart();
-  const [comparisonOpen, setComparisonOpen] = useState(false);
   const [cartNotice,setCartNotice] = useState("");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useScopedTablePreference<number>(preferences, "page-size", 20, isOneOf([20, 50, 100]));
-  const [comparisonSelection, setComparisonSelection] = useState<SupplierComparisonOffer[]>([]);
-  useEffect(() => {
-    setComparisonSelection([]);
-  }, [currentCompany?.id]);
+
   const {
     activeCatalogLines,
     activeVersion,
     activeVersionId,
-    addToOrder,
-    addSuggestionsToOrder,
     catalogDialogOpen,
     catalogSearch,
     catalogTitleById,
@@ -103,7 +115,7 @@ export default function SuppliersPage() {
     goToPurchaseOrder,
     goToPurchaseOrders,
     isCatalogLoading,
-    isHistoryLoading,
+    isHistoryLoading,historyError,retryHistory,supplierLoading,supplierError,retrySupplier,stockRows,stockAvailable,reorderError,offerHistory,previousVersion,offerHistoryLoading,offerHistoryError,
     isLoading, suppliersError, retrySuppliers, catalogError, retryCatalog,
     isReorderSuggestionsLoading,
     lastDiagnostics,
@@ -171,35 +183,73 @@ export default function SuppliersPage() {
     setExtractionReviewOpen,
   } = useSuppliersPage({
     actorId:user?.id??"",
+    identityScope:user?identity:"",
+    canViewStock,
     companyId: currentCompany?.id,
     toast,
   });
-  const pagination = usePaginationSlice({ items: suppliers, page, pageSize });
+  const [pendingExit,setPendingExit]=useState<(()=>void)|null>(null);
+  const routeBusy=Boolean(cart?.busy)||uploadCatalogMutation.isPending||extractionImportPending||recoverSupplierImport.isPending;
+  useNavigationRisk({busy:routeBusy,dirty:Boolean(selectedFile||orderLines.length),protectReload:true});
+  const requestExit=(action:()=>void)=>{if(routeBusy)return;if(selectedFile||orderLines.length)setPendingExit(()=>action);else action();};
+  const directoryVisible=!catalogDialogOpen&&!comparisonOpen&&!cartOpen;
+  const companyId=currentCompany?.id??null;
+  const directoryVersions=useQuery({queryKey:["supplier-directory-versions",companyId],queryFn:()=>fetchSupplierDirectoryVersions(companyId!),enabled:Boolean(companyId&&directoryVisible),staleTime:0});
+  const directorySuppliers=useQuery({queryKey:["suppliers",companyId??"no-company","directory-meta-all"],queryFn:()=>fetchSuppliers({companyId:companyId!,statusFilter:"all",search:""}),enabled:Boolean(companyId&&directoryVisible),staleTime:0});
+  const directoryOrders=useSupplierPurchaseOrders(directoryVisible?companyId:null);
+  const ordersBySupplier=useMemo(()=>{
+    const map=new Map<string,number>();
+    for(const order of directoryOrders.data??[])if(displayStatus(order)==="SENT"||displayStatus(order)==="PARTIAL")map.set(order.supplier_id,(map.get(order.supplier_id)??0)+1);
+    return map;
+  },[directoryOrders.data]);
+  const activeSuppliers=(directorySuppliers.data??[]).filter(supplier=>supplier.is_active);
+  const hasCompleteOrders=directoryOrders.isSuccess && (directoryOrders.data??[]).every(order=>order.receipt_status!==undefined);
+  const [listFilter,setListFilter]=useScopedTablePreference<"all"|"with-list"|"without-list">(preferences,"list-filter","all",isOneOf(["all","with-list","without-list"] as const));
+  const visibleSuppliers=listFilter==="all"||!directoryVersions.isSuccess?suppliers:suppliers.filter(supplier=>directoryVersions.data?.has(supplier.id)===(listFilter==="with-list"));
+  const pagination = usePaginationSlice({ items: visibleSuppliers, page, pageSize });
+  const addCartOffer=(line:CatalogLine,quantity?:number)=>{
+    if(!cart||!selectedSupplier?.is_active||!activeVersion||!canEdit)return;
+    const requested=quantity??lineQuantities[line.id]??1;
+    if(!validQuantity(requested)){toast({title:"Revisá la cantidad",description:"Debe ser una cantidad entera positiva en la presentación de la lista.",variant:"destructive"});return;}
+    cart.add({id:line.id,versionId:activeVersion.id,supplierId:selectedSupplier.id,supplierName:selectedSupplier.name,listName:activeVersion.title??catalogTitleById.get(activeVersion.catalog_id)??"Listado",description:line.raw_description,normalizedDescription:null,supplierCode:line.supplier_code,matchedItemId:line.matched_item_id??null,cost:line.cost,currency:line.currency,taxTreatment:line.tax_treatment,presentation:line.presentation_raw,importedContentValue:line.content_value,importedContentUnit:line.content_unit},requested);
+    setCartNotice(`Oferta seleccionada: ${line.raw_description}`);
+  };
+  const selectedIds=useMemo(()=>new Set(cart?.entries.map(entry=>entry.id)??[]),[cart?.entries]);
 
-  useEffect(() => setPage(1), [search, statusFilter, currentCompany?.id]);
+  useEffect(() => setPage(1), [search, statusFilter, listFilter,currentCompany?.id]);
 
   return (
     <AppLayout>
-      <PageContainer className="page-shell">
+      <PageContainer className="page-shell" archetype="workspace">
         {!currentCompany ? (
           <CompanyAccessNotice description="Necesitas una empresa activa para trabajar con proveedores, catalogos e importaciones." />
         ) : null}
 
+        {directoryVisible&&<>
         <PageHeader
-          eyebrow="Compras y catalogos"
+          eyebrow="Compras"
+          subtitle="Elegí dónde comprar, consultá las listas y retomá los pedidos pendientes."
           title="Proveedores"
           actions={(
             <div className="flex flex-wrap gap-2">
               <Button variant="outline" onClick={() => setComparisonOpen(true)} disabled={!currentCompany}>
-                <Scale className="mr-2 h-4 w-4" /> Comparar listas
+                <Scale className="mr-2 h-4 w-4" /> Comparar ofertas
               </Button>
-              <Button onClick={openCreate}><Plus className="mr-2 h-4 w-4" /> Nuevo proveedor</Button>
+              {cart&&<Button variant="outline" onClick={openCartPage}><ShoppingCart className="mr-2 size-4"/>Carrito · {cart.entries.length}</Button>}
+              {canEdit&&<Button onClick={openCreate}><Plus className="mr-2 h-4 w-4" /> Nuevo proveedor</Button>}
             </div>
           )}
         />
 
+        <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">{[
+          ["Proveedores activos",directorySuppliers.isSuccess?activeSuppliers.length:null,"Empresa seleccionada"],
+          ["Con lista publicada",directorySuppliers.isSuccess&&directoryVersions.isSuccess?activeSuppliers.filter(s=>directoryVersions.data.has(s.id)).length:null,"Proveedores activos"],
+          ["Sin lista publicada",directorySuppliers.isSuccess&&directoryVersions.isSuccess?activeSuppliers.filter(s=>!directoryVersions.data.has(s.id)).length:null,"Requieren una fuente"],
+          ["Pedidos abiertos",hasCompleteOrders?Array.from(ordersBySupplier.values()).reduce((a,b)=>a+b,0):null,"Enviados y parciales"]
+        ].map(([label,value,detail])=><div key={String(label)} className="rounded-lg border bg-card p-4"><p className="text-xs font-medium text-muted-foreground">{label}</p><p className="my-1 text-2xl font-semibold tabular-nums">{value??"—"}</p><p className="text-xs text-muted-foreground">{detail}</p></div>)}</div>
+        {(directoryVersions.isError||directoryOrders.isError||directorySuppliers.isError)&&<div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-sm">No se pudieron consultar todos los indicadores. <Button variant="outline" size="sm" onClick={()=>{void directoryVersions.refetch();void directoryOrders.refetch();void directorySuppliers.refetch();}}>Reintentar</Button></div>}
         <FilterToolbar>
-          <div className="w-full md:max-w-sm"><ClearableSearchInput aria-label="Buscar proveedores" placeholder="Buscar nombre, contacto o correo…" value={search} onValueChange={setSearch} /></div>
+          <div className="w-full min-w-0 flex-1"><ClearableSearchInput aria-label="Buscar proveedores" placeholder="Buscar nombre, contacto o correo…" value={search} onValueChange={setSearch} /></div>
           <div className="w-full md:w-56">
             <Select value={statusFilter} onValueChange={(value) => setStatusFilter(value as "active" | "inactive" | "all")}>
               <SelectTrigger aria-label="Filtrar proveedores por estado">
@@ -212,7 +262,8 @@ export default function SuppliersPage() {
               </SelectContent>
             </Select>
           </div>
-        {(search.trim() || statusFilter !== "active") ? <Button type="button" variant="ghost" onClick={() => { setSearch(""); setStatusFilter("active"); }}>Limpiar filtros</Button> : null}
+        <Select value={listFilter} onValueChange={(value:"all"|"with-list"|"without-list")=>setListFilter(value)} disabled={!directoryVersions.isSuccess}><SelectTrigger className="w-full md:w-48" aria-label="Filtrar por lista"><SelectValue/></SelectTrigger><SelectContent><SelectItem value="all">Todas las listas</SelectItem><SelectItem value="with-list">Con lista</SelectItem><SelectItem value="without-list">Sin lista</SelectItem></SelectContent></Select>
+        {(search.trim() || statusFilter !== "active"||listFilter!=="all") ? <Button type="button" variant="ghost" onClick={() => { setSearch(""); setStatusFilter("active");setListFilter("all"); }}>Limpiar filtros</Button> : null}
         </FilterToolbar>
 
         <SuppliersTable
@@ -220,6 +271,11 @@ export default function SuppliersPage() {
           isLoading={isLoading}
           errorMessage={suppliersError ? "No se pudieron cargar los proveedores." : undefined}
           onRetry={retrySuppliers}
+          versions={directoryVersions.data}
+          versionsAvailable={directoryVersions.isSuccess}
+          orderCounts={ordersBySupplier}
+          ordersAvailable={hasCompleteOrders}
+          canEdit={canEdit}
           onOpenCatalog={openCatalog}
           onOpenEdit={openEdit}
           onDelete={setSupplierToDelete}
@@ -233,8 +289,10 @@ export default function SuppliersPage() {
           itemLabel="proveedores"
         />}
         />
-      </PageContainer>
-
+        <div className="grid gap-3 md:grid-cols-2"><div className="rounded-lg border bg-card p-4"><h2 className="font-semibold">Para resolver</h2><p className="my-2 text-sm text-muted-foreground">Revisá pedidos que todavía no se recibieron.</p><Button variant="outline" onClick={()=>navigate("/purchase-orders")}>Ver órdenes de compra</Button></div><div className="rounded-lg border bg-card p-4"><h2 className="font-semibold">Accesos de compra</h2><div className="mt-3 flex flex-wrap gap-2"><Button variant="outline" onClick={()=>setComparisonOpen(true)}>Comparar ofertas</Button>{cart&&<Button onClick={openCartPage}>Retomar carrito</Button>}</div></div></div>
+        </>}
+        {comparisonOpen&&!catalogDialogOpen&&<><PageHeader eyebrow="Compras" title="Comparar ofertas" subtitle="Misma unidad, base fiscal y moneda de referencia." actions={<><Button variant="outline" onClick={()=>setComparisonOpen(false)}><ArrowLeft className="mr-1 size-4"/>Proveedores</Button>{cart&&<Button onClick={openCartPage}><ShoppingCart className="mr-1 size-4"/>Carrito · {cart.entries.length}</Button>}</>}/><Suspense fallback={<SupplierDialogLoader/>}><SupplierComparison companyId={companyId} selectedOffers={cart?.entries??[]} canAdd={Boolean(cart&&canEdit)} onOpenCart={cart?openCartPage:undefined} onSelectOffer={(offer,quantity)=>cart?.add(offer,quantity)} onRemoveOffer={id=>cart?.remove(id)} onClearSelection={()=>cart?.clear()}/></Suspense></>}
+        {cartOpen&&!catalogDialogOpen&&<><PageHeader eyebrow="Compras" title="Carrito de compras" subtitle="Prepará los borradores por proveedor sin modificar stock ni Caja." actions={<><Button variant="outline" disabled={routeBusy} onClick={()=>setComparisonOpen(true)}>Seguir comparando</Button><Button variant="outline" disabled={routeBusy} onClick={()=>setSearchParams({})}>Proveedores</Button></>}/>{cart?.workspace??<DataState variant="empty" title="Carrito no disponible" description="Necesitás permisos de edición de proveedores."/>}</>}
       {dialogOpen ? (
         <Suspense fallback={<SupplierDialogLoader />}>
           <SupplierFormDialog
@@ -251,14 +309,30 @@ export default function SuppliersPage() {
         </Suspense>
       ) : null}
 
-      {catalogDialogOpen ? (
+      {catalogDialogOpen && !selectedSupplier ? <div className="space-y-3"><Button variant="outline" onClick={()=>onCatalogDialogOpenChange(false)}>Volver a proveedores</Button>{supplierLoading?<DataState variant="loading" title="Cargando proveedor"/>:supplierError?<DataState variant="error" title="Proveedor no disponible en esta empresa" actionLabel="Reintentar" onAction={retrySupplier}/>:null}</div> : null}
+      {catalogDialogOpen && selectedSupplier ? (
         <Suspense fallback={<SupplierDialogLoader />}>
           <SupplierCatalogDialog
             open={catalogDialogOpen}
-            onOpenChange={onCatalogDialogOpenChange}
+            onOpenChange={open=>{if(!open)requestExit(()=>onCatalogDialogOpenChange(false));}}
             selectedSupplier={selectedSupplier}
             catalogUiTab={catalogUiTab}
             onCatalogUiTabChange={setCatalogUiTab}
+            canEdit={canEdit}
+            routeBusy={routeBusy}
+            canViewStock={canViewStock}
+            stockRows={stockRows}
+            stockAvailable={stockAvailable}
+            reorderError={reorderError}
+            offerHistory={offerHistory}
+            previousVersion={previousVersion}
+            offerHistoryLoading={offerHistoryLoading}
+            offerHistoryError={offerHistoryError}
+            historyError={historyError}
+            retryHistory={retryHistory}
+            onEditSupplier={()=>openEdit(selectedSupplier)}
+            selectedIds={selectedIds}
+            onOpenCart={cart?()=>requestExit(openCartPage):undefined}
             documentTitle={documentTitle}
             onDocumentTitleChange={setDocumentTitle}
             documentNotes={documentNotes}
@@ -288,20 +362,10 @@ export default function SuppliersPage() {
             activeCatalogLines={activeCatalogLines}
             lineQuantities={lineQuantities}
             onLineQuantityChange={onUpdateLineQuantity}
-            onAddToOrder={addToOrder}
             cartNotice={cartNotice}
-            onAddToCart={cart && selectedSupplier && activeVersion && selectedSupplier.is_active ? (line) => {
-              cart.add({
-                id: line.id, versionId: activeVersion.id, supplierId: selectedSupplier.id, supplierName: selectedSupplier.name,
-                listName: activeVersion.title ?? catalogTitleById.get(activeVersion.catalog_id) ?? "Listado",
-                description: line.raw_description, normalizedDescription: null, supplierCode: line.supplier_code,
-                matchedItemId: line.matched_item_id ?? null, cost: Number(line.cost), currency: line.currency, taxTreatment: line.tax_treatment,
-              }, lineQuantities[line.id] ?? 1);
-              setCartNotice(`En el carrito: ${line.raw_description}`);
-            } : undefined}
+            onAddToCart={cart&&canEdit&&selectedSupplier.is_active?addCartOffer:undefined}
             reorderSuggestions={reorderSuggestions}
             isReorderSuggestionsLoading={isReorderSuggestionsLoading}
-            onAddReorderSuggestions={addSuggestionsToOrder}
             onViewPurchaseOrder={goToPurchaseOrder}
             onGoToPurchaseOrders={goToPurchaseOrders}
             orderLines={orderLines}
@@ -320,6 +384,8 @@ export default function SuppliersPage() {
         </Suspense>
       ) : null}
 
+      </PageContainer>
+      <UnsavedChangesDialog open={pendingExit!==null} onOpenChange={open=>{if(!open)setPendingExit(null);}} onDiscard={()=>{const action=pendingExit;setPendingExit(null);setSelectedFile(null);setExtractionReviewOpen(false);action?.();}} description="La carga de lista todavía no se guardó. Si salís, tendrás que volver a elegir y revisar el archivo." actionLabel="Descartar carga"/>
       {extractionReviewOpen ? (
         <Suspense fallback={<SupplierDialogLoader />}>
           <SupplierExtractionReviewDialog
@@ -412,28 +478,7 @@ export default function SuppliersPage() {
         </Suspense>
       ) : null}
 
-      <Dialog open={comparisonOpen} onOpenChange={setComparisonOpen}>
-        <DialogContent aria-describedby={undefined} className="h-[calc(100dvh-1rem)] max-h-[calc(100dvh-1rem)] w-[calc(100vw-1rem)] max-w-6xl overflow-y-auto sm:h-[calc(100dvh-2rem)]">
-          <DialogHeader>
-            <DialogTitle>Comparación de proveedores</DialogTitle>
-          </DialogHeader>
-          <Suspense fallback={<SupplierDialogLoader />}>
-            <SupplierComparison
-              companyId={currentCompany?.id ?? null}
-              selectedOffers={cart?.entries ?? comparisonSelection}
-              canAdd={Boolean(cart)}
-              onOpenCart={cart ? () => { setComparisonOpen(false); cart.open(); } : undefined}
-              onRemoveOffer={(offerId) => cart ? cart.remove(offerId) : setComparisonSelection((current) => current.filter((offer) => offer.id !== offerId))}
-              onClearSelection={() => cart ? cart.clear() : setComparisonSelection([])}
-              onSelectOffer={(offer) => {
-                if (!cart) return;
-                cart.add(offer);
-                // Selected button and tray update immediately; avoid a toast covering mobile modal actions.
-              }}
-            />
-          </Suspense>
-        </DialogContent>
-      </Dialog>
+
     </AppLayout>
   );
 }

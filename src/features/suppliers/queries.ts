@@ -82,27 +82,22 @@ export async function fetchSuppliers(params: {
 }
 
 export async function fetchSupplierCatalogs(companyId: string, supplierId: string) {
-  const { data, error } = await supabase
+  return await fetchAllPages(()=>supabase
     .from("supplier_catalogs")
     .select("id, title, created_at")
     .eq("company_id", companyId)
     .eq("supplier_id", supplierId)
-    .order("created_at", { ascending: false });
-  if (error) throw error;
-  return (data ?? []) as SupplierCatalog[];
+    .order("created_at", { ascending: false }).order("id")) as SupplierCatalog[];
 }
 
 export async function fetchSupplierCatalogVersions(companyId: string, supplierId: string) {
-  const { data, error } = await supabase
+  const versions = await fetchAllPages(()=>supabase
     .from("supplier_catalog_versions")
     .select("id, catalog_id, title, imported_at, supplier_document_id")
     .eq("company_id", companyId)
     .eq("supplier_id", supplierId)
     .order("imported_at", { ascending: false })
-    .order("id", { ascending: false });
-  if (error) throw error;
-
-  const versions = (data ?? []) as Array<{
+    .order("id", { ascending: false })) as Array<{
     id: string;
     catalog_id: string;
     title: string | null;
@@ -112,12 +107,7 @@ export async function fetchSupplierCatalogVersions(companyId: string, supplierId
 
   if (versions.length === 0) return [];
 
-  const { data: docs, error: docsError } = await supabase
-    .from("supplier_documents")
-    .select("id, file_name, file_type")
-    .eq("company_id", companyId)
-    .eq("supplier_id", supplierId);
-  if (docsError) throw docsError;
+  const docs=await fetchAllPages(()=>supabase.from("supplier_documents").select("id, file_name, file_type").eq("company_id",companyId).eq("supplier_id",supplierId).order("id"));
   const docsById = new Map((docs ?? []).map((doc) => [doc.id, doc]));
 
   const countMap: Record<string, number> = {};
@@ -158,17 +148,12 @@ export async function fetchSupplierCatalogLines(params: {
     .eq("supplier_catalog_version_id", params.versionId)
     .order("row_index", { ascending: true, nullsFirst: false }).order("id");
 
-  // A default preview remains bounded. Searching must examine the complete
-  // selected catalog, not filter the first 250 rows only.
-  if (!params.search) {
-    const { data, error } = await createQuery().limit(250);
-    if (error) throw error;
-    return readCatalogLines(data ?? []);
-  }
+  // Paginate completely instead of silently hiding all rows after 250.
   const rows = readCatalogLines(await fetchAllPages(createQuery));
+  if(!params.search) return rows;
   return rows.filter((line) =>
     searchIncludes([line.product_name, line.raw_description, line.presentation_raw, line.supplier_code].filter(Boolean).join(" "), params.search),
-  ).slice(0, 250);
+  );
 }
 
 export async function fetchSupplierReorderContext(params: {
@@ -211,4 +196,24 @@ export async function fetchSupplierPricing(companyId: string, supplierId: string
   if (error) throw error;
   if (!data) return null;
   return data as Supplier;
+}
+
+// Only metadata here; no per-product stock or costs in the directory.
+export async function fetchSupplierDirectoryVersions(companyId: string) {
+  const [sources,versions]=await Promise.all([
+    fetchAllPages(()=>supabase.from("supplier_catalogs").select("id, supplier_id, title").eq("company_id",companyId).eq("status","ACTIVE").order("id")),
+    fetchAllPages(()=>supabase.from("supplier_catalog_versions").select("id, supplier_id, catalog_id, title, imported_at").eq("company_id",companyId).order("imported_at",{ascending:false}).order("id",{ascending:false})),
+  ]);
+  const bySource=new Map(sources.map(source=>[source.id,source]));
+  const bySupplier=new Map<string,{latestTitle:string;latestImportedAt:string;listCount:number}>();
+  const seen=new Set<string>();
+  for(const version of versions) {
+    const source=bySource.get(version.catalog_id);
+    if(!source || source.supplier_id!==version.supplier_id || seen.has(source.id)) continue;
+    seen.add(source.id);
+    const existing=bySupplier.get(version.supplier_id);
+    if(existing)existing.listCount++;
+    else bySupplier.set(version.supplier_id,{latestTitle:version.title?.trim()||source.title,latestImportedAt:version.imported_at,listCount:1});
+  }
+  return bySupplier;
 }

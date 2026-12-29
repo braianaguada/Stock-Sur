@@ -26,8 +26,8 @@ describe("supplier data search", () => {
     expect(await fetchSuppliers({ companyId: "company-1", statusFilter: "active", search: "objetivo" })).toEqual([expect.objectContaining({ id: "1099" })]);
     expect(state.ranges).toEqual([0, 1000]);
   });
-  it("searches the entire catalog rather than its 250-row preview", async () => {
+  it("loads the complete catalog and searches beyond the first page", async () => {
     expect(await fetchSupplierCatalogLines({ companyId: "company-1", versionId: "version-1", search: "objetivo" })).toEqual([expect.objectContaining({ id: "1099" })]);
-    expect(await fetchSupplierCatalogLines({ companyId: "company-1", versionId: "version-1", search: "" })).toHaveLength(250);
+    expect(await fetchSupplierCatalogLines({ companyId: "company-1", versionId: "version-1", search: "" })).toHaveLength(1100);
   });
 });

@@ -37,6 +37,7 @@ export function supplierCartGroups(entries: CartEntry[]) {
   return [...groups.values()];
 }
 
-export function supplierMoney(value: number, currency: string) {
-  return `${currency} ${value.toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+export function supplierMoney(value: number, currency: string, precision = 2) {
+  if(value>0&&value<0.000001)return `< ${currency} 0,000001`;
+  return `${currency} ${value.toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: value>0&&value<0.01?6:precision })}`;
 }
