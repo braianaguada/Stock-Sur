@@ -23,7 +23,7 @@ export const UX_ROUTES = {
 } as const;
 export type UxRoute = typeof UX_ROUTES[keyof typeof UX_ROUTES][0];
 export const UX_ROUTE_OPTIONS = Object.values(UX_ROUTES);
-export const UX_ROUTE_LABELS = Object.fromEntries(UX_ROUTE_OPTIONS) as Record<UxRoute, string>;
+const UX_ROUTE_LABELS = Object.fromEntries(UX_ROUTE_OPTIONS) as Record<UxRoute, string>;
 export function uxRoute(pathname: string): UxRoute | null {
   return Object.prototype.hasOwnProperty.call(UX_ROUTES, pathname) ? UX_ROUTES[pathname as keyof typeof UX_ROUTES][0] : null;
 }
@@ -54,7 +54,7 @@ export const UX_CONTROLS = {
   "cash.close": ["cash", "Cerrar caja"],
   "settings.save": ["settings", "Guardar configuración"],
 } as const;
-export const UX_FLOW_CONTROLS = [
+const UX_FLOW_CONTROLS = [
   "items.save", "stock.save", "prices.cost", "prices.override", "prices.recalculate",
   "documents.save", "services.save", "cash.sale", "cash.expense", "settings.save",
 ] as const;

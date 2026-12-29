@@ -6,7 +6,7 @@ import { ConfirmDeleteDialog } from "@/components/common/ConfirmDeleteDialog";
 import { useUxAnalytics } from "./context";
 import { readUxSummary, writeUxState } from "./api";
 import { summarizeUxRows } from "./summary";
-import { UX_ROUTE_OPTIONS, uxControlLabel, type UxRoute, type UxViewport } from "./catalog";
+import { UX_ROUTE_OPTIONS, UX_RETENTION_DAYS, uxControlLabel, type UxRoute, type UxViewport } from "./catalog";
 
 export function UxAnalyticsPanel({ companyId }: { companyId: string }) {
   const { state, error, loading, refresh, choose } = useUxAnalytics();
@@ -47,7 +47,7 @@ export function UxAnalyticsPanel({ companyId }: { companyId: string }) {
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border p-3">
             <div className="min-w-0">
               <strong>{!state.available ? "Piloto aún bloqueado por verificación técnica" : state.enabled ? "Piloto habilitado para esta empresa" : "Desactivado para esta empresa"}</strong>
-              <p className="text-sm text-muted-foreground">Retención de hasta 30 días. El encendido no implica que las personas participen.</p>
+              <p className="text-sm text-muted-foreground">Retención de hasta {UX_RETENTION_DAYS} días. El encendido no implica que las personas participen.</p>
             </div>
             {state.enabled ? <Button type="button" variant="outline" disabled={busy} onClick={() => setConfirmDisable(true)}>Desactivar y borrar métricas</Button> :
               <Button type="button" disabled={busy || !state.available} onClick={() => void setEnabled(true)}>Habilitar piloto voluntario</Button>}
@@ -69,7 +69,7 @@ export function UxAnalyticsPanel({ companyId }: { companyId: string }) {
               </label>
               <label className="grid gap-1 text-sm">Período
                 <select className="rounded-md border bg-background px-2 py-2" value={days} onChange={(event) => setDays(Number(event.target.value))}>
-                  <option value={7}>Últimos 7 días</option><option value={14}>Últimos 14 días</option><option value={30}>Últimos 30 días</option>
+                  <option value={7}>Últimos 7 días</option><option value={14}>Últimos 14 días</option><option value={UX_RETENTION_DAYS}>Últimos {UX_RETENTION_DAYS} días</option>
                 </select>
               </label>
               <Button type="button" variant="outline" className="self-end" disabled={summary.isFetching} onClick={() => void summary.refetch()}>Actualizar</Button>
