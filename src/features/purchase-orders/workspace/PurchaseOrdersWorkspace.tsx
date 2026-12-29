@@ -36,6 +36,7 @@ export type PurchaseOrdersWorkspaceProps = {
   onCatalog: () => void;
   onCompare: () => void;
   templates?: ReactNode;
+  operations?: ReactNode;
 };
 
 const statuses = {
@@ -45,7 +46,7 @@ const statuses = {
 
 export function PurchaseOrdersWorkspace({
   orders, loading, error, retry, scope, canEdit, canReceive, receiptSchemaAvailable,
-  selectedOrderId, actionsBusy, onOpen, onAction, onNew, onDirect, onCatalog, onCompare, templates,
+  selectedOrderId, actionsBusy, onOpen, onAction, onNew, onDirect, onCatalog, onCompare, templates, operations,
 }: PurchaseOrdersWorkspaceProps) {
   const [local, setLocal] = useState({ scope, search: "", supplier: "ALL" });
   const current = local.scope === scope ? local : { scope, search: "", supplier: "ALL" };
@@ -86,23 +87,24 @@ export function PurchaseOrdersWorkspace({
     },meta:{className:"text-right",cellClassName:"text-right"} },
   ],[canEdit,actionsBusy,onOpen,onAction,selectedOrderId]);
 
-  return <div className="grid min-w-0 gap-4">
+  return <div className="grid min-w-0 gap-3">
     <PageHeader eyebrow="Compras" title="Órdenes de compra" description="Organizá pedidos, recepciones y seguimiento de proveedores." actions={<div className="flex flex-wrap gap-2">
-      {canEdit && <Button onClick={onNew}><ClipboardList className="mr-2 h-4 w-4"/>Nueva orden</Button>}
-      {canReceive && <Button variant="outline" onClick={onDirect}><PackagePlus className="mr-2 h-4 w-4"/>Compra directa</Button>}
-      <Button variant="outline" onClick={onCatalog}><ShoppingCart className="mr-2 h-4 w-4"/>Catálogos</Button>
+      {canEdit && <Button onClick={onNew}><ClipboardList className="mr-2 h-4 w-4"/>Nueva orden de compra</Button>}
+      {canReceive && <Button variant="outline" onClick={onDirect}><PackagePlus className="mr-2 h-4 w-4"/>Cargar compra directa</Button>}
+      <Button variant="outline" onClick={onCatalog}><ShoppingCart className="mr-2 h-4 w-4"/>Armar desde catálogos</Button>
     </div>}/>
+    {operations&&<section className="grid gap-2 rounded-xl border bg-card p-3 lg:flex lg:items-center lg:justify-between"><div className="min-w-0"><h2 className="text-sm font-semibold">Operaciones de compra</h2><p className="text-xs text-muted-foreground">Conciliación de comprobantes y seguimiento por proveedor.</p></div><div className="flex flex-wrap gap-2">{operations}</div></section>}
     <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
       {([{state:"DRAFT",label:"Borradores",sub:"Preparar pedido"},{state:"SENT",label:"Por recibir",sub:"Enviadas sin ingreso"},{state:"PARTIAL",label:"Recepción parcial",sub:"Con saldo pendiente"},{state:"COMPLETE",label:"Recibidas",sub:"Ingreso completo"}] as const).map(metric => {
         const enabled=healthy && (metric.state==="DRAFT"||receiptSchemaAvailable);
-        return <button key={metric.state} type="button" disabled={!enabled} aria-pressed={safeStatus===metric.state} onClick={()=>setStatus(safeStatus===metric.state?"ALL":metric.state)} className={`rounded-xl border bg-card p-2.5 text-left transition-colors hover:border-primary/60 sm:p-4 ${safeStatus===metric.state?"border-primary bg-primary/5":"border-border"}`}>
+        return <button key={metric.state} type="button" disabled={!enabled} aria-pressed={safeStatus===metric.state} onClick={()=>setStatus(safeStatus===metric.state?"ALL":metric.state)} className={`rounded-xl border bg-card p-2.5 text-left transition-colors hover:border-primary/60 sm:p-3 ${safeStatus===metric.state?"border-primary bg-primary/5":"border-border"}`}>
           <span className="block text-xs font-medium text-muted-foreground">{metric.label}</span><span className="mt-1 block text-xl font-semibold sm:mt-2 sm:text-2xl tabular-nums">{enabled?counts[metric.state]:"—"}</span><span className="mt-1 hidden text-xs text-muted-foreground sm:block">{metric.sub}</span>
         </button>;
       })}
     </div>
     {!receiptSchemaAvailable && healthy && <p role="status" className="rounded-lg border bg-muted/40 p-3 text-sm">Recepciones vinculadas no disponibles en esta base. Las cantidades recibidas no se presuponen.</p>}
-    <section className="grid min-w-0 gap-3 rounded-xl border bg-card p-3 sm:p-4">
-      <div className="flex flex-wrap items-center justify-between gap-2"><div><h2 className="text-sm font-semibold">Importes del pedido</h2><p className="text-xs text-muted-foreground">Órdenes filtradas, salvo canceladas. No representa deuda ni stock recibido.</p></div><Button variant="outline" size="sm" onClick={onCompare}>Comparar proveedores<ArrowRight className="ml-1 h-4 w-4"/></Button></div>
+    <section className="grid min-w-0 gap-3 rounded-xl border bg-card p-3 xl:grid-cols-[minmax(220px,1fr)_minmax(0,2fr)] xl:items-center">
+      <div className="flex flex-wrap items-center justify-between gap-2 xl:justify-start"><div><h2 className="text-sm font-semibold">Importes del pedido</h2><p className="text-xs text-muted-foreground">Órdenes filtradas, salvo canceladas. No representa deuda ni stock recibido.</p></div><Button variant="outline" size="sm" onClick={onCompare}>Comparar proveedores<ArrowRight className="ml-1 h-4 w-4"/></Button></div>
       <div className="grid grid-cols-2 gap-2">{(["ARS","USD"] as const).map(curr=><div key={curr} className="min-w-0 rounded-lg border bg-muted/20 p-3"><span className="block text-xs text-muted-foreground">{curr==="ARS"?"Pesos argentinos":"Dólares estadounidenses"}</span><span className="mt-1 block break-words text-base font-semibold tabular-nums sm:text-lg">{healthy&&!invalidRange&&totals[curr]!==undefined?money(curr,totals[curr]):"—"}</span></div>)}</div>
     </section>
     <FilterToolbar className="max-md:grid max-md:grid-cols-2">
@@ -122,5 +124,3 @@ export function PurchaseOrdersWorkspace({
     {templates&&<details className="rounded-lg border bg-card p-3"><summary className="cursor-pointer text-sm font-medium">Plantillas de orden A4</summary><div className="mt-3">{templates}</div></details>}
   </div>;
 }
-
-
