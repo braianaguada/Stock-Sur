@@ -133,6 +133,7 @@ export function useTechnicianMaterialControl({
           .select("id, doc_type, status, point_of_sale, document_number, issue_date, technician_id, customer_id, customer_name, service_id, origin_document_id, source_document_id, source_document_number_snapshot, external_invoice_number, total, created_at")
           .eq("company_id", companyId!)
           .in("doc_type", ["REMITO", "REMITO_DEVOLUCION"] satisfies MaterialControlDocType[])
+          .eq("status", "EMITIDO")
           .gte("issue_date", state.dateFrom)
           .lte("issue_date", state.dateTo)
           .order("issue_date", { ascending: false })

@@ -1,3 +1,4 @@
+import { WorkMaterialsPanel } from "@/features/service-jobs/components/WorkMaterialsPanel";
 import { ClearableSearchInput } from "@/components/common/ClearableSearchInput";
 import { EntityDialog } from "@/components/common/EntityDialog";
 import { useNavigationRisk } from "@/hooks/use-navigation-risk";
@@ -63,7 +64,7 @@ function toDateTimeInput(value: string | null) {
   if (!value) return "";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "";
-  return date.toISOString().slice(0, 16);
+  return new Date(date.getTime()-date.getTimezoneOffset()*60000).toISOString().slice(0, 16);
 }
 
 function formatMoney(value: number | string | null | undefined) {
@@ -83,11 +84,12 @@ function JobStatusBadge({ status }: { status: ServiceJobListItem["status"] }) {
 }
 
 export default function ServiceJobsPage() {
-  const { currentCompany, user } = useAuth();
+  const { currentCompany, user, companyRoleCodes, companyPermissionCodes } = useAuth();
+  const canReadMaterials = companyRoleCodes?.includes("admin") || (companyPermissionCodes?.includes("customers.view") && companyPermissionCodes?.includes("documents.view"));
   const preferences = tablePreferenceScope("service-jobs", currentCompany?.id, user?.id);
   const { toast } = useToast();
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { settings: companySettings } = useCompanyBrand();
   const [search, setSearch] = useState("");
   const deferredSearch = useDeferredValue(search);
@@ -97,11 +99,14 @@ export default function ServiceJobsPage() {
   const [technicianId, setTechnicianId] = useState("ALL");
   const [from, setFrom] = useScopedTablePreference(preferences, "from", "", isDateFilter);
   const [to, setTo] = useScopedTablePreference(preferences, "to", "", isDateFilter);
-  const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
+  const [selectedJobId, setSelectedJobId] = useState<string | null>(()=>searchParams.get("jobId"));
+  const jobFromUrl = searchParams.get("jobId");
+  useEffect(()=>{ if(jobFromUrl) setSelectedJobId(jobFromUrl); },[jobFromUrl]);
   const jobDetailRef = useRef<HTMLDivElement>(null);
   const jobListRef = useRef<HTMLDivElement>(null);
   const selectJobDetail = (jobId: string) => {
     setSelectedJobId(jobId);
+    const next = new URLSearchParams(searchParams); next.set("jobId",jobId); next.delete("serviceId"); setSearchParams(next,{replace:true});
     requestAnimationFrame(() => {
       jobDetailRef.current?.focus({ preventScroll: true });
       jobDetailRef.current?.scrollIntoView?.({ block: "nearest" });
@@ -369,7 +374,7 @@ export default function ServiceJobsPage() {
           {hasActiveFilters ? <Button type="button" variant="ghost" onClick={clearFilters}>Limpiar filtros</Button> : null}
         </FilterToolbar>
 
-        <div className="grid min-w-0 gap-4 xl:grid-cols-[minmax(0,1.15fr)_minmax(360px,0.85fr)]">
+        <div className="grid min-w-0 gap-4 grid-cols-1">
           <Card ref={jobListRef} tabIndex={-1} aria-label="Bandeja de trabajos" className="min-w-0 border-border/70 shadow-none scroll-mt-16">
             <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
               <div><CardTitle>Bandeja de trabajos</CardTitle></div>
@@ -469,14 +474,14 @@ export default function ServiceJobsPage() {
             ref={jobDetailRef}
             tabIndex={-1}
             aria-label="Detalle del trabajo"
-            className="min-w-0 self-start border-border/70 shadow-none xl:sticky xl:top-4"
+            className="min-w-0 self-start border-border/70 shadow-none "
           >
             <CardContent className="p-6 lg:p-7">
             {selectedJob ? (
               <div className="grid gap-4">
                 <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                   <div className="min-w-0">
-                    <Button type="button" variant="ghost" className="mb-2 xl:hidden" onClick={returnToJobs}>Volver al listado</Button>
+                    <Button type="button" variant="ghost" className="mb-2" onClick={returnToJobs}>Volver al listado</Button>
                     <p className="page-eyebrow">Detalle</p>
                     <div className="flex min-w-0 flex-wrap items-center gap-2">
                       <h2 className="min-w-0 break-words text-2xl font-bold tracking-tight">{selectedJob.title}</h2>
@@ -508,17 +513,20 @@ export default function ServiceJobsPage() {
                     <p className="mt-1 text-xl font-bold">{selectedRemitoSummary.documents}</p>
                   </div>
                   <div className="rounded-xl border bg-muted/15 p-3">
-                    <p className="text-xs font-semibold uppercase text-muted-foreground">Total remitos</p>
+                    <p className="text-xs font-semibold uppercase text-muted-foreground">Valor remitos comerciales</p>
                     <p className="mt-1 text-xl font-bold">{formatMoney(selectedRemitoSummary.total)}</p>
                   </div>
                   <div className="rounded-xl border bg-muted/15 p-3">
-                    <p className="text-xs font-semibold uppercase text-muted-foreground">Costo estimado</p>
-                    <p className="mt-1 text-xl font-bold">{formatMoney(selectedRemitoSummary.estimatedCost)}</p>
+                    <p className="text-xs font-semibold uppercase text-muted-foreground">Servicios terminados</p>
+                    <p className="mt-1 text-xl font-bold">{selectedJob.doneServiceCount}</p>
                   </div>
                 </div>
+                {currentCompany && canReadMaterials && <WorkMaterialsPanel key={selectedJob.id} companyId={currentCompany.id} jobId={selectedJob.id} services={selectedServices}
+                  technicians={technicians} pointOfSale={companySettings.default_point_of_sale ?? 1}
+                  readonly={selectedJobArchived || selectedJob.status === "DONE" || selectedJob.status === "CANCELLED"} />}
                 <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                   <h3 className="font-semibold">Servicios</h3>
-                  <Button size="sm" onClick={openCreateService} disabled={selectedJobArchived}><Plus className="mr-2 h-4 w-4" /> Agregar servicio</Button>
+                  <Button size="sm" onClick={openCreateService} disabled={selectedJobArchived || selectedJob?.status === "DONE" || selectedJob?.status === "CANCELLED"}><Plus className="mr-2 h-4 w-4" /> Agregar servicio</Button>
                 </div>
                 {selectedJobArchived ? (
                   <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-700 dark:text-amber-300">
@@ -542,11 +550,11 @@ export default function ServiceJobsPage() {
                       <div className="mt-3 rounded-xl border bg-muted/10 p-3">
                         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                           <div>
-                            <p className="text-sm font-semibold">Remitos de materiales</p>
+                            <p className="text-sm font-semibold">Remitos comerciales</p>
                             <p className="text-xs text-muted-foreground">
                               {(() => {
                                 const summary = summarizeServiceRemitos(service.materialRemitos);
-                                return `${summary.documents} remito(s), ${summary.lineCount} linea(s), total ${formatMoney(summary.total)}, costo est. ${formatMoney(summary.estimatedCost)}`;
+                                return `${summary.documents} remito(s), ${summary.lineCount} linea(s), valor documento ${formatMoney(summary.total)}`;
                               })()}
                             </p>
                           </div>
@@ -564,16 +572,16 @@ export default function ServiceJobsPage() {
                                   { onSuccess: openDocument },
                                 )
                               }
-                              disabled={createMaterialRemitoMutation.isPending || selectedJobArchived || !selectedJobHasRegisteredCustomer}
+                              disabled={createMaterialRemitoMutation.isPending || selectedJobArchived || selectedJob?.status === "DONE" || selectedJob?.status === "CANCELLED" || !selectedJobHasRegisteredCustomer}
                               title={selectedJobHasRegisteredCustomer ? undefined : "El trabajo necesita un cliente registrado para crear remitos"}
                             >
-                              <FilePlus2 className="mr-2 h-4 w-4" /> Crear remito
+                              <FilePlus2 className="mr-2 h-4 w-4" /> Crear remito comercial
                             </Button>
                             <Button
                               size="sm"
                               variant="outline"
                               onClick={() => { setLinkingService(service); setRemitoSearch(""); }}
-                              disabled={selectedJobArchived || !selectedJobHasRegisteredCustomer}
+                              disabled={selectedJobArchived || selectedJob?.status === "DONE" || selectedJob?.status === "CANCELLED" || !selectedJobHasRegisteredCustomer}
                               title={selectedJobHasRegisteredCustomer ? undefined : "El trabajo necesita un cliente registrado para vincular remitos"}
                             >
                               <Link2 className="mr-2 h-4 w-4" /> Vincular existente
@@ -609,8 +617,8 @@ export default function ServiceJobsPage() {
                         </div>
                       </div>
                       <RowActions className="mt-3">
-                        <RowActionButton label="Editar servicio" tone="edit" onClick={() => openEditService(service)} disabled={selectedJobArchived}><Edit className="h-4 w-4" /></RowActionButton>
-                        <RowActionButton label="Eliminar servicio" tone="danger" onClick={() => setServiceToDelete(service)} disabled={selectedJobArchived}><Trash2 className="h-4 w-4" /></RowActionButton>
+                        <RowActionButton label="Editar servicio" tone="edit" onClick={() => openEditService(service)} disabled={selectedJobArchived || selectedJob?.status === "DONE" || selectedJob?.status === "CANCELLED"}><Edit className="h-4 w-4" /></RowActionButton>
+                        <RowActionButton label="Eliminar servicio" tone="danger" onClick={() => setServiceToDelete(service)} disabled={selectedJobArchived || selectedJob?.status === "DONE" || selectedJob?.status === "CANCELLED"}><Trash2 className="h-4 w-4" /></RowActionButton>
                       </RowActions>
                     </div>
                   ))}

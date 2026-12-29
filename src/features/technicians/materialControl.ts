@@ -189,7 +189,7 @@ export function buildMaterialControlReport(params: {
   const query = normalize(params.filters.search.trim());
   const movements = params.documents
     .filter((document) => document.technician_id)
-    .filter((document) => document.status !== "ANULADO")
+    .filter((document) => document.status === "EMITIDO")
     .filter((document) => params.filters.technicianId === "ALL" || document.technician_id === params.filters.technicianId)
     .filter((document) => params.filters.customerId === "ALL" || document.customer_id === params.filters.customerId)
     .filter((document) => params.filters.serviceId === "ALL" || document.service_id === params.filters.serviceId)
