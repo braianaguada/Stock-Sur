@@ -77,6 +77,9 @@ describe("supplier importer heuristics", () => {
     const parsed=await parseXlsxToRows(file,"Lista actual");
     expect(parsed.hiddenRowsSkipped).toBe(1);
     expect(parsed.rows.map(row=>row[0])).toEqual(["Válvula","Caño"]);
+    expect(parsed.rowNumbers).toEqual([2,4]);
+    const checked=normalizeRowsToLines({headers:parsed.headers,rows:parsed.rows,rowNumbers:parsed.rowNumbers,mapping:detectColumnsHeuristic(parsed.headers,parsed.rows)});
+    expect(checked.lines.map(row=>row.row_index)).toEqual([2,4]);
   });
 
   it("detects description and price columns on common headers", () => {

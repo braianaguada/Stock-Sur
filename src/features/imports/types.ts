@@ -9,6 +9,7 @@ export interface ImportMappingState {
 }
 
 export interface ImportPreviewRow {
+  row_index?: number;
   supplier_code: string;
   raw_description: string;
   price: number;

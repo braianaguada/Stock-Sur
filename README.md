@@ -924,20 +924,15 @@ For operational tables (`items`, `item_aliases`, `stock_movements`, `suppliers`,
 
 This preserves current functionality for each creator while removing previous permissive `USING (true)` write access.
 
-## Importación de listas (CSV + XLSX)
+## Importación de listas y catálogos (CSV + XLSX)
 
-Flujo rápido:
+1. En **Importaciones**, elegí la empresa/lista, moneda y significado del importe. La carga por defecto es un archivo histórico, no un cambio de precio de venta.
+2. Seleccioná la hoja visible de Excel o un CSV y mapeá descripción/importe/código opcional. La revisión conserva los números de fila de origen, omite filas ocultas/vacías y detecta importes inválidos.
+3. Revisá vínculos exactos por proveedor/alias/SKU, anteriores comparables, cambios, duplicados y exclusiones. Los conflictos se excluyen; los pendientes sin vínculo se archivan sin efecto operativo. Exportá incidencias y corregí el origen o alias antes de volver a revisar.
+4. Archivá una versión atómica. Si se pierde la respuesta o recargás la página, consultá el intento por su recibo antes de repetir; el servidor evita duplicados.
+5. Solo una versión declarada costo neto ARS por unidad de stock permite una revisión y confirmación separadas de costos base con permiso efectivo. Las fórmulas se recalculan por lista y los precios particulares se preservan. El archivo y la aplicación de costo no crean movimientos de stock, caja ni documentos.
 
-1. Ir a **Importaciones** y elegir la lista de precios.
-2. Subir archivo `.csv` o `.xlsx` (se usa la primera hoja para XLSX).
-3. Mapear columnas obligatorias: **Descripción** y **Precio**. **Código proveedor** es opcional.
-4. Revisar preview: se muestran solo filas válidas (filas vacías se descartan automáticamente).
-5. Confirmar importación.
-
-Notas:
-
-- El parser tolera precios con `,` o `.` como separador decimal, símbolos de moneda y espacios.
-- Si el archivo no se puede leer, se informa un error claro en pantalla y en consola.
+El alta de catálogo legacy valida códigos/unidades y crea ítems y alias sin stock en una transacción. Proveedores conserva selección de hoja, mapeo, PDF y presentaciones de #487; las ofertas se archivan sin aplicar precios/costos internos. La migración 20261229065000 es requisito para los nuevos RPC; consultar [contrato y preflight de staging](docs/reviewed-imports-checklist.md) antes de activar.
 
 ## Importación asistida con IA para PDFs difíciles
 

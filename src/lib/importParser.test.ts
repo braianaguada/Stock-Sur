@@ -41,3 +41,23 @@ describe("filas vacías", () => {
     expect(parsed.rows[1].sku).toBe("A2");
   });
 });
+
+describe("review coordinates and visible sheets",()=>{
+  it("preserves quoted separators, BOM, blank row coordinate and initial zeros",async()=>{
+    const file=new File(['\uFEFFCódigo;Producto;Precio\n001;"Filtro; grande";"1.250,50"\n;;\n002;"Caño, recto";100'], "demo.csv");
+    const result=await parseImportFile(file);
+    expect(result.rowNumbers).toEqual([2,4]);expect(result.emptyRows).toBe(1);
+    expect(result.rows[0]).toEqual({Código:"001",Producto:"Filtro; grande",Precio:"1.250,50"});
+  });
+  it("supports choosing a visible second sheet; hidden rows and sheets are omitted",async()=>{
+    const xlsx=await import("xlsx");const wb=xlsx.utils.book_new();
+    const first=xlsx.utils.aoa_to_sheet([["Código","Producto","Precio"],["001","Uno",10]]);
+    const second=xlsx.utils.aoa_to_sheet([["Código","Producto","Precio"],["002","Oculta",20],["003","Visible",30]]);
+    second["!rows"]=[{}, {hidden:true},{}];
+    xlsx.utils.book_append_sheet(wb,first,"Primera");xlsx.utils.book_append_sheet(wb,second,"Elegida");xlsx.utils.book_append_sheet(wb,first,"Oculta");
+    wb.Workbook={Sheets:[{name:"Primera",Hidden:0},{name:"Elegida",Hidden:0},{name:"Oculta",Hidden:1}]};
+    const result=await parseImportFile(new File([xlsx.write(wb,{type:"array",bookType:"xlsx",cellStyles:true})],"demo.xlsx"),"Elegida");
+    expect(result.visibleSheets).toEqual(["Primera","Elegida"]);expect(result.hiddenSheets).toBe(1);expect(result.hiddenRows).toBe(1);
+    expect(result.rowNumbers).toEqual([3]);expect(result.rows[0].Código).toBe("003");
+  });
+});

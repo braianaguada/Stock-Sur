@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState,type ReactNode } from "react";
 import { Copy, Mail, MessageCircle, PackagePlus, Search, Upload } from "lucide-react";
 import { DataState } from "@/components/common/DataState";
 import { EntityDialog } from "@/components/common/EntityDialog";
@@ -43,6 +43,7 @@ type SupplierCatalogDialogProps = {
   onSelectedFileChange: (file: File | null) => void;
   onUpload: (sheet?: string) => void;
   isUploading: boolean;
+  pendingImportNotice?:ReactNode;
   pdfProgress: ParsePdfProgress | null;
   lastDiagnostics: NormalizeDiagnostics | null;
   onOpenDropDetail: () => void;
@@ -113,7 +114,7 @@ export function SupplierCatalogDialog({
   selectedFile,
   onSelectedFileChange,
   onUpload,
-  isUploading,
+  isUploading,pendingImportNotice,
   pdfProgress,
   lastDiagnostics,
   onOpenDropDetail,
@@ -179,6 +180,7 @@ export function SupplierCatalogDialog({
       bodyClassName="min-h-0 overflow-hidden"
     >
       <div className="flex h-full min-h-0 flex-col bg-muted/10">
+        {pendingImportNotice&&<div className="shrink-0 p-2">{pendingImportNotice}</div>}
         <div className="shrink-0 border-b bg-background">
           <div className="px-3 py-2 sm:px-5">
             <PageTabs
@@ -267,7 +269,7 @@ export function SupplierCatalogDialog({
                       {sheetError && <p role="alert" className="text-sm text-destructive">{sheetError}</p>}
                       <p className="text-xs text-muted-foreground">Se importará sólo la hoja elegida, sin filas ocultas.</p>
                     </div>}
-                    <Button onClick={()=>onUpload(isExcel ? selectedSheet : undefined)} disabled={isUploading || !selectedFile || (isExcel && (!selectedSheet || loadingSheets || Boolean(sheetError)))}>
+                    <Button onClick={()=>onUpload(isExcel ? selectedSheet : undefined)} disabled={Boolean(pendingImportNotice) || isUploading || !selectedFile || (isExcel && (!selectedSheet || loadingSheets || Boolean(sheetError)))}>
                       <Upload className="mr-2 h-4 w-4" />
                       {isUploading ? "Procesando fuente..." : "Procesar listado"}
                     </Button>

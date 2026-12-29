@@ -96,6 +96,7 @@ export default function SuppliersPage() {
     dropDetailOpen,
     editing,
     extractionImportPending,
+    recoverSupplierImport,releaseSupplierAttempt,supplierAttemptPending,
     extractionReviewLines,
     extractionReviewOpen,
     form,
@@ -169,6 +170,7 @@ export default function SuppliersPage() {
     setExtractionReviewLines,
     setExtractionReviewOpen,
   } = useSuppliersPage({
+    actorId:user?.id??"",
     companyId: currentCompany?.id,
     toast,
   });
@@ -267,6 +269,7 @@ export default function SuppliersPage() {
             onSelectedFileChange={setSelectedFile}
             onUpload={(sheet) => uploadCatalogMutation.mutate(sheet)}
             isUploading={uploadCatalogMutation.isPending}
+            pendingImportNotice={supplierAttemptPending?<div className="rounded-lg border border-warning p-3 space-y-2 text-sm"><p>Hay una oferta pendiente de confirmar. Consultá antes de volver a importar.</p><div className="flex flex-wrap gap-2"><Button variant="outline" onClick={()=>recoverSupplierImport.mutate()} disabled={recoverSupplierImport.isPending}>Consultar intento</Button><Button variant="ghost" onClick={()=>void releaseSupplierAttempt().catch(error=>toast({title:"No se pudo verificar el intento",description:String(error),variant:"destructive"}))}>Verificar y liberar</Button></div></div>:undefined}
             pdfProgress={pdfProgress}
             lastDiagnostics={lastDiagnostics}
             onOpenDropDetail={() => setDropDetailOpen(true)}
@@ -327,6 +330,11 @@ export default function SuppliersPage() {
             lines={extractionReviewLines}
             diagnostics={lastDiagnostics}
             isImporting={extractionImportPending}
+            blocked={supplierAttemptPending}
+            onRecover={()=>recoverSupplierImport.mutate()}
+            onRelease={()=>void releaseSupplierAttempt().catch(error=>toast({title:"No se pudo verificar",description:String(error),variant:"destructive"}))}
+            companyId={currentCompany?.id??""}
+            catalogId={selectedCatalogId==="new"?null:selectedCatalogId}
             onLineChange={onExtractionReviewLineChange}
             onRemoveLine={onRemoveExtractionReviewLine}
             onConfirm={onConfirmExtractionImport}
