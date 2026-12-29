@@ -77,9 +77,10 @@ describe("CashDailyExport", () => {
     fireEvent.click(screen.getByRole("button", { name: "Excel del día" }));
     await waitFor(() => expect(click).toHaveBeenCalledOnce());
     expect(picker).not.toHaveBeenCalled();
-    expect(createUrl.mock.calls[0][0]).toBeInstanceOf(Blob);
-    expect(createUrl.mock.calls[0][0].size).toBeGreaterThan(0);
-    expect(createUrl.mock.calls[0][0].type).toBe("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    const blob = createUrl.mock.calls[0][0] as Blob;
+    expect(blob).toBeInstanceOf(Blob);
+    expect(blob.size).toBeGreaterThan(0);
+    expect(blob.type).toBe("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
     expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: "Descarga de Excel iniciada" }));
   });
 
