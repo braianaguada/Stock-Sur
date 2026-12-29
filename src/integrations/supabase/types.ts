@@ -3756,7 +3756,7 @@ export type Database = {
         | "EMITIDO"
         | "ANULADO"
       document_type: "PRESUPUESTO" | "REMITO" | "REMITO_DEVOLUCION"
-      internal_remito_type: "CUENTA_CORRIENTE" | "DESCUENTO_SUELDO"
+      internal_remito_type: "CUENTA_CORRIENTE" | "DESCUENTO_SUELDO" | "MATERIALES_TRABAJO"
       item_demand_profile: "LOW" | "MEDIUM" | "HIGH"
       match_status: "MATCHED" | "PENDING" | "NEW"
       movement_type: "IN" | "OUT" | "ADJUSTMENT"
@@ -3927,7 +3927,7 @@ export const Constants = {
         "ANULADO",
       ],
       document_type: ["PRESUPUESTO", "REMITO", "REMITO_DEVOLUCION"],
-      internal_remito_type: ["CUENTA_CORRIENTE", "DESCUENTO_SUELDO"],
+      internal_remito_type: ["CUENTA_CORRIENTE", "DESCUENTO_SUELDO", "MATERIALES_TRABAJO"],
       item_demand_profile: ["LOW", "MEDIUM", "HIGH"],
       match_status: ["MATCHED", "PENDING", "NEW"],
       movement_type: ["IN", "OUT", "ADJUSTMENT"],

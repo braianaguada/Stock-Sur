@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { getErrorMessage } from "@/lib/errors";
-import { businessDateFromTimestamp, formatDocumentNumber } from "@/lib/formatters";
+import { formatDocumentNumber } from "@/lib/formatters";
 import { registerCashSaleFromRemito } from "../api/registerCashSaleFromRemito";
 import type {
   CashClosureRow,
@@ -53,9 +53,6 @@ export function useCashMutations({
     () => new Map(remitos.map((remito) => [remito.id, remito])),
     [remitos],
   );
-  const getDocumentBusinessDate = (remito?: RemitoOption | null) =>
-    remito?.issue_date
-      ?? (remito?.created_at ? businessDateFromTimestamp(remito.created_at) : businessDate);
 
   const refreshAfterCommit = async () => {
     try {
@@ -69,6 +66,7 @@ export function useCashMutations({
     meta: { uxFlow: "cash.sale" },
     mutationFn: async (form: CashSaleFormState) => {
       if (!currentCompanyId) throw new Error("Selecciona una empresa para registrar la venta");
+      if (form.receiptKind === "REMITO_DEVOLUCION") throw new Error("Revisá el remito de devolución en Documentos y confirmá el ajuste de Caja por reintegro real.");
 
       if (form.receiptKind !== "PENDIENTE" && form.selectedRemitoId === "__none__") {
         throw new Error("Selecciona un remito emitido");
@@ -80,12 +78,13 @@ export function useCashMutations({
 
       const selectedCustomer = customersById.get(form.customerId);
       const selectedRemito = remitosById.get(form.selectedRemitoId);
+      if (selectedRemito?.doc_type === "REMITO_DEVOLUCION") throw new Error("La devolución requiere confirmación explícita en Documentos.");
       const selectedReference =
         form.receiptKind === "FACTURA"
           ? selectedRemito?.external_invoice_number ?? form.receiptReference.trim()
           : formatDocumentNumber(selectedRemito?.point_of_sale ?? 0, selectedRemito?.document_number ?? null);
       const usesDocumentSelection =
-        form.receiptKind === "REMITO" || form.receiptKind === "FACTURA" || form.receiptKind === "REMITO_DEVOLUCION";
+        form.receiptKind === "REMITO" || form.receiptKind === "FACTURA";
 
       if (usesDocumentSelection && !selectedRemito) {
         throw new Error("El remito seleccionado ya no esta disponible. Recarga la caja e intenta de nuevo");
@@ -106,20 +105,6 @@ export function useCashMutations({
         : Number(form.amount.replace(",", "."));
       if (!Number.isFinite(derivedAmount) || derivedAmount <= 0) {
         throw new Error("No se pudo determinar un importe valido");
-      }
-
-      if (form.receiptKind === "REMITO_DEVOLUCION") {
-        if (form.paymentMethod !== "SERVICIOS_REMITO") {
-          throw new Error("La devolucion de remito debe registrarse como Servicios / remito");
-        }
-
-        const { error } = await supabase.rpc("register_cash_adjustment_from_return", {
-          p_document_id: selectedRemito!.id,
-          p_business_date: getDocumentBusinessDate(selectedRemito),
-          p_notes: form.notes.trim() || null,
-        });
-        if (error) throw error;
-        return "REMITO_DEVOLUCION" as const;
       }
 
       if (form.receiptKind === "REMITO" || form.receiptKind === "FACTURA") {
@@ -148,10 +133,10 @@ export function useCashMutations({
       if (error) throw error;
       return form.receiptKind;
     },
-    onSuccess: async (receiptKind) => {
+    onSuccess: async () => {
       await refreshAfterCommit();
       onCreateSaleSuccess();
-      toast({ title: receiptKind === "REMITO_DEVOLUCION" ? "Devolucion registrada" : "Venta registrada" });
+      toast({ title: "Venta registrada" });
     },
     onError: (error: unknown) => {
       toast({

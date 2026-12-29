@@ -2,10 +2,11 @@ import type { DocLineRow, DocRow } from "../types";
 
 export type DocumentVatDisplay = "detailed" | "compact";
 
-type AmountDocument = Pick<DocRow, "doc_type" | "total">;
+type AmountDocument = Pick<DocRow, "doc_type" | "total"> & { customer_kind?: DocRow["customer_kind"] };
 type PriceLine = Pick<DocLineRow, "unit_price" | "line_total">;
 
 export function documentShowsPrices(document: AmountDocument, lines: PriceLine[]) {
+  if (document.doc_type === "REMITO_DEVOLUCION" && document.customer_kind === "INTERNO" && Number(document.total) === 0) return false;
   return document.doc_type !== "REMITO" || Number(document.total) !== 0
     || lines.some((line) => Number(line.unit_price) !== 0 || Number(line.line_total) !== 0);
 }

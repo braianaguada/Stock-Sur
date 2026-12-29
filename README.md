@@ -1677,3 +1677,9 @@ git pull origin staging
 ### Editor de documentos (staging)
 
 El flujo de presupuesto rápido, mixto, catálogo y remito usa los datos esenciales visibles, opciones avanzadas plegables, renglones compactos y resumen/acciones fijos. En móvil el editor ocupa la pantalla y las líneas se presentan como controles agrupados. La vista previa interna mantiene IVA detallado/compacto y los importes históricos; no cambia el PDF A4 ni las reglas de emisión.
+
+### Remitos y devoluciones (staging)
+
+El remito de origen conserva cantidades, valores históricos y devoluciones vinculadas. La devolución selecciona cantidades explícitas (inicialmente cero), verifica saldo por línea, conserva el borrador al recargar, permite parcial o total y exige revisión antes de emitir. La emisión agrupa y bloquea movimientos de stock; las devoluciones operacionales internas son sólo inventario. Para un documento comercial, el crédito de cuenta corriente se limita al débito real verificable; los reintegros se registran sólo tras confirmación del reintegro efectivo y como ajuste comercial de Caja, sin atribución de medio ni modificación del efectivo físico esperado. No se reconstruyen datos históricos ambiguos ni se emiten comprobantes fiscales.
+
+La migración `20261229061000_remito_return_workflow.sql` y su interfaz deben desplegarse juntas, con `docs/qa/remito-workflow-061000.md` y `qa-fixtures/remito-workflow-staging-preflight.sql`. Hasta que la capacidad exista, el flujo nuevo no permite mutaciones. Validación local con `qa-fixtures/remito-workflow-probe.mjs` (PGlite, datos ficticios); pendientes preflight de staging, recuperación, concurrencia, cierre y roles reales.

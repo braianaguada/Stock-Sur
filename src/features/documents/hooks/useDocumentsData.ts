@@ -397,7 +397,7 @@ export function useDocumentsData({
     },
   });
 
-  const sourceDocumentId = selectedDocument?.source_document_id ?? null;
+  const sourceDocumentId = selectedDocument?.source_document_id ?? (selectedDocument?.doc_type === "REMITO_DEVOLUCION" ? selectedDocument.origin_document_id ?? null : null);
   const { data: fetchedSourceDocument = null } = useQuery({
     queryKey: queryKeys.documents.detail(currentCompanyId, sourceDocumentId),
     enabled: Boolean(currentCompanyId && sourceDocumentId && !documentsById.has(sourceDocumentId)),
@@ -422,7 +422,7 @@ export function useDocumentsData({
   }, [comboLines]);
 
   const sourceDocumentLabel = useMemo(() => {
-    if (!selectedDocument?.source_document_id) return null;
+    if (!selectedDocument?.source_document_id && !selectedDocument?.origin_document_id) return null;
     const sourceType = selectedDocument.source_document_type ?? sourceDocument?.doc_type ?? null;
     const sourceNumber = selectedDocument.source_document_number_snapshot
       ?? (sourceDocument ? formatNumber(sourceDocument.document_number, sourceDocument.point_of_sale) : null);

@@ -28,6 +28,7 @@ export const CUSTOMER_KIND_LABEL: Record<CustomerKind, string> = {
 export const INTERNAL_REMITO_LABEL: Record<InternalRemitoType, string> = {
   CUENTA_CORRIENTE: "Cuenta corriente",
   DESCUENTO_SUELDO: "Descuento de sueldo",
+  MATERIALES_TRABAJO: "Retiro de materiales de trabajo",
 };
 
 export const PRICING_MODE_LABEL: Record<LinePricingMode, string> = {

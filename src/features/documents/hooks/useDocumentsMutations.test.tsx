@@ -31,12 +31,13 @@ describe("useDocumentsMutations", () => {
 
     const { result } = renderHook(
       () =>
-        useDocumentsMutations({
+        useDocumentsMutations({ remitoWorkflow: { version: 1, can_create: true, can_edit: true, can_issue: true, can_annul: true, can_refund: true },
           currentCompanyId: "company-1",
           userId: "user-1",
           documents: [],
           customers: [],
           technicians: [],
+          serviceOptions: [],
           lines: [],
           draftForm: {
             doc_type: "PRESUPUESTO",
@@ -127,7 +128,7 @@ describe("document submission intents", () => {
   it.each(["SAVE_DRAFT", "ISSUE_REMITO"] as const)("%s reuses the remito converted from a budget", async (intent) => {
     vi.mocked(supabase.rpc).mockReset().mockResolvedValueOnce({ data: "converted-remito", error: null, count: null, status: 200, statusText: "OK" }).mockResolvedValue({ data: null, error: null, count: null, status: 200, statusText: "OK" });
     const onRemitoIssued = vi.fn();
-    const { result } = renderHook(() => useDocumentsMutations({
+    const { result } = renderHook(() => useDocumentsMutations({ remitoWorkflow: { version: 1, can_create: true, can_edit: true, can_issue: true, can_annul: true, can_refund: true },
       currentCompanyId: "company-1", userId: "user-1",
       documents: [{ id: "converted-remito", doc_type: "REMITO", status: "BORRADOR", origin_document_id: "budget-1" } as DocRow],
       customers: [], technicians: [], serviceOptions: [], lines: [baseLine],
@@ -151,10 +152,10 @@ describe("document submission intents", () => {
 
   it.each(["EMITIDO", "ANULADO"] as const)("does not edit or issue an existing %s remito", async (status) => {
     vi.mocked(supabase.rpc).mockReset();
-    const { result } = renderHook(() => useDocumentsMutations({
+    const { result } = renderHook(() => useDocumentsMutations({ remitoWorkflow: { version: 1, can_create: true, can_edit: true, can_issue: true, can_annul: true, can_refund: true },
       currentCompanyId: "company-1", userId: "user-1",
       documents: [{ id: "converted-remito", doc_type: "REMITO", status } as DocRow],
-      customers: [], technicians: [], lines: [baseLine], draftForm: { ...baseDraftForm, doc_type: "REMITO" },
+      customers: [], technicians: [], serviceOptions: [], lines: [baseLine], draftForm: { ...baseDraftForm, doc_type: "REMITO" },
       totalDraft: 2512.7, editingDocId: "converted-remito", priceByItem: new Map(), priceListItemByItemId: new Map(),
       resetDraftForm: vi.fn(), setDialogOpen: vi.fn(), toast: vi.fn(),
     }));
@@ -165,7 +166,7 @@ describe("document submission intents", () => {
   it("does not create a second draft or claim emission failed after an unknown issuance result", async () => {
     const toast=vi.fn(), close=vi.fn(), onRemitoIssued=vi.fn();
     vi.mocked(supabase.rpc).mockReset().mockResolvedValueOnce({ data: "doc-1", error: null, count: null, status: 200, statusText: "OK" }).mockRejectedValueOnce(new Error("transport"));
-    const { result } = renderHook(() => useDocumentsMutations({
+    const { result } = renderHook(() => useDocumentsMutations({ remitoWorkflow: { version: 1, can_create: true, can_edit: true, can_issue: true, can_annul: true, can_refund: true },
       currentCompanyId: "company-1", userId: "user-1", documents: [], customers: [], technicians: [], serviceOptions: [],
       lines: [baseLine], draftForm: { ...baseDraftForm, doc_type: "REMITO", recipient_type:"OCCASIONAL", customer_name:"Cliente ocasional" },
       totalDraft: 2512.7, editingDocId: null, priceByItem: new Map([["item-1",1256.35]]),
@@ -184,7 +185,7 @@ describe("document submission intents", () => {
     ["ISSUE_REMITO", "REMITO", "issue_document"],
   ] as const)("routes %s through the correct operation", async (intent, docType, rpcName) => {
     vi.mocked(supabase.rpc).mockReset().mockResolvedValueOnce({ data: "doc-1", error: null, count: null, status: 200, statusText: "OK" }).mockResolvedValue({ data: null, error: null, count: null, status: 200, statusText: "OK" });
-    const { result } = renderHook(() => useDocumentsMutations({
+    const { result } = renderHook(() => useDocumentsMutations({ remitoWorkflow: { version: 1, can_create: true, can_edit: true, can_issue: true, can_annul: true, can_refund: true },
       currentCompanyId: "company-1", userId: "user-1", documents: [], customers: [], technicians: [], serviceOptions: [],
       lines: [baseLine], draftForm: { ...baseDraftForm, doc_type: docType, recipient_type: "OCCASIONAL", customer_name: "Cliente ocasional" },
       totalDraft: 2512.7, editingDocId: null, priceByItem: new Map([["item-1", 1256.35]]),
@@ -256,7 +257,7 @@ describe("normalizeDraftLine", () => {
 
 describe("sale unit validation", () => {
   it("rejects fractions of whole units before saving a document", async () => {
-    const { result } = renderHook(() => useDocumentsMutations({
+    const { result } = renderHook(() => useDocumentsMutations({ remitoWorkflow: { version: 1, can_create: true, can_edit: true, can_issue: true, can_annul: true, can_refund: true },
       currentCompanyId: "company-1", userId: "user-1", documents: [], customers: [], technicians: [], serviceOptions: [],
       lines: [{ ...baseLine, quantity: 1.5 }], draftForm: { ...baseDraftForm, recipient_type: "OCCASIONAL", customer_name: "Cliente" },
       totalDraft: 1, editingDocId: null, priceByItem: new Map(), priceListItemByItemId: new Map(),
@@ -270,7 +271,7 @@ describe("sale unit validation", () => {
 describe("budget approval and conversion", () => {
   it("creates the draft through one atomic RPC and propagates errors", async () => {
     const onRemitoCreated = vi.fn();
-    const { result } = renderHook(() => useDocumentsMutations({
+    const { result } = renderHook(() => useDocumentsMutations({ remitoWorkflow: { version: 1, can_create: true, can_edit: true, can_issue: true, can_annul: true, can_refund: true },
       currentCompanyId: "company-1", userId: "user-1", documents: [{ id: "budget-1" } as DocRow],
       customers: [], technicians: [], serviceOptions: [], lines: [], draftForm: baseDraftForm,
       totalDraft: 0, editingDocId: null, priceByItem: new Map(), priceListItemByItemId: new Map(),
@@ -289,14 +290,19 @@ describe("budget approval and conversion", () => {
 
   it.each(["REMITO", "REMITO_DEVOLUCION"] as const)("offers Cash after issuing %s only when it is a sale", async (doc_type) => {
     const onRemitoIssued = vi.fn();
-    const { result } = renderHook(() => useDocumentsMutations({
-      currentCompanyId: "company-1", userId: "user-1", documents: [{ id: "doc-1", doc_type, total: 1, origin_document_id: "original" } as DocRow],
+    const { result } = renderHook(() => useDocumentsMutations({ remitoWorkflow: { version: 1, can_create: true, can_edit: true, can_issue: true, can_annul: true, can_refund: true },
+      currentCompanyId: "company-1", userId: "user-1", documents: [{ id: "doc-1", doc_type, status: "BORRADOR", total: 1, origin_document_id: "original" } as DocRow],
       customers: [], technicians: [], serviceOptions: [], lines: [], draftForm: baseDraftForm,
       totalDraft: 0, editingDocId: null, priceByItem: new Map(), priceListItemByItemId: new Map(),
       resetDraftForm: vi.fn(), setDialogOpen: vi.fn(), toast: vi.fn(), onRemitoIssued,
     }));
     vi.mocked(supabase.rpc).mockReset().mockResolvedValueOnce({ data: null, error: null, count: null, status: 200, statusText: "OK" });
-    await act(async () => { await result.current.issueMutation.mutateAsync("doc-1"); });
+    if (doc_type === "REMITO_DEVOLUCION") {
+      await expect(result.current.issueMutation.mutateAsync("doc-1")).rejects.toThrow("selector de cantidades");
+      expect(supabase.rpc).not.toHaveBeenCalled();
+    } else {
+      await act(async () => { await result.current.issueMutation.mutateAsync("doc-1"); });
+    }
     expect(onRemitoIssued).toHaveBeenCalledTimes(doc_type === "REMITO" ? 1 : 0);
   });
 });
@@ -307,7 +313,7 @@ describe("manual commercial budget persistence", () => {
   it.each([false, true])("persists quick manual and mixed budget without stock or extra IVA (mixed: %s)", async (mixed) => {
     vi.mocked(supabase.rpc).mockReset().mockResolvedValueOnce({ data: "saved-budget", error: null, count: null, status: 200, statusText: "OK" }).mockResolvedValue({ data: null, error: null, count: null, status: 200, statusText: "OK" });
     const total = mixed ? 242 + 2512.7 : 242;
-    const { result } = renderHook(() => useDocumentsMutations({
+    const { result } = renderHook(() => useDocumentsMutations({ remitoWorkflow: { version: 1, can_create: true, can_edit: true, can_issue: true, can_annul: true, can_refund: true },
       currentCompanyId: "company-1", userId: "user-1", documents: [],
       customers: [], technicians: [], serviceOptions: [], lines: mixed ? [free, baseLine] : [free],
       draftForm: { ...baseDraftForm, recipient_type: "OCCASIONAL", customer_name: "Cliente ocasional", price_list_id: mixed ? "list-1" : "" },

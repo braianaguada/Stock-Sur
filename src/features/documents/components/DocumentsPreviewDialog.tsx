@@ -66,6 +66,9 @@ interface DocumentsPreviewDialogProps {
   onRegisterInCash: (document: DocRow) => void;
   serviceLinkLabel?: string | null;
   onOpenService?: () => void;
+  workflowPanel?: ReactNode;
+  originInternal?: boolean;
+  onIssueRemito?: (document: DocRow) => void;
 }
 
 const HISTORY_TONE_COLORS: Record<string, { bg: string; border: string; text: string; line: string; icon: LucideIcon }> = {
@@ -160,11 +163,13 @@ export function DocumentsPreviewDialog(props: DocumentsPreviewDialogProps) {
     isDuplicatingDocument,
     canDuplicateDocument,
     serviceLinkLabel,
-    onOpenService,
+    onOpenService, workflowPanel, originInternal, onIssueRemito,
   } = props;
   const [mobilePanel, setMobilePanel] = useState<"document" | "history">("document");
   const detailReady = Boolean(selectedDocument && !detailLoading && !detailError);
-  const showPrices = Boolean(detailReady && selectedDocument && documentShowsPrices(selectedDocument, selectedLines));
+  const internal = Boolean(originInternal || selectedDocument?.customer_kind === "INTERNO");
+  const displayRecipient = selectedDocument && originInternal ? { ...selectedDocument, customer_kind: "INTERNO" as const } : selectedDocument;
+  const showPrices = Boolean(detailReady && selectedDocument && documentShowsPrices(displayRecipient ?? selectedDocument, selectedLines));
   const canShowVat = Boolean(selectedDocument && showPrices && documentHasVat(selectedDocument));
   const showVat = canShowVat && vatDisplay === "detailed";
   const vat = showVat && selectedDocument
@@ -189,6 +194,7 @@ export function DocumentsPreviewDialog(props: DocumentsPreviewDialogProps) {
         {detailError ? <div className="flex-1 min-h-0 overflow-auto p-6"><DataState variant="error" title="No se pudo cargar el documento completo" description={detailError} actionLabel={onRetryDetail ? "Reintentar" : undefined} onAction={onRetryDetail} /></div> : detailLoading ? <div className="flex-1 p-6"><DataState variant="loading" title="Cargando documento y productos" /></div> : selectedDocument ? (
           <div className="grid min-h-0 flex-1 gap-2 overflow-hidden p-2 2xl:grid-cols-[minmax(0,1.9fr)_minmax(360px,440px)]">
             <div className={`${mobilePanel === "document" ? "block" : "hidden"} min-h-0 min-w-0 overflow-y-auto [scrollbar-gutter:stable] 2xl:block 2xl:pr-1`}>
+              {workflowPanel}
               <div className="mx-auto max-w-[1040px] rounded-xl border border-slate-300 bg-white p-3 shadow-sm sm:p-5">
                 <div className="overflow-hidden rounded-lg border border-slate-200">
                   <div className={`h-1 w-full bg-gradient-to-r ${DOC_ACCENT_CLASS[selectedDocument.doc_type]}`} />
@@ -216,14 +222,14 @@ export function DocumentsPreviewDialog(props: DocumentsPreviewDialogProps) {
                   </header>
 
                   <section className="grid grid-cols-2 gap-x-4 gap-y-3 border-b border-slate-200 p-3 sm:grid-cols-3 xl:grid-cols-4 sm:p-4">
-                    <div className="col-span-2 sm:col-span-1 min-w-0"><PreviewField label={selectedDocument.customer_kind === "INTERNO" ? "Destinatario" : "Cliente"} value={resolveDocumentRecipient(selectedDocument, { technicianName }).primaryName} /></div>
+                    <div className="col-span-2 sm:col-span-1 min-w-0"><PreviewField label={internal ? "Destinatario" : "Cliente"} value={resolveDocumentRecipient(displayRecipient ?? selectedDocument, { technicianName }).primaryName} /></div>
                     {selectedDocument.customer_kind === "INTERNO" && selectedDocument.internal_remito_type ? <PreviewField label="Tipo / motivo interno" value={INTERNAL_REMITO_LABEL[selectedDocument.internal_remito_type]} /> : null}
-                    {selectedDocument.customer_kind !== "INTERNO" && resolveDocumentRecipient(selectedDocument, { technicianName }).secondaryName ? <PreviewField label="Nombre ocasional" value={resolveDocumentRecipient(selectedDocument, { technicianName }).secondaryName} /> : null}
-                    <PreviewField label="Tipo" value={CUSTOMER_KIND_LABEL[selectedDocument.customer_kind]} />
-                    {selectedDocument.customer_kind !== "INTERNO" && selectedDocument.customer_tax_id ? <PreviewField label="CUIT" value={<span className="font-mono">{selectedDocument.customer_tax_id}</span>} /> : null}
-                    {selectedDocument.customer_kind !== "INTERNO" && selectedDocument.customer_tax_condition ? <PreviewField label="Cond. fiscal" value={selectedDocument.customer_tax_condition} /> : null}
+                    {!internal && resolveDocumentRecipient(selectedDocument, { technicianName }).secondaryName ? <PreviewField label="Nombre ocasional" value={resolveDocumentRecipient(selectedDocument, { technicianName }).secondaryName} /> : null}
+                    <PreviewField label="Tipo" value={internal ? CUSTOMER_KIND_LABEL.INTERNO : CUSTOMER_KIND_LABEL[selectedDocument.customer_kind]} />
+                    {!internal && selectedDocument.customer_tax_id ? <PreviewField label="CUIT" value={<span className="font-mono">{selectedDocument.customer_tax_id}</span>} /> : null}
+                    {!internal && selectedDocument.customer_tax_condition ? <PreviewField label="Cond. fiscal" value={selectedDocument.customer_tax_condition} /> : null}
                     {selectedDocument.valid_until ? <PreviewField label="Validez" value={formatBusinessDate(selectedDocument.valid_until)} /> : null}
-                    {selectedDocument.customer_kind !== "INTERNO" && selectedDocument.payment_terms ? <PreviewField label="Condición" value={selectedDocument.payment_terms} /> : null}
+                    {!internal && selectedDocument.payment_terms ? <PreviewField label="Condición" value={selectedDocument.payment_terms} /> : null}
                     {selectedDocument.salesperson ? <PreviewField label="Vendedor" value={selectedDocument.salesperson} /> : null}
                     {technicianName && selectedDocument.customer_kind !== "INTERNO" ? <PreviewField label="Técnico" value={technicianName} /> : null}
                     {selectedDocument.delivery_address ? <PreviewField label="Entrega" value={selectedDocument.delivery_address} /> : null}
@@ -297,13 +303,13 @@ export function DocumentsPreviewDialog(props: DocumentsPreviewDialogProps) {
 
                     {showPrices ? <div className="mt-5 ml-auto w-full max-w-[320px]">
                       <div className="overflow-hidden rounded-lg border border-slate-200">
-                        {showVat ? <div className="space-y-2 bg-slate-50 p-4 text-sm">
+                        {(showVat || selectedDocument.doc_type === "REMITO_DEVOLUCION" && Number(selectedDocument.tax_total) > 0) ? <div className="space-y-2 bg-slate-50 p-4 text-sm">
                           <div className="flex justify-between gap-4 text-slate-600">
                             <span>Subtotal neto</span>
                             <span className="font-mono">{formatMoney(selectedDocument.subtotal)}</span>
                           </div>
                           <div className={`flex justify-between gap-4 border-b pb-3 text-slate-600 ${DOC_TOTAL_ACCENT_CLASS[selectedDocument.doc_type]}`}>
-                            <span>IVA incluido (21%)</span>
+                            <span>{selectedDocument.doc_type === "REMITO_DEVOLUCION" ? "IVA incluido (histórico)" : "IVA incluido (21%)"}</span>
                             <span className="font-mono">{formatMoney(selectedDocument.tax_total)}</span>
                           </div>
                         </div> : null}
@@ -423,12 +429,13 @@ export function DocumentsPreviewDialog(props: DocumentsPreviewDialogProps) {
 
         <div className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-border bg-card px-3 py-2 [&>button]:min-h-11 sm:[&>button]:min-h-9">
           <Button type="button" size="sm" variant="ghost" onClick={() => onOpenChange(false)} className="mr-auto">Volver</Button>
-          {detailReady && selectedDocument?.status === "BORRADOR" && canEditDraft && onEditDraft ? (
+          {detailReady && selectedDocument?.status === "BORRADOR" && selectedDocument.doc_type !== "REMITO_DEVOLUCION" && canEditDraft && onEditDraft ? (
             <Button type="button" size="sm" variant="outline" disabled={openingDraft} onClick={() => onEditDraft(selectedDocument)}>{openingDraft ? "Cargando borrador…" : "Editar borrador"}</Button>
           ) : null}
+          {detailReady && selectedDocument?.doc_type === "REMITO" && selectedDocument.status === "BORRADOR" && onIssueRemito ? <Button type="button" size="sm" onClick={() => onIssueRemito(selectedDocument)}>Revisar emisión</Button> : null}
           {detailReady && selectedDocument?.doc_type === "REMITO" && selectedDocument.status === "EMITIDO" ? (
             isRegisteredInCash ? <StatusBadge tone="success">Registrado en Caja</StatusBadge>
-            : canRegisterInCash ? <Button type="button" size="sm" variant="outline" onClick={() => onRegisterInCash(selectedDocument)}>Registrar en Caja</Button> : null
+            : canRegisterInCash && !internal ? <Button type="button" size="sm" variant="outline" onClick={() => onRegisterInCash(selectedDocument)}>Registrar en Caja</Button> : null
           ) : null}
 
           <Button
@@ -446,7 +453,7 @@ export function DocumentsPreviewDialog(props: DocumentsPreviewDialogProps) {
               {downloadingDocumentId === selectedDocument.id ? "Descargando..." : "Descargar PDF"}
             </Button>
           ) : null}
-          {selectedDocument && canDuplicateDocumentType(selectedDocument.doc_type) ? (
+          {selectedDocument && selectedDocument.internal_remito_type !== "MATERIALES_TRABAJO" && canDuplicateDocumentType(selectedDocument.doc_type) ? (
             <Button
               type="button"
               size="sm"

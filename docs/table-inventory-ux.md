@@ -84,3 +84,7 @@ La prueba de gobernanza exige inventario y patrón explícitos en nuevos consumi
 |---|---|---|---|
 | dashboard-analysis-ranking | src/features/index/components/AnalysisProducts.tsx | ledger | Ranking adaptable con producto, unidad, ingreso neto, costo y cobertura. |
 | dashboard-product-documents | src/features/index/components/AnalysisProducts.tsx | ledger | Comprobantes por producto, consulta paginada y permiso Documentos. |
+
+## Remitos · flujo de devolución
+| remito-return-selection | src/features/documents/components/RemitoReturnEditor.tsx | editor | Cantidades históricas, disponibles y selección por línea. |
+| remito-return-availability | src/features/documents/components/RemitoReturnStatusPanel.tsx | ledger | Origen, devuelto y disponible, con tarjetas móviles. |

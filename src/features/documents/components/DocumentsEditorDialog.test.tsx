@@ -4,6 +4,7 @@ import type { ItemSearchAliasRecord } from "@/features/items/search";
 import type { ReactNode } from "react";
 import type { DocumentDraftSubmissionIntent, DocumentFormState, LineDraft, PriceListRow } from "@/features/documents/types";
 import { DocumentsEditorDialog } from "./DocumentsEditorDialog";
+import { EMPTY_LINE } from "../constants";
 
 vi.mock("@/components/common/EntityDialog", () => ({
   EntityDialog: ({ children, footer }: { children: ReactNode; footer?: ReactNode }) => <div>{children}<div data-testid="fixed-dialog-footer">{footer}</div></div>,
@@ -176,7 +177,7 @@ describe("DocumentsEditorDialog", () => {
     renderDialog({ ...baseForm, doc_type: "PRESUPUESTO" }, onSubmit, { canSendBudget: true, priceLists: [{ id: "list-1", name: "General" } as PriceListRow] });
     fireEvent.click(screen.getByRole("button", { name: "Emitir presupuesto" }));
     expect(onSubmit).toHaveBeenCalledWith("SEND_BUDGET");
-    expect(screen.queryByRole("button", { name: "Emitir remito" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Revisar y emitir" })).not.toBeInTheDocument();
   });
   it("emits and shares a document budget with one action", () => {
     const onSubmit = vi.fn();
@@ -217,9 +218,10 @@ describe("DocumentsEditorDialog", () => {
     renderDialog(
       { ...baseForm, price_list_id: "price-list-1" },
       onSubmit,
-      { canIssueOnCreate: true, priceLists, editingDocId },
+      { canIssueOnCreate: true, priceLists, editingDocId, lines: [{ ...EMPTY_LINE, item_id: "item-1", description: "Caño", quantity: 2, unit_price: 100 }] },
     );
 
+    fireEvent.click(screen.getByRole("button", { name: "Revisar y emitir" }));
     fireEvent.click(screen.getByRole("button", { name: "Emitir remito" }));
     expect(onSubmit).toHaveBeenCalledWith("ISSUE_REMITO");
 
@@ -234,7 +236,7 @@ describe("DocumentsEditorDialog", () => {
       { canIssueOnCreate: true },
     );
 
-    expect(screen.queryByRole("button", { name: "Emitir remito" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Revisar y emitir" })).not.toBeInTheDocument();
   });
 
   it("keeps the internal customer kind available for remitos", () => {

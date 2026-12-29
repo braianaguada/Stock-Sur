@@ -1,3 +1,4 @@
+import { DocumentConfirmationDialog } from "./DocumentConfirmationDialog";
 import { UnsavedChangesDialog } from "@/components/common/UnsavedChangesDialog";
 import { useDialogDiscardGuard } from "@/hooks/use-dialog-discard-guard";
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
@@ -186,6 +187,7 @@ export function DocumentsEditorDialog({
   const [discountOpen, setDiscountOpen] = useState(false);
   const [linkingManualIndex, setLinkingManualIndex] = useState<number | null>(null);
   const [lineValidationError, setLineValidationError] = useState<string | null>(null);
+  const [issueReview, setIssueReview] = useState(false);
   const isBudget = documentForm.doc_type === "PRESUPUESTO";
   const manualCount = lines.filter(line => !line.item_id).length;
   const canAddManualLine = isBudget && manualCount < MANUAL_BUDGET_LINE_LIMIT;
@@ -283,6 +285,7 @@ export function DocumentsEditorDialog({
       setSubmitAttempted(false);
       setLinkingManualIndex(null);
       setLineValidationError(null);
+      setIssueReview(false);
     }
   }, [open]);
 
@@ -302,6 +305,15 @@ export function DocumentsEditorDialog({
     else onSubmit(intent);
   };
 
+  const reviewRemitoIssue = () => {
+    setSubmitAttempted(true);
+    if (isInternal && (!documentForm.technician_id || !documentForm.internal_remito_type)) {
+      document.getElementById(!documentForm.technician_id ? "document-technician" : "document-internal-reason")?.focus(); return;
+    }
+    try { validateDraftDocumentLines(lines, documentForm); }
+    catch (error) { setLineValidationError(getErrorMessage(error)); return; }
+    setIssueReview(true);
+  };
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     submitWithIntent("SAVE_DRAFT");
@@ -365,9 +377,9 @@ export function DocumentsEditorDialog({
                 type="button"
                 disabled={cannotSubmit}
                 size="sm" className="min-h-11 sm:min-h-9"
-                onClick={() => submitWithIntent("ISSUE_REMITO")}
+                onClick={reviewRemitoIssue}
               >
-                Emitir remito
+                Revisar y emitir
               </Button>
             ) : null}
           </div>
@@ -375,6 +387,7 @@ export function DocumentsEditorDialog({
       contentClassName="sm:!w-[min(96vw,1320px)] sm:!max-w-[1320px] overflow-hidden"
     >
       <form id="document-editor-form" onSubmit={handleSubmit} className="space-y-3">
+        {!isBudget && !isReturn ? <div className="flex flex-wrap items-center gap-2 rounded-md border bg-muted/20 px-3 py-2 text-xs"><b className="text-primary">1 · Datos y productos</b><span className="text-muted-foreground">→ 2 · Revisar emisión → 3 · Emitido</span><span className="ml-auto text-muted-foreground">{isInternal ? "Retiro interno · sin oferta de cobro" : "Comercial · Caja se registra por separado"}</span></div> : null}
         {stockError ? <div role="alert" className="flex items-center justify-between gap-3 rounded-md border p-3 text-sm">No se pudo consultar el stock actual. <Button type="button" variant="outline" size="sm" onClick={onRetryStock}>Reintentar stock</Button></div> : null}
         {itemAliasesError ? <div role="alert" className="flex items-center justify-between gap-3 rounded-md border p-3 text-sm">No se pudieron cargar los alias de productos. <Button type="button" variant="outline" size="sm" onClick={onRetryAliases}>Reintentar</Button></div> : null}
         {isReturn ? (
@@ -1035,6 +1048,7 @@ export function DocumentsEditorDialog({
 
       </form>
     </EntityDialog>
+    <DocumentConfirmationDialog open={issueReview} title="Confirmar emisión de remito" description={`Total con IVA: ${formatMoney(totalDraft)}. Se registrará salida de stock de ${lines.length} líneas. ${isInternal ? "Retiro interno: no se ofrece cobro automático." : "El débito de cuenta corriente se verifica según las condiciones del cliente. Caja sólo se ofrece después de emitir, sin registrar cobro automáticamente."} El servidor valida las cantidades acumuladas y las reglas de existencia antes de emitir.`} confirmLabel="Emitir remito" onOpenChange={setIssueReview} onConfirm={() => { setIssueReview(false); submitWithIntent("ISSUE_REMITO"); }} isPending={isSubmitting} tone="warning" />
     <UnsavedChangesDialog open={guard.confirmOpen} onOpenChange={guard.setConfirmOpen} onDiscard={guard.discard} />
     </>
   );

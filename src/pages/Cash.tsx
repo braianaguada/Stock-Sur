@@ -48,7 +48,6 @@ import type {
   CashMovementRow,
   CashSaleRow,
   PaymentMethod,
-  ReceiptKind,
   SituationFilter,
 } from "@/features/cash/types";
 import {
@@ -121,7 +120,7 @@ function CashWorkspace({ requestedDate, readOnly, tab, setTab, onDateChange }: {
   const { settings: companySettings } = useCompanyBrand();
   const businessDate = requestedDate ?? todayBusinessDateInputValue();
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("EFECTIVO_REMITO");
-  const [receiptKind, setReceiptKind] = useState<ReceiptKind>("REMITO");
+  const [receiptKind, setReceiptKind] = useState<"REMITO" | "FACTURA">("REMITO");
   const [selectedRemitoId, setSelectedRemitoId] = useState<string>("__none__");
   const [receiptSearch, setReceiptSearch] = useState("");
   const [receiptReference, setReceiptReference] = useState("");
@@ -149,6 +148,8 @@ function CashWorkspace({ requestedDate, readOnly, tab, setTab, onDateChange }: {
     notes: "",
   });
   const [saleOpen,setSaleOpen] = useState(false);
+  const [returnReviewOpen,setReturnReviewOpen] = useState(false);
+  const [returnSearch,setReturnSearch] = useState("");
   const [movementFilters,setMovementFilters] = useState(EMPTY_MOVEMENT_FILTERS);
   const [historyFilters,setHistoryFilters] = useState(EMPTY_HISTORY_FILTERS);
   const [expenseOpen, setExpenseOpen] = useState(false);
@@ -221,8 +222,7 @@ function CashWorkspace({ requestedDate, readOnly, tab, setTab, onDateChange }: {
     [remitosById, selectedRemitoId],
   );
   const derivedAmount = selectedReceiptRemito ? Number(selectedReceiptRemito.total).toFixed(2) : "";
-  const derivedDisplayAmount =
-    receiptKind === "REMITO_DEVOLUCION" && derivedAmount ? -Number(derivedAmount) : Number(derivedAmount || 0);
+  const derivedDisplayAmount = Number(derivedAmount || 0);
 
   useEffect(() => {
     if (!closure || isCloseNotesDirty) return;
@@ -236,12 +236,6 @@ function CashWorkspace({ requestedDate, readOnly, tab, setTab, onDateChange }: {
   useEffect(() => {
     setSelectedRemitoId("__none__");
     setReceiptReference("");
-  }, [receiptKind]);
-
-  useEffect(() => {
-    if (receiptKind === "REMITO_DEVOLUCION") {
-      setPaymentMethod("SERVICIOS_REMITO");
-    }
   }, [receiptKind]);
 
   useEffect(() => {
@@ -348,20 +342,18 @@ function CashWorkspace({ requestedDate, readOnly, tab, setTab, onDateChange }: {
   const remitoOptionLabels = useMemo(
     () =>
       new Map(
-        [...availableRemitos, ...availableFacturableRemitos, ...availableReturnRemitos].map((remito) => [
+        [...availableRemitos, ...availableFacturableRemitos].map((remito) => [
           remito.id,
           formatRemitoOptionLabel(remito),
         ]),
       ),
-    [availableFacturableRemitos, availableRemitos, availableReturnRemitos],
+    [availableFacturableRemitos, availableRemitos],
   );
   const selectedReceiptOption = selectedReceiptRemito
     ? {
         receiptLabel:
           receiptKind === "FACTURA" && selectedReceiptRemito.external_invoice_number
             ? selectedReceiptRemito.external_invoice_number
-            : receiptKind === "REMITO_DEVOLUCION"
-              ? `DEV ${String(selectedReceiptRemito.point_of_sale).padStart(4, "0")}-${String(selectedReceiptRemito.document_number ?? 0).padStart(8, "0")}`
             : `${String(selectedReceiptRemito.point_of_sale).padStart(4, "0")}-${String(selectedReceiptRemito.document_number ?? 0).padStart(8, "0")}`,
         customerLabel: formatCashOptionCustomer(selectedReceiptRemito),
         amount: Number(selectedReceiptRemito.total).toLocaleString("es-AR", {
@@ -370,12 +362,7 @@ function CashWorkspace({ requestedDate, readOnly, tab, setTab, onDateChange }: {
         }),
       }
     : null;
-  const receiptOptions =
-    receiptKind === "REMITO"
-      ? availableRemitos
-      : receiptKind === "REMITO_DEVOLUCION"
-        ? availableReturnRemitos
-        : availableFacturableRemitos;
+  const receiptOptions = receiptKind === "REMITO" ? availableRemitos : availableFacturableRemitos;
   const filteredReceiptOptions = useMemo(() => {
     const query = normalizeReceiptSearch(receiptSearch);
     if (!query) return receiptOptions;
@@ -407,6 +394,9 @@ function CashWorkspace({ requestedDate, readOnly, tab, setTab, onDateChange }: {
   });
 
   const canCreateSale = canCash("cash.create");
+  const canViewCashDocuments = roles.includes("superadmin") || roles.includes("admin") || Boolean(companyPermissionCodes?.includes("documents.view"));
+  const canReviewReturns = canCash("cash.view") && canCreateSale && canViewCashDocuments;
+  const visibleReturnRemitos = availableReturnRemitos.filter(remito => !returnSearch.trim() || buildReceiptSearchText(remito).includes(normalizeReceiptSearch(returnSearch)) || normalizeReceiptSearch(formatRemitoOptionLabel(remito)).includes(normalizeReceiptSearch(returnSearch)));
   const canCreateExpense = (canCash("cash.create") || canCash("cash.edit"));
   const canCreateBillingDraft = !readOnly && canCreateBilling(roles, { companyRoleCodes, companyPermissionCodes });
   const canCancelSale = (sale: CashMovementRow) =>
@@ -600,6 +590,7 @@ function CashWorkspace({ requestedDate, readOnly, tab, setTab, onDateChange }: {
           onTabChange={setTab}
           actions={(<>
             {tab !== "history" && currentCompany && <CashDailyExport key={currentCompany.id} companyId={currentCompany.id} date={businessDate} compact />}
+            {tab==="day" && canReviewReturns && <Button variant="outline" disabled={operationUnavailable} onClick={()=>{setReturnSearch("");setReturnReviewOpen(true);}}>Revisar devoluciones</Button>}
             {tab==="day" && !readOnly && canCreateSale && <Button data-ux-control="cash.new-sale" disabled={operationUnavailable} onClick={()=>{resetSaleForm();setSaleOpen(true);}}><Plus className="mr-2 h-4 w-4"/> Nueva venta</Button>}
             {tab==="expenses" && !readOnly && canCreateExpense && <Button data-ux-control="cash.new-expense" disabled={operationUnavailable || hasClosedClosureForDay} onClick={()=>{resetExpenseForm();setExpenseOpen(true);}}><Plus className="mr-2 h-4 w-4"/> Registrar gasto</Button>}
           </>)}
@@ -739,7 +730,19 @@ function CashWorkspace({ requestedDate, readOnly, tab, setTab, onDateChange }: {
         <nav className="flex flex-wrap items-center gap-3 border-t pt-3 text-xs text-muted-foreground" aria-label="Finanzas relacionadas"><span>Caja: operación diaria</span><Link className="font-medium text-info" to="/cash-totals">Totales: analizar períodos →</Link>{canViewSettlements(roles,{companyRoleCodes,companyPermissionCodes})&&<Link className="font-medium text-info" to="/settlements">Rendiciones: registro administrativo →</Link>}</nav>
       </PageContainer>
 
-      {!readOnly && <EntityDialog open={saleOpen} onOpenChange={next=>{if(!next)saleGuard.requestClose();}} title={receiptKind==="REMITO_DEVOLUCION"?"Registrar devolución":"Registrar venta"} description={`Caja · ${formatBusinessDate(businessDate)}. El importe proviene del comprobante.`} mobileFullScreen focusHeading busy={createSaleMutation.isPending} contentClassName="sm:max-w-2xl" footer={<><Button type="button" variant="outline" onClick={saleGuard.requestClose} disabled={createSaleMutation.isPending}>Cancelar</Button><Button data-ux-control="cash.sale" type="submit" form="cash-sale-form" disabled={!selectedReceiptRemito || createSaleMutation.isPending || !canCreateSale || operationUnavailable}>{createSaleMutation.isPending?"Guardando…":receiptKind==="REMITO_DEVOLUCION"?"Registrar devolución":"Registrar venta"}</Button></>}>
+      {canReviewReturns && <EntityDialog open={returnReviewOpen} onOpenChange={setReturnReviewOpen} title="Revisar remitos de devolución" description={`Devoluciones emitidas el ${formatBusinessDate(businessDate)} sin ajuste activo registrado. Su elegibilidad se comprueba en Documentos.`} mobileFullScreen focusHeading contentClassName="sm:max-w-2xl" footer={<Button variant="outline" onClick={()=>setReturnReviewOpen(false)}>Cerrar</Button>}>
+        <div className="space-y-3">
+          <p className="rounded-lg border border-info/25 bg-info/5 p-3 text-sm">Abrí la devolución para revisar el origen y, sólo si ya se realizó un reintegro real, confirmar el ajuste comercial de Caja. No registra salida de efectivo físico ni atribuye un medio de pago.</p>
+          <Input aria-label="Buscar devoluciones" placeholder="Buscar por remito, cliente o importe" value={returnSearch} onChange={event=>setReturnSearch(event.target.value)} />
+          {remitosError ? <DataState variant="error" title="No se pudieron verificar las devoluciones" actionLabel="Reintentar" onAction={()=>void retryCashData()} /> : cashDataFetching ? <DataState variant="loading" title="Consultando devoluciones" /> : visibleReturnRemitos.length === 0 ? <DataState variant="empty" title="Sin devoluciones para revisar" description="También podés consultar el historial completo en Documentos." /> : <div className="divide-y rounded-md border">
+            {visibleReturnRemitos.map(remito=><div key={remito.id} className="flex flex-wrap items-center justify-between gap-2 p-3">
+              <div className="min-w-0"><p className="font-medium">{formatRemitoOptionLabel(remito)}</p>{remito.source_document_number_snapshot && <p className="text-xs text-muted-foreground">Origen {remito.source_document_number_snapshot}</p>}<p className="text-xs text-muted-foreground">Valor documental: {formatMoney(remito.total)}</p></div>
+              <Button asChild variant="outline" size="sm"><Link to={`/documents?document_id=${encodeURIComponent(remito.id)}`}>Ver devolución</Link></Button>
+            </div>)}
+          </div>}
+        </div>
+      </EntityDialog>}
+      {!readOnly && <EntityDialog open={saleOpen} onOpenChange={next=>{if(!next)saleGuard.requestClose();}} title="Registrar venta" description={`Caja · ${formatBusinessDate(businessDate)}. El importe proviene del comprobante.`} mobileFullScreen focusHeading busy={createSaleMutation.isPending} contentClassName="sm:max-w-2xl" footer={<><Button type="button" variant="outline" onClick={saleGuard.requestClose} disabled={createSaleMutation.isPending}>Cancelar</Button><Button data-ux-control="cash.sale" type="submit" form="cash-sale-form" disabled={!selectedReceiptRemito || createSaleMutation.isPending || !canCreateSale || operationUnavailable}>{createSaleMutation.isPending?"Guardando…":"Registrar venta"}</Button></>}>
                     <form
                       id="cash-sale-form"
                       className="space-y-4"
@@ -762,7 +765,8 @@ function CashWorkspace({ requestedDate, readOnly, tab, setTab, onDateChange }: {
                         <Select
                           value={receiptKind}
                           onValueChange={(value) => {
-                            setReceiptKind(value as ReceiptKind);
+                            if (value !== "REMITO" && value !== "FACTURA") return;
+                            setReceiptKind(value);
                             setReceiptSearch("");
                             setSelectedRemitoId("__none__");
                           }}
@@ -773,18 +777,13 @@ function CashWorkspace({ requestedDate, readOnly, tab, setTab, onDateChange }: {
                           <SelectContent>
                             <SelectItem value="REMITO">Remito</SelectItem>
                             <SelectItem value="FACTURA">Factura</SelectItem>
-                            <SelectItem value="REMITO_DEVOLUCION">Devolucion / Remito devolucion</SelectItem>
                           </SelectContent>
                         </Select>
                       </div>
 
                       <div className="space-y-2">
                         <Label>
-                          {receiptKind === "REMITO"
-                            ? "Remito"
-                            : receiptKind === "REMITO_DEVOLUCION"
-                              ? "Devolucion"
-                              : "Factura"}
+                          {receiptKind === "REMITO" ? "Remito" : "Factura"}
                         </Label>
                         <Select value={selectedRemitoId} onValueChange={setSelectedRemitoId}>
                           <SelectTrigger aria-label="Seleccionar comprobante" className="justify-start h-auto min-h-11">
@@ -803,11 +802,7 @@ function CashWorkspace({ requestedDate, readOnly, tab, setTab, onDateChange }: {
                             ) : (
                               <SelectValue
                                 placeholder={
-                                  receiptKind === "REMITO"
-                                    ? "Seleccionar remito"
-                                    : receiptKind === "REMITO_DEVOLUCION"
-                                      ? "Seleccionar devolucion"
-                                      : "Seleccionar factura"
+                                  receiptKind === "REMITO" ? "Seleccionar remito" : "Seleccionar factura"
                                 }
                               />
                             )}
@@ -822,19 +817,13 @@ function CashWorkspace({ requestedDate, readOnly, tab, setTab, onDateChange }: {
                               />
                             </div>
                             <SelectItem value="__none__">
-                              {receiptKind === "REMITO"
-                                ? "Seleccionar remito"
-                                : receiptKind === "REMITO_DEVOLUCION"
-                                  ? "Seleccionar devolucion"
-                                  : "Seleccionar factura"}
+                              {receiptKind === "REMITO" ? "Seleccionar remito" : "Seleccionar factura"}
                             </SelectItem>
                             {filteredReceiptOptions.map((remito) => {
                               const remitoNumber = `${String(remito.point_of_sale).padStart(4, "0")}-${String(remito.document_number ?? 0).padStart(8, "0")}`;
                               const receiptLabel =
                                 receiptKind === "FACTURA" && remito.external_invoice_number
                                   ? remito.external_invoice_number
-                                  : receiptKind === "REMITO_DEVOLUCION"
-                                    ? `DEV ${remitoNumber}`
                                   : remitoNumber;
                               const amount = Number(remito.total).toLocaleString("es-AR", {
                                 minimumFractionDigits: 2,
@@ -846,9 +835,7 @@ function CashWorkspace({ requestedDate, readOnly, tab, setTab, onDateChange }: {
                                   <div className="grid w-full grid-cols-1 sm:grid-cols-[132px_minmax(0,1fr)_max-content] items-center gap-2 py-0.5 leading-tight text-left">
                                     <span className="min-w-0 whitespace-nowrap font-medium text-left tabular-nums">{receiptLabel}</span>
                                     <span className="min-w-0 break-words text-left text-xs text-muted-foreground">
-                                      {receiptKind === "REMITO_DEVOLUCION" && remito.source_document_number_snapshot
-                                        ? `${customerLabel} · Origen ${remito.source_document_number_snapshot}`
-                                        : customerLabel}
+                                      {customerLabel}
                                     </span>
                                     <span className="whitespace-nowrap text-right text-xs text-muted-foreground tabular-nums">
                                       ${amount}
@@ -866,7 +853,6 @@ function CashWorkspace({ requestedDate, readOnly, tab, setTab, onDateChange }: {
                         <Select
                           value={paymentMethod}
                           onValueChange={(value) => setPaymentMethod(value as PaymentMethod)}
-                          disabled={receiptKind === "REMITO_DEVOLUCION"}
                         >
                           <SelectTrigger id="cash-sale-payment">
                             <SelectValue />
@@ -906,9 +892,7 @@ function CashWorkspace({ requestedDate, readOnly, tab, setTab, onDateChange }: {
                       {!["EFECTIVO_REMITO","EFECTIVO_FACTURABLE","EFECTIVO","SERVICIOS_REMITO"].includes(paymentMethod) && <p className="rounded-md border bg-muted/30 p-3 text-sm">No ingresa al efectivo a rendir. El importe se toma del comprobante seleccionado.</p>}
                       {paymentMethod === "SERVICIOS_REMITO" ? (
                         <p className="rounded-lg border border-warning/25 bg-warning/10 px-3 py-2 text-sm text-warning">
-                          {receiptKind === "REMITO_DEVOLUCION"
-                            ? "La devolucion se registra como ajuste negativo de Servicios / remito y no toca la caja original."
-                            : "Este movimiento impacta en el total del dia, pero no entra en el efectivo a rendir del cierre."}
+                          Este movimiento impacta en el total del día, pero no entra en el efectivo a rendir del cierre.
                         </p>
                       ) : null}
 
@@ -985,6 +969,7 @@ function CashWorkspace({ requestedDate, readOnly, tab, setTab, onDateChange }: {
               documentTagline: companySettings.document_tagline,
             }}
             canAttachReceipt={canAttachReceipt}
+            canViewReturnDocument={canViewCashDocuments}
             canCancelSale={canCancelSale}
             onAssignReceipt={openReceiptDialog}
             onCancelSale={requestCancelSale}

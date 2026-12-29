@@ -5,9 +5,11 @@ import { beforeEach, vi } from "vitest";
 import CashPage from "./Cash";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { todayBusinessDateInputValue } from "@/lib/formatters";
-import type { CashSummary } from "@/features/cash/types";
+import type { CashSummary, RemitoOption } from "@/features/cash/types";
 
 const mutation = { isPending: false, mutate: vi.fn() };
+const auth = { roles: ["admin"], currentCompany: {id:"company-1"}, companyPermissionCodes: [] as string[] };
+const returnDoc: RemitoOption = {id:"return-fixture",doc_type:"REMITO_DEVOLUCION",customer_id:"customer",customer_name:"Cliente devolución",point_of_sale:7,document_number:34,issue_date:"2026-05-15",created_at:"2026-05-15T12:00:00Z",status:"EMITIDO",total:500,origin_document_id:"origin-doc",source_document_number_snapshot:"0007-00000021",technician_id:null,external_invoice_number:null,external_invoice_status:null};
 
 const summary: CashSummary = {
   efectivoRemito: 1000,
@@ -30,10 +32,7 @@ vi.mock("@/components/AppLayout", () => ({
 }));
 
 vi.mock("@/contexts/AuthContext", () => ({
-  useAuth: () => ({
-    roles: ["admin"],
-    currentCompany: { id: "company-1" },
-  }),
+  useAuth: () => auth,
 }));
 
 vi.mock("@/contexts/company-brand-context", () => ({
@@ -144,7 +143,7 @@ vi.mock("@/features/cash/hooks/useCashData", () => ({
     hasClosedClosureForDay: false,
     availableRemitos: [],
     availableFacturableRemitos: [],
-    availableReturnRemitos: [],
+    availableReturnRemitos: [returnDoc],
     unclosedSalesAfterClosure: [],
     filteredSales: [{ id: "sale-test", sold_at: "2026-05-15T12:00:00Z", business_date: "2026-05-15",
       amount_total: 100, display_amount: 100, movement_kind: "SALE", payment_method: "EFECTIVO_REMITO",
@@ -166,7 +165,7 @@ vi.mock("@/features/billing/hooks/useBillingActions", () => ({
 }));
 
 describe("CashPage visual architecture", () => {
-  beforeEach(() => mutation.mutate.mockClear());
+  beforeEach(() => { mutation.mutate.mockClear(); auth.roles=["admin"]; auth.companyPermissionCodes=[]; });
 
   it("requires explicit confirmation before closing Caja and records a manual count", async () => {
     const user = userEvent.setup();
@@ -244,6 +243,35 @@ describe("CashPage visual architecture", () => {
     expect(screen.getAllByRole("tablist")).toHaveLength(1);
   });
 
+  it("does not offer legacy return as sale; reviews a return by exact document link without mutation",async()=>{
+    const user=userEvent.setup();
+    render(<MemoryRouter><CashPage /></MemoryRouter>);
+    await user.click(screen.getByRole("button",{name:"Nueva venta"}));
+    screen.getByLabelText("Comprobante").focus();
+    await user.keyboard("{ArrowDown}");
+    expect(screen.getByRole("option",{name:"Remito"})).toBeInTheDocument();
+    expect(screen.getByRole("option",{name:"Factura"})).toBeInTheDocument();
+    expect(screen.queryByRole("option",{name:/devoluci/i})).not.toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    await user.click(within(screen.getByRole("dialog")).getByRole("button",{name:"Cancelar"}));
+    await user.click(screen.getByRole("button",{name:"Revisar devoluciones"}));
+    const dialog=screen.getByRole("dialog",{name:"Revisar remitos de devolución"});
+    expect(within(dialog).getByText(/no registra salida de efectivo físico/i)).toBeInTheDocument();
+    expect(within(dialog).getByRole("link",{name:"Ver devolución"})).toHaveAttribute("href","/documents?document_id=return-fixture");
+    await user.type(within(dialog).getByLabelText("Buscar devoluciones"),"no existe");
+    expect(within(dialog).getByText("Sin devoluciones para revisar")).toBeInTheDocument();
+    expect(mutation.mutate).not.toHaveBeenCalled();
+  });
+
+  it("hides return review without both cash permissions and document access",()=>{
+    auth.roles=["user"];auth.companyPermissionCodes=["cash.create","documents.view"];
+    const {rerender}=render(<MemoryRouter><CashPage /></MemoryRouter>);
+    expect(screen.queryByRole("button",{name:"Revisar devoluciones"})).not.toBeInTheDocument();
+    auth.companyPermissionCodes=["cash.view","documents.view"];rerender(<MemoryRouter><CashPage /></MemoryRouter>);
+    expect(screen.queryByRole("button",{name:"Revisar devoluciones"})).not.toBeInTheDocument();
+    auth.companyPermissionCodes=["cash.view","cash.create"];rerender(<MemoryRouter><CashPage /></MemoryRouter>);
+    expect(screen.queryByRole("button",{name:"Revisar devoluciones"})).not.toBeInTheDocument();
+  });
   it("does not show the new sale form inside Gastos", async () => {
     const user = userEvent.setup();
     render(<MemoryRouter><CashPage /></MemoryRouter>);
@@ -293,7 +321,7 @@ describe("CashPage visual architecture", () => {
 });
 
 describe("Cash date links", () => {
-  beforeEach(() => mutation.mutate.mockClear());
+  beforeEach(() => { mutation.mutate.mockClear(); auth.roles=["admin"]; auth.companyPermissionCodes=[]; });
   function Location() { return <output data-testid="cash-url">{useLocation().search}</output>; }
   it("opens a historical operative date and updates the URL when choosing another day", () => {
     render(<MemoryRouter initialEntries={["/cash?date=2026-05-15"]}><CashPage /><Location /></MemoryRouter>);
@@ -309,6 +337,7 @@ describe("Cash date links", () => {
     expect(screen.getByText("Solo consulta")).toBeInTheDocument();
     expect(screen.getByLabelText(/fecha operativa/i)).toHaveValue("2026-05-15");
     expect(screen.queryByRole("button", {name:"Nueva venta"})).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", {name:"Revisar devoluciones"})).not.toBeInTheDocument();
     expect(screen.queryByRole("button", {name:"Registrar venta"})).not.toBeInTheDocument();
     expect(screen.queryByRole("button", {name:"Más acciones"})).not.toBeInTheDocument();
     expect(screen.queryByRole("tab", {name:"Cierre"})).not.toBeInTheDocument();

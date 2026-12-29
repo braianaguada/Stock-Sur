@@ -58,6 +58,7 @@ function renderTable(documents: DocRow[], overrides: Partial<ComponentProps<type
     canPrintDocument: true,
     canEditDocumentDraft: true,
     canIssueRemito: true,
+    remitoWorkflow: { version: 1, can_create: true, can_edit: true, can_issue: true, can_annul: true, can_refund: true },
     canCloneBudgetToRemito: true,
     canDuplicateDocument: true,
     canRegisterInCash: true,
@@ -242,7 +243,7 @@ describe("responsive document action parity", () => {
     [{ ...baseDocument }, "Marcar enviado", "onTransition", ["doc-1", "ENVIADO"]],
     [{ ...baseDocument, status: "ENVIADO" }, "Aprobar y crear remito", "onCloneAsRemito", ["doc-1"]],
     [{ ...baseDocument, doc_type: "REMITO" }, "Emitir remito", "onIssueRemito", ["doc-1"]],
-    [{ ...baseDocument, doc_type: "REMITO", status: "EMITIDO" }, "Generar devolución", "onGenerateReturn", ["doc-1"]],
+    [{ ...baseDocument, doc_type: "REMITO", status: "EMITIDO" }, "Nueva devolución", "onGenerateReturn", ["doc-1"]],
     [{ ...baseDocument, doc_type: "REMITO_DEVOLUCION", status: "EMITIDO" }, "Anular devolución", "onTransition", ["doc-1", "ANULADO"]],
   ] as const)("offers the same action in mobile: %s / %s", (document, action, handler, args) => {
     const props = renderTable([document]);
