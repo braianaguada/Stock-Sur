@@ -1,3 +1,8 @@
+### Analítica de experiencia privada (staging)
+
+- Panel Configuración → Operación reservado a la cuenta de titular verificada con rol global superadmin. Los demás roles y otras cuentas superadmin no consultan agregados ni habilitan la medición; conservan únicamente el aviso voluntario si la empresa participa.
+- Migración aditiva `20261229066000_ux_analytics_owner_only.sql`: acceso denegado por defecto hasta asignación verificada por owner DB; permiso comprobado en UI y RPC, sin cambios a datos comerciales. No habilitar el piloto hasta validar permisos reales, retención y consentimiento en staging.
+
 ### Inicio: análisis comercial (staging)
 
 - Operaciones conserva pendientes, accesos por permiso y la foto actual de inventario/clientes. El estado de Caja se consulta sin iniciar ni cerrar jornadas.

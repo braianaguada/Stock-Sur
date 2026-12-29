@@ -11,6 +11,13 @@ export async function readUxState(companyId: string): Promise<UxState> {
   if (error) throw error;
   return stateSchema.parse(data);
 }
+/** Separate from participant state: only the designated global superadmin can read/toggle metrics. */
+export async function canManageUxAnalytics(companyId: string): Promise<boolean> {
+  if (!uxAnalyticsBuildEnabled) return false;
+  const { data, error } = await supabase.rpc("ux_analytics_can_manage", { p_company_id: companyId });
+  if (error) throw error;
+  return data === true;
+}
 export async function writeUxState(companyId: string, enabled: boolean): Promise<UxState> {
   if (!uxAnalyticsBuildEnabled) throw new Error("Piloto de medición no habilitado.");
   const { data, error } = await supabase.rpc("ux_analytics_set_enabled", { p_company_id: companyId, p_enabled: enabled });

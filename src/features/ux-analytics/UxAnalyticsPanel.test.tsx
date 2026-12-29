@@ -1,15 +1,58 @@
-import { render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { UxAnalyticsPanel } from "./UxAnalyticsPanel";
-import { readUxSummary, writeUxState } from "./api";
+import { canManageUxAnalytics, readUxSummary, writeUxState } from "./api";
 
+const auth = vi.hoisted(() => ({
+  roles: ["superadmin"] as string[], user: { id: "owner" }, actorUser: { id: "owner" },
+  session: {}, currentCompany: { id: "synthetic-company", status: "ACTIVE" }, loading: false,
+  switchingCompany: false, isImpersonating: false,
+}));
+vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => auth }));
 vi.mock("./context", () => ({
   useUxAnalytics: () => ({ state: { available: true, enabled: true, generation: 1 }, error: false, loading: false, refresh: vi.fn(), choose: vi.fn() }),
 }));
-vi.mock("./api", () => ({ readUxSummary: vi.fn(), writeUxState: vi.fn() }));
+vi.mock("./api", () => ({ canManageUxAnalytics: vi.fn(), readUxSummary: vi.fn(), writeUxState: vi.fn() }));
+
+const mount = () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(<QueryClientProvider client={client}><UxAnalyticsPanel companyId="synthetic-company" /></QueryClientProvider>);
+};
+beforeEach(() => {
+  auth.roles = ["superadmin"];
+  auth.isImpersonating = false;
+  vi.resetAllMocks();
+  vi.mocked(canManageUxAnalytics).mockResolvedValue(true);
+  vi.mocked(readUxSummary).mockResolvedValue([]);
+});
+afterEach(cleanup);
 
 describe("UxAnalyticsPanel canonical tables", () => {
+  it.each(["admin", "user"])("does not fetch or expose the panel for %s", (role) => {
+    auth.roles = [role]; mount();
+    expect(screen.queryByText("Medición de experiencia · Privado")).not.toBeInTheDocument();
+    expect(canManageUxAnalytics).not.toHaveBeenCalled();
+    expect(readUxSummary).not.toHaveBeenCalled();
+  });
+  it("does not expose an impersonated superadmin", () => {
+    auth.isImpersonating = true; mount();
+    expect(canManageUxAnalytics).not.toHaveBeenCalled();
+    expect(readUxSummary).not.toHaveBeenCalled();
+  });
+  it("denies a different superadmin and fails closed if the access RPC is missing", async () => {
+    vi.mocked(canManageUxAnalytics).mockResolvedValue(false);
+    const first = mount();
+    await waitFor(() => expect(canManageUxAnalytics).toHaveBeenCalled());
+    expect(screen.queryByText("Medición de experiencia · Privado")).not.toBeInTheDocument();
+    expect(readUxSummary).not.toHaveBeenCalled();
+    first.unmount();
+    vi.mocked(canManageUxAnalytics).mockRejectedValue(new Error("RPC missing"));
+    mount();
+    await waitFor(() => expect(canManageUxAnalytics).toHaveBeenCalledTimes(2));
+    expect(screen.queryByText("Medición de experiencia · Privado")).not.toBeInTheDocument();
+    expect(readUxSummary).not.toHaveBeenCalled();
+  });
   it("preserves all aggregate counts in shared tables without enabling or sending data", async () => {
     vi.mocked(readUxSummary).mockResolvedValue([
       { control: "items.search", cell: 0, kind: "click", count: 7 },

@@ -9,10 +9,13 @@ const companyB = "10000000-0000-4000-8000-000000000002";
 const admin = "20000000-0000-4000-8000-000000000001";
 const operator = "20000000-0000-4000-8000-000000000002";
 const other = "20000000-0000-4000-8000-000000000003";
+const companyAdmin = "20000000-0000-4000-8000-000000000004";
 await db.exec(`
   create role anon;
   create role authenticated;
   create schema auth;
+  create table auth.users (id uuid primary key);
+  insert into auth.users values ('${admin}'),('${operator}'),('${other}'),('${companyAdmin}');
   create table public.companies (id uuid primary key, active boolean not null default true);
   insert into public.companies(id) values ('${companyA}'),('${companyB}');
   create function auth.uid() returns uuid language sql stable as $$
@@ -25,27 +28,40 @@ await db.exec(`
     select active from public.companies where id=p_company;
   $$;
   create function public.is_company_member(p_user uuid,p_company uuid) returns boolean language sql stable as $$
-    select (p_company='${companyA}'::uuid and p_user in ('${admin}','${operator}'))
+    select (p_company='${companyA}'::uuid and p_user in ('${admin}','${operator}','${other}','${companyAdmin}'))
         or (p_company='${companyB}'::uuid and p_user='${other}'::uuid);
   $$;
   create function public.has_company_permission(p_user uuid,p_company uuid,p_perm text) returns boolean language sql stable as $$
-    select case when p_user='${operator}'::uuid then null else p_perm='settings.manage' and ((p_user='${admin}' and p_company='${companyA}') or (p_user='${other}' and p_company='${companyB}')) end;
+    select case when p_user='${operator}'::uuid then null else p_perm='settings.manage' and ((p_user in ('${admin}','${companyAdmin}') and p_company='${companyA}') or (p_user='${other}' and p_company='${companyB}')) end;
+  $$;
+  create function public.is_superadmin(p_user uuid) returns boolean language sql stable as $$
+    select case when p_user='${operator}'::uuid then null else p_user in ('${admin}','${other}') end;
   $$;
   grant usage on schema public,auth to authenticated,anon;
 `);
 await db.exec(await fs.readFile(new URL("../supabase/migrations/20261229030000_ux_analytics_pilot.sql",import.meta.url),"utf8"));
+await db.exec(await fs.readFile(new URL("../supabase/migrations/20261229066000_ux_analytics_owner_only.sql",import.meta.url),"utf8"));
 const identity = async (user, jwt = "{}") => {
   await db.exec("reset role");
   await db.query("select set_config('fixture.uid',$1,false),set_config('fixture.jwt',$2,false)", [user,jwt]);
   await db.exec("set role authenticated");
 };
 const state = async (company) => (await db.query("select public.ux_analytics_state($1) as s",[company])).rows[0].s;
+const canManage = async (company) => (await db.query("select public.ux_analytics_can_manage($1) as ok",[company])).rows[0].ok;
 const enable = async (company, on) => (await db.query("select public.ux_analytics_set_enabled($1,$2) as s",[company,on])).rows[0].s;
 const events = [{route:"items",control:"page",kind:"view",viewport:"wide",cell:-1},{route:"items",control:"items.save",kind:"click",viewport:"wide",cell:14}];
 const record = async (company, gen, list) => (await db.query("select public.ux_analytics_record($1,$2,$3::jsonb) as ok",[company,gen,JSON.stringify(list)])).rows[0].ok;
 const summary = async (company) => (await db.query("select public.ux_analytics_summary($1,'items','wide',30) as s",[company])).rows[0].s;
 await identity(admin);
 assert.deepEqual(await state(companyA), {available:false,enabled:false,generation:0});
+assert.equal(await canManage(companyA),false);
+await assert.rejects(enable(companyA,true),/Acceso denegado/);
+await assert.rejects(summary(companyA),/Acceso denegado/);
+await assert.rejects(db.query("select * from public.ux_analytics_owner"),/permission denied/);
+await db.exec("reset role");
+await db.query("insert into public.ux_analytics_owner values (true,$1)",[admin]);
+await identity(admin);
+assert.equal(await canManage(companyA),true);
 await assert.rejects(enable(companyA,true),/Piloto no habilitado/);
 assert.equal(await record(companyA,0,events),false);
 await db.exec("reset role; update public.ux_analytics_rollout set ready=true");
@@ -53,7 +69,20 @@ await identity(admin);
 assert.deepEqual(await state(companyA), {available:true,enabled:false,generation:0});
 const enabled = await enable(companyA,true);
 assert.equal(enabled.enabled,true);
+await identity(companyAdmin);
+assert.equal(await canManage(companyA),false);
+assert.equal(await state(companyA).then(s=>s.enabled),true);
+await assert.rejects(enable(companyA,true),/Acceso denegado/);
+await assert.rejects(summary(companyA),/Acceso denegado/);
+await identity(other);
+assert.equal(await canManage(companyA),false);
+await assert.rejects(enable(companyA,false),/Acceso denegado/);
+await assert.rejects(summary(companyA),/Acceso denegado/);
+await identity(admin,'{"is_impersonation":true}');
+assert.equal(await canManage(companyA),false);
+await assert.rejects(summary(companyA),/Acceso denegado/);
 await identity(operator);
+assert.equal(await canManage(companyA),false);
 assert.equal(await state(companyA).then(s=>s.enabled),true);
 await assert.rejects(enable(companyA,true),/Acceso denegado/);
 await assert.rejects(summary(companyA),/Acceso denegado/);
@@ -88,9 +117,17 @@ const enabledAgain=await enable(companyA,true);
 assert.notEqual(enabledAgain.generation,enabled.generation);
 assert.equal(await record(companyA,enabled.generation,events),false);
 await identity(other);
-assert.deepEqual(await summary(companyB),[]);
+assert.equal(await canManage(companyB),false);
+await assert.rejects(summary(companyB),/Acceso denegado/);
 await assert.rejects(summary(companyA),/Acceso denegado/);
+await db.exec("reset role");
+await db.exec("create or replace function public.is_superadmin(p_user uuid) returns boolean language sql stable as $$ select false $$");
+await identity(admin);
+assert.equal(await canManage(companyA),false);
+await assert.rejects(summary(companyA),/Acceso denegado/);
+await assert.rejects(enable(companyA,false),/Acceso denegado/);
 await db.exec("reset role; set role anon");
 await assert.rejects(state(companyA),/permission denied/);
+await assert.rejects(canManage(companyA),/permission denied/);
 await db.close();
-console.log("UX analytics SQL synthetic fixture: rollout gate, roles, cross-tenant, impersonation, closed payload, atomic invalid batch, aggregates, purge, disable and generation PASS.");
+console.log("UX analytics SQL synthetic fixture: rollout gate, exclusive owner, other superadmin, admin, roles, cross-tenant, impersonation, closed payload, atomic invalid batch, aggregates, purge, disable and generation PASS.");

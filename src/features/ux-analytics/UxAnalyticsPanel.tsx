@@ -7,11 +7,30 @@ import { AmountDisplay, PrimaryCell } from "@/components/common/VisualSystem";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { TableEmptyState } from "@/components/common/TableEmptyState";
 import { useUxAnalytics } from "./context";
-import { readUxSummary, writeUxState } from "./api";
+import { canManageUxAnalytics, readUxSummary, writeUxState } from "./api";
+import { useAuth } from "@/contexts/AuthContext";
+import { canManageUsers } from "@/lib/permissions";
 import { summarizeUxRows } from "./summary";
 import { UX_ROUTE_OPTIONS, UX_RETENTION_DAYS, uxControlLabel, type UxRoute, type UxViewport } from "./catalog";
 
+/** Fail closed even when this panel is directly mounted or the prior server schema is in use. */
 export function UxAnalyticsPanel({ companyId }: { companyId: string }) {
+  const auth = useAuth();
+  const userId = auth.user?.id;
+  const candidate = Boolean(!auth.loading && !auth.switchingCompany && !auth.isImpersonating &&
+    auth.session && userId && auth.actorUser?.id === userId && auth.currentCompany?.id === companyId &&
+    auth.currentCompany.status === "ACTIVE" && canManageUsers(auth.roles));
+  const access = useQuery({
+    queryKey: ["ux-analytics", "owner-access", companyId, userId],
+    queryFn: () => canManageUxAnalytics(companyId),
+    enabled: candidate, retry: false, staleTime: 0, gcTime: 0,
+    refetchInterval: 30_000, refetchOnWindowFocus: true,
+  });
+  if (!candidate || access.isError || access.data !== true) return null;
+  return <UxAnalyticsOwnerPanel key={`${companyId}:${userId}`} companyId={companyId} userId={userId!} />;
+}
+
+function UxAnalyticsOwnerPanel({ companyId, userId }: { companyId: string; userId: string }) {
   const { state, error, loading, refresh, choose } = useUxAnalytics();
   const [route, setRoute] = useState<UxRoute>("items");
   const [viewport, setViewport] = useState<UxViewport>("wide");
@@ -20,9 +39,9 @@ export function UxAnalyticsPanel({ companyId }: { companyId: string }) {
   const [operationError, setOperationError] = useState(false);
   const [confirmDisable, setConfirmDisable] = useState(false);
   const summary = useQuery({
-    queryKey: ["ux-analytics", "summary", companyId, state?.generation, route, viewport, days],
+    queryKey: ["ux-analytics", "summary", companyId, userId, state?.generation, route, viewport, days],
     queryFn: () => readUxSummary(companyId, route, viewport, days),
-    enabled: Boolean(state?.enabled), retry: false, staleTime: 0,
+    enabled: Boolean(state?.enabled), retry: false, staleTime: 0, gcTime: 0,
   });
   const facts = summarizeUxRows(summary.data ?? []);
   const max = Math.max(...facts.cells, 1);
@@ -40,7 +59,7 @@ export function UxAnalyticsPanel({ companyId }: { companyId: string }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Medición de experiencia · Piloto</CardTitle>
+        <CardTitle>Medición de experiencia · Privado</CardTitle>
         <CardDescription>Datos propios agregados por empresa, día, módulo y control. Ningún identificador personal, valor de formulario, texto libre, monto, grabación ni seguimiento individual. Participación voluntaria por sesión.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-5">

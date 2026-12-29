@@ -12,7 +12,7 @@ import { PageContainer, PageHeader } from "@/components/ui/page";
 import { ConfirmDeleteDialog } from "@/components/common/ConfirmDeleteDialog";
 import { DataState } from "@/components/common/DataState";
 import { StatusBadge } from "@/components/common/VisualSystem";
-import { canManageBillingSettings, canViewSettings } from "@/lib/permissions";
+import { canManageBillingSettings, canViewSettings, canManageUsers } from "@/lib/permissions";
 import { useToast } from "@/hooks/use-toast";
 import { useSettingsManagement } from "@/features/settings/hooks/useSettingsManagement";
 import { BillingFiscalSettingsSection } from "@/features/billing/components/BillingFiscalSettingsSection";
@@ -41,7 +41,7 @@ export default function SettingsPage() {
 function SettingsWorkspace() {
   const [activeSection, setActiveSection] = useState<SettingsSection>("company-settings");
   const [discardOpen, setDiscardOpen] = useState(false);
-  const { roles, currentCompany, companyRoleCodes, companyPermissionCodes } = useAuth();
+  const { roles, currentCompany, companyRoleCodes, companyPermissionCodes, isImpersonating } = useAuth();
   const { toast } = useToast();
   const {
     canManage,
@@ -446,7 +446,7 @@ function SettingsWorkspace() {
           </fieldset>
         ) : null}
 
-        {activeSection === "operation-settings" && canManage && uxAnalyticsBuildEnabled && <UxAnalyticsPanel companyId={currentCompany.id} />}
+        {activeSection === "operation-settings" && canManageUsers(roles) && !isImpersonating && uxAnalyticsBuildEnabled && <UxAnalyticsPanel companyId={currentCompany.id} />}
 
         {activeSection === "fiscal-settings" && billingFeatureEnabled && canEditBillingSettings ? <section id="billing-fiscal-settings">
           <BillingFiscalSettingsSection
