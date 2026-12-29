@@ -17,17 +17,19 @@ import { validateSaleQuantity, normalizeSaleUnit } from "@/lib/stock-quantity";
 import { calculateGrossMargin } from "@/features/price-lists/margin";
 import { formatDateTime } from "@/lib/formatters";
 import { ItemReadOnlyDetails } from "./ItemReadOnlyDetails";
+import { ItemPurchaseCostsTab } from "./ItemPurchaseCostsTab";
 
 const money = (value: number | null | undefined) => value == null ? "Sin dato" : value.toLocaleString("es-AR", { style: "currency", currency: "ARS" });
 
 type Props = {
   item: Item; companyId: string; userId: string; canPrice: boolean; canPriceEdit: boolean; canStock: boolean; canStockEdit: boolean;
   stock: number | undefined; rounding: PriceRoundingConfig; onClose: () => void;
-  canReadAliases?: boolean; onEdit?: () => void;
+  canReadAliases?: boolean; canReadPurchaseSources?: boolean; onEdit?: () => void;
 };
 
-export function ItemOperationsDialog({ item, companyId, userId, canPrice, canPriceEdit, canStock, canStockEdit, stock, rounding, onClose, canReadAliases = false, onEdit }: Props) {
+export function ItemOperationsDialog({ item, companyId, userId, canPrice, canPriceEdit, canStock, canStockEdit, stock, rounding, onClose, canReadAliases = false, canReadPurchaseSources = false, onEdit }: Props) {
   const qc = useQueryClient();
+  const [activeSection,setActiveSection]=useState<"operations"|"costs">("operations");
   const operationsRef = useRef<HTMLDivElement>(null);
   const detailsRef = useRef<HTMLDivElement>(null);
   const key = ["item-operational-sheet", companyId, item.id] as const;
@@ -125,7 +127,7 @@ export function ItemOperationsDialog({ item, companyId, userId, canPrice, canPri
   return (
     <EntityDialog open onOpenChange={open => { if (!open) close(); }}
       title={item.name} description={`${item.sku} · ${item.unit} · La ficha está guardada. Cada operación se confirma por separado.`}
-      contentClassName="sm:max-w-[1040px]" mobileFullScreen focusHeading busy={busy} footer={<>
+      contentClassName={activeSection==="costs"?"sm:max-w-[1240px]":"sm:max-w-[1040px]"} mobileFullScreen focusHeading busy={busy} footer={<>
         {!confirmClose && onEdit && <Button className="mr-auto" variant="outline" disabled={busy || hasDraft} onClick={onEdit}>Editar ficha</Button>}
         {confirmClose && <p role="alert" className="mr-auto text-sm text-muted-foreground">Hay datos pendientes. {attempt ? "La entrada pendiente se conservará para verificar al volver." : "Los valores sin guardar se perderán."}</p>}
         {confirmClose && <Button variant="outline" disabled={busy} onClick={() => setConfirmClose(false)}>Continuar editando</Button>}
@@ -134,6 +136,9 @@ export function ItemOperationsDialog({ item, companyId, userId, canPrice, canPri
       <div className="space-y-4">
         {error && <div role="alert" className="rounded-lg border border-destructive p-3 text-sm text-destructive">{error}</div>}
         {success && <div role="status" className="rounded-lg border p-3 text-sm">{success}</div>}
+        {(canPrice||canStock)&&<div className="flex flex-wrap gap-2 border-b pb-2" aria-label="Secciones del producto"><Button size="sm" variant={activeSection==="operations"?"default":"outline"} type="button" aria-pressed={activeSection==="operations"} disabled={busy} onClick={()=>setActiveSection("operations")}>Ficha y operaciones</Button><Button size="sm" variant={activeSection==="costs"?"default":"outline"} type="button" aria-pressed={activeSection==="costs"} disabled={busy} onClick={()=>setActiveSection("costs")}>Compras, costos y precios</Button></div>}
+        {activeSection==="costs"&&<ItemPurchaseCostsTab item={item} companyId={companyId} stock={stock??null} canStock={canStock} canPrice={canPrice} canReadPurchaseSources={canReadPurchaseSources} lists={prices.data?.lists??[]} priceStatus={prices.isLoading?"loading":prices.isError?"error":"ready"} rounding={rounding} onRetryPrices={()=>void prices.refetch()}/>}
+        <div hidden={activeSection!=="operations"}>
         <div className="flex flex-wrap items-start justify-between gap-2 lg:hidden">
           <div className="space-y-1 text-sm">
             {canStock && <p><span className="text-muted-foreground">Stock: </span><strong>{stock == null ? "Sin datos" : `${formatStockBalance(stock)} ${item.unit}`}</strong></p>}
@@ -196,6 +201,7 @@ export function ItemOperationsDialog({ item, companyId, userId, canPrice, canPri
             </div>}
           </>}
         </section>
+        </div>
         </div>
         </div>
       </div>

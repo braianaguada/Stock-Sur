@@ -28,6 +28,7 @@ import { FilterToolbar, PageContainer, PageHeader, PageTabs } from "@/components
 import { usePaginationSlice } from "@/hooks/use-pagination-slice";
 import { fetchStockAiSummary, type StockAiSummaryResult } from "@/features/stock/aiAlerts";
 import { StockCostLotsDialog } from "@/features/stock/components/StockCostLotsDialog";
+import { StockPurchaseValuation } from "@/features/stock/components/StockPurchaseValuation";
 import { StockRecordDialog } from "@/features/stock/components/StockRecordDialog";
 import { StockCurrentTable } from "@/features/stock/components/StockCurrentTable";
 import { StockMovementDialog } from "@/features/stock/components/StockMovementDialog";
@@ -281,6 +282,7 @@ export default function StockPage() {
 
         <Tabs value={tab} onValueChange={onWorkspaceTab}>
           <TabsContent value="summary" forceMount className="space-y-3 pt-1">
+            {currentCompany&&tab==="summary"&&canViewCostLots&&<StockPurchaseValuation companyId={currentCompany.id}/> }
             {currentCompany ? <StockSummaryWorkspace
               key={preferences ?? currentCompany.id}
               summary={summary} loading={loadingStock} refreshing={refreshingStock} error={stockError}
@@ -422,7 +424,7 @@ export default function StockPage() {
         onCreateMovement={detailStock && canEditStock ? () => startMovement(detailStock) : undefined}
         onViewMovements={detailStock?.item_sku ? () => viewMovements(detailStock) : undefined}
         onViewStock={detailMovement && allStockRows.some(row => row.item_id === detailMovement.item_id) ? () => viewStock(detailMovement) : undefined} />}
-      {costItem && currentCompany ? <StockCostLotsDialog key={`${currentCompany.id}:${costItem.item_id}`} companyId={currentCompany.id} item={costItem} onClose={() => setCostLotDetail(null)} /> : null}
+      {costItem && currentCompany ? <StockCostLotsDialog key={`${currentCompany.id}:${costItem.item_id}`} companyId={currentCompany.id} item={costItem} canReadPurchaseSources={auth.roles.includes("superadmin")||auth.roles.includes("admin")||auth.companyPermissionCodes.includes("suppliers.view")} onClose={() => setCostLotDetail(null)} /> : null}
       <UnsavedChangesDialog open={pendingTab !== null} onOpenChange={open => { if (!open) setPendingTab(null); }}
         description="No se guardaron los cambios locales del inventario. Si cambiás de sección, se perderán."
         onDiscard={() => { if (pendingTab && getNavigationRisk() !== "busy") setTab(pendingTab); setPendingTab(null); }} />
