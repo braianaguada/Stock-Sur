@@ -354,7 +354,7 @@ export default function DocumentsPage() {
   const linkedDocumentId = searchParams.get("document_id");
   const needsInternalContext=selectedDocument?.internal_remito_type==="MATERIALES_TRABAJO"||(selectedDocument?.doc_type==="REMITO_DEVOLUCION"&&sourceDocument?.internal_remito_type==="MATERIALES_TRABAJO");
   const internalContextQuery=useQuery({queryKey:["internal-material-context",workflowCompany,scope,selectedDocument?.id],enabled:Boolean(workflowCompany&&selectedDocument?.id&&needsInternalContext&&internalCapability.isSuccess),retry:false,queryFn:()=>fetchInternalMaterialContext(workflowCompany!,selectedDocument!.id)});
-  const internalContext=internalContextQuery.data??null;
+  const internalContext=internalContextQuery.data ? {...internalContextQuery.data,destination:internalContextQuery.data.destination??null}:null;
   const serviceOptionsById = useMemo(
     () => new Map(serviceOptions.map((service) => [service.id, service])),
     [serviceOptions],
@@ -883,7 +883,7 @@ export default function DocumentsPage() {
     const internalContext=printableDocument.internal_remito_type==="MATERIALES_TRABAJO"
       ?await fetchInternalMaterialContext(companyId,document.id):null;
     if(printableDocument.internal_remito_type==="MATERIALES_TRABAJO"&&!internalContext)throw Error("No se pudo verificar el destino del retiro.");
-    return { document: printableDocument, lines: lineRows, technicianName,internalContext };
+    return { document: printableDocument, lines: lineRows, technicianName,internalContext:internalContext ? {...internalContext,destination:internalContext.destination??null}:null };
   };
 
   const printDocument = async (document: DocRow) => {
@@ -1223,6 +1223,7 @@ export default function DocumentsPage() {
       {detailOpen && !returnOriginId ? (
         <Suspense fallback={<DocumentsDialogLoader />}>
           <DocumentsPreviewDialog
+            budgetActionPending={transitionMutation.isPending}
             {...{onApproveBudget:canTransitionDocumentTo(roles,"APROBADO") ? (doc:DocRow)=>{if(doc.doc_type==="PRESUPUESTO"&&doc.status==="ENVIADO"&&isCurrentWorkflow()) transitionMutation.mutate({documentId:doc.id,targetStatus:"APROBADO"});}:undefined,onConvertBudget:canCloneBudgetToRemito(roles)&&canCreateRemito ? (doc:DocRow)=>{if(doc.doc_type==="PRESUPUESTO"&&doc.status==="APROBADO")void prepareBudgetConversion(doc.id);}:undefined}}
             open={detailOpen}
             onOpenChange={(nextOpen) => {
@@ -1263,7 +1264,7 @@ export default function DocumentsPage() {
             canEditDraft={selectedDocument?.internal_remito_type==="MATERIALES_TRABAJO"?internalEdit:canEditDocumentDraft(roles) && (selectedDocument?.doc_type === "PRESUPUESTO" || canEditRemito)}
             workflowPanel={selectedDocument && selectedDocument.doc_type !== "PRESUPUESTO" && workflowCompany ? <RemitoReturnStatusPanel key={selectedDocument.id} companyId={workflowCompany} scope={scope} document={selectedDocument} capability={workflowCapability} capabilityError={Boolean(workflow.error)} cashView={companyPermissionCodes.includes("cash.view") || roles.includes("admin") || roles.includes("superadmin")} customerView={companyPermissionCodes.includes("customers.view") || roles.includes("admin") || roles.includes("superadmin")} onOpenDocument={openDocumentDetail} onNewReturn={openReturnEditor} onAnnul={id => setPendingAction({ kind: "annul", documentId: id })} onRefresh={refreshReturnWorkflow} isCurrentScope={isCurrentWorkflow} /> : null}
             originInternal={selectedDocument?.doc_type === "REMITO_DEVOLUCION" && sourceDocument?.customer_kind === "INTERNO"}
-            onIssueRemito={canIssueSafeRemito ? doc => setPendingAction({ kind: "issue", documentId: doc.id, isReturn: false }) : undefined}
+            onIssueRemito={canIssueSafeRemito && selectedDocument?.internal_remito_type !== "MATERIALES_TRABAJO" ? doc => setPendingAction({ kind: "issue", documentId: doc.id, isReturn: false }) : undefined}
             openingDraft={Boolean(openingDraftId)}
             onEditDraft={document => void openEditDialog(document.id)}
             onOpenPrint={(document) => {
@@ -1278,7 +1279,7 @@ export default function DocumentsPage() {
               setPendingAction({ kind: "duplicate", documentId: document.id, closePreview: true });
             }}
             isDuplicatingDocument={duplicateDocumentMutation.isPending}
-            canDuplicateDocument={canCreateDocumentDraft(roles) && (selectedDocument?.doc_type === "PRESUPUESTO" || canCreateRemito)}
+            canDuplicateDocument={canCreateDocumentDraft(roles) && selectedDocument?.internal_remito_type !== "MATERIALES_TRABAJO" && (selectedDocument?.doc_type === "PRESUPUESTO" || canCreateRemito)}
             canRegisterInCash={canRegisterInCash && selectedDocument?.customer_kind !== "INTERNO"}
             isRegisteredInCash={Boolean(selectedDocument && cashRegisteredDocumentIds.has(selectedDocument.id))}
             onRegisterInCash={(document) => {
