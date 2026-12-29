@@ -87,6 +87,7 @@ const ITEM_COLUMN_OPTIONS: Array<{ id: keyof typeof DEFAULT_ITEM_COLUMN_VISIBILI
 export default function ItemsPage() {
   const { currentCompany, user, companyPermissionCodes, roles, companyRoleCodes } = useAuth();
   const hasPermission = (code: string) => roles.includes("superadmin") || roles.includes("admin") || companyRoleCodes.includes("admin") || companyPermissionCodes.includes(code);
+  const canManageCatalog = Boolean(currentCompany && hasPermission("stock.edit"));
   const { settings: companySettings } = useCompanyBrand();
   const preferences = tablePreferenceScope("items", currentCompany?.id, user?.id);
   const [search, setSearch] = useScopedTablePreference(preferences, "search", "", isShortCatalogSearch);
@@ -588,7 +589,7 @@ export default function ItemsPage() {
         <PageHeader
           eyebrow="Catálogo maestro"
           title="Ítems"
-          actions={(
+          actions={canManageCatalog && (
             <Button data-ux-control="items.new" onClick={openCreate}>
               <Plus className="mr-2 h-4 w-4" /> Nuevo ítem
             </Button>
@@ -635,7 +636,7 @@ export default function ItemsPage() {
             categories={categories} suppliers={suppliers}>
             <CollapsibleTrigger asChild><Button variant="outline" type="button" className="hidden lg:inline-flex">Columnas</Button></CollapsibleTrigger>
           </ItemsListFilters>
-            {selectedItemIds.length > 0 ? (
+            {canManageCatalog && selectedItemIds.length > 0 ? (
               <div className="flex items-center gap-2 flex-wrap">
                 <div className="w-full md:w-52">
                   <Select value={bulkDemandProfile} onValueChange={(value) => setBulkDemandProfile(value as Item["demand_profile"])}>
@@ -721,6 +722,7 @@ export default function ItemsPage() {
             operationalMetaByItemId={operationalMetaByItemId}
             onSort={toggleSort}
             onSelectionChange={setSelectedItemIds}
+            canManageCatalog={canManageCatalog}
             onEdit={openEdit}
             onOperations={item => currentCompany && setOperationsItem({ companyId: currentCompany.id, item })}
             onDelete={setItemToDelete}
@@ -746,7 +748,7 @@ export default function ItemsPage() {
         companyId={currentCompany?.id ?? ""}
         aliasSupplierId={aliasSupplierId}
         onAliasSupplierChange={setAliasSupplierId}
-        open={dialogOpen}
+        open={dialogOpen && canManageCatalog}
         editingItem={editingItem}
         isDuplicating={duplicatingSourceSku !== null}
         form={form}
@@ -785,8 +787,8 @@ export default function ItemsPage() {
           item={operationsItem.item}
           userId={user.id}
           companyId={operationsItem.companyId}
-          canReadAliases={hasPermission("items.view")}
-          onEdit={hasPermission("items.edit") ? () => { setOperationsItem(null); openEdit(operationsItem.item); } : undefined}
+          canReadAliases={hasPermission("stock.view")}
+          onEdit={hasPermission("stock.edit") ? () => { setOperationsItem(null); openEdit(operationsItem.item); } : undefined}
           canPrice={hasPermission("price_lists.view")}
           canPriceEdit={hasPermission("price_lists.edit")}
           canStock={hasPermission("stock.view")}
@@ -797,7 +799,7 @@ export default function ItemsPage() {
         />
       )}
       <ConfirmDeleteDialog
-        open={!!bulkAction}
+        open={!!bulkAction && canManageCatalog}
         onOpenChange={open => { if (!open) setBulkAction(null); }}
         title={bulkAction === "deactivate" ? "Desactivar productos sin stock" : "Actualizar demanda de los productos"}
         description={bulkAction === "deactivate" ? `Se desactivarán ${noStockSelectedCount} productos seleccionados con stock no positivo según la vista actual. Revisá la selección antes de confirmar.` : `Se cambiará la demanda de ${selectedItemIds.length} productos seleccionados. No se modificará el stock ni los precios.`}
@@ -820,7 +822,7 @@ export default function ItemsPage() {
       />
 
       <ConfirmDeleteDialog
-        open={!!itemToDelete}
+        open={!!itemToDelete && canManageCatalog}
         onOpenChange={(open) => {
           if (!open) setItemToDelete(null);
         }}
@@ -836,7 +838,7 @@ export default function ItemsPage() {
       />
 
       <ConfirmDeleteDialog
-        open={!!aliasToDelete}
+        open={!!aliasToDelete && canManageCatalog}
         onOpenChange={(open) => {
           if (!open) setAliasToDelete(null);
         }}

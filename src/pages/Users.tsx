@@ -37,6 +37,7 @@ export default function UsersPage() {
   const { roles, actorUser, impersonationMeta, refreshCompanies, switchCompany, startImpersonation } = useAuth();
   const { toast } = useToast();
   const queryClient = useQueryClient();
+  const [detailOpen, setDetailOpen] = useState(false);
   const [createCompanyOpen, setCreateCompanyOpen] = useState(false);
   const [activeSection, setActiveSection] = useState<"users" | "companies">("users");
   const [impersonationDialogUser, setImpersonationDialogUser] = useState<UserAccessRow | null>(null);
@@ -155,8 +156,8 @@ export default function UsersPage() {
             isLoading={isLoading}
             error={error}
             users={filteredUsers}
-            onOpenUser={setSelectedUser}
-            onOpenAccessDialog={openAccessDialog}
+            onOpenUser={(user) => { setSelectedUser(user); setDetailOpen(true); }}
+            onOpenAccessDialog={(user, company) => { setDetailOpen(false); openAccessDialog(user, company); }}
             onOpenImpersonation={(user) => {
               setImpersonationReason("");
               setImpersonationDialogUser(user);
@@ -167,12 +168,12 @@ export default function UsersPage() {
         )}
       </PageContainer>
 
-      {selectedUser ? (
+      {detailOpen && selectedUser && !accessDialogOpen ? (
         <Suspense fallback={<UsersDialogLoader />}>
           <UserDetailDialog
             open={!!selectedUser}
             selectedUser={selectedUser}
-            onOpenChange={(open) => !open && setSelectedUser(null)}
+            onOpenChange={(open) => { if (!open) { setDetailOpen(false); setSelectedUser(null); } }}
             onOpenAccessDialog={openAccessDialog}
           />
         </Suspense>

@@ -30,7 +30,7 @@ const meta: ItemOperationalMeta = {
   margin_pct: 33.3,
 };
 
-function renderTable(operationalMeta = meta, onDuplicate = vi.fn()) {
+function renderTable(operationalMeta = meta, onDuplicate = vi.fn(), canManageCatalog = true) {
   return render(
     <MemoryRouter>
       <TooltipProvider>
@@ -46,6 +46,7 @@ function renderTable(operationalMeta = meta, onDuplicate = vi.fn()) {
           operationalMetaByItemId={new Map([["item-1", operationalMeta]])}
           onSort={vi.fn()}
           onSelectionChange={vi.fn()}
+          canManageCatalog={canManageCatalog}
           onEdit={vi.fn()}
           onDelete={vi.fn()}
           onRestore={vi.fn()}
@@ -102,4 +103,12 @@ describe("ItemsDataTable", () => {
 
     expect(onDuplicate).toHaveBeenCalledWith(item);
   });
+});
+
+it("never exposes mutation actions or selection to stock viewers", () => {
+  renderTable(meta, vi.fn(), false);
+  expect(screen.queryByRole("button", { name: "Editar" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Desactivar" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Duplicar ítem" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("checkbox", { name: /Seleccionar/i })).not.toBeInTheDocument();
 });

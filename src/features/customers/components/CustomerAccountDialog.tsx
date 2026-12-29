@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Link } from "react-router-dom";
 import { AlertCircle, RefreshCw } from "lucide-react";
@@ -24,6 +24,7 @@ const money = new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS
 
 export function CustomerAccountDialog({ open, companyId, customer, onOpenChange, onToast }: Props) {
   const [openCredit, setOpenCredit] = useState(false);
+  useEffect(() => { setOpenCredit(false); }, [open, customer?.id, companyId]);
   const { summary, entries, isLoading, error, refetch } = useCustomerAccountData(companyId, customer?.id);
   const columns = useMemo<ColumnDef<CustomerAccountEntry, unknown>[]>(() => [
     { accessorKey: "business_date", header: "Fecha", cell: ({ row }) => formatBusinessDate(row.original.business_date) },
@@ -35,7 +36,7 @@ export function CustomerAccountDialog({ open, companyId, customer, onOpenChange,
 
   return (
     <>
-      <Dialog open={open} onOpenChange={onOpenChange}>
+      <Dialog open={open} onOpenChange={(next) => { if (!openCredit) onOpenChange(next); }}>
         <DialogContent className="sm:max-w-4xl">
           <DialogHeader>
             <DialogTitle>Cuenta corriente - {customer?.name ?? "-"}</DialogTitle>
@@ -43,7 +44,7 @@ export function CustomerAccountDialog({ open, companyId, customer, onOpenChange,
           </DialogHeader>
 
           {customer?.is_occasional ? (
-            <div className="flex items-start gap-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">
+            <div className="flex items-start gap-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-warning">
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
               <p>El cliente ocasional no usa cuenta corriente.</p>
             </div>
@@ -67,9 +68,7 @@ export function CustomerAccountDialog({ open, companyId, customer, onOpenChange,
           </div>
 
           <div className="flex flex-wrap justify-end gap-2 [&>button]:min-h-11 [&>a]:min-h-11 md:[&>button]:min-h-9 md:[&>a]:min-h-9">
-            <Button asChild variant="outline" disabled={!customer || customer.is_occasional}>
-              <Link to={customerAccountPath(customer?.id)}>Abrir estado de cuenta</Link>
-            </Button>
+            {customer && !customer.is_occasional ? <Button asChild variant="outline"><Link to={customerAccountPath(customer.id)}>Abrir estado de cuenta</Link></Button> : <Button variant="outline" disabled>Abrir estado de cuenta</Button>}
             <Button variant="outline" onClick={() => refetch()}>
               <RefreshCw className="mr-2 h-4 w-4" />
               Refrescar
@@ -94,7 +93,8 @@ export function CustomerAccountDialog({ open, companyId, customer, onOpenChange,
       </Dialog>
 
       <CustomerAccountCreditDialog
-        open={openCredit}
+        key={`${companyId}:${customer?.id}`}
+        open={openCredit && open && Boolean(customer)}
         companyId={companyId}
         customerId={customer?.id ?? null}
         customerName={customer?.name ?? "-"}

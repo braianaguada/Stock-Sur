@@ -131,12 +131,13 @@ function buildEmptyDocumentForm(defaultPointOfSale: number, defaultCustomerId = 
 }
 
 export default function DocumentsPage() {
-  const { user, roles, currentCompany, companyRoleCodes, companyPermissionCodes } = useAuth();
+  const { user, roles, currentCompany, companyRoleCodes, companyPermissionCodes, loading: authLoading, switchingCompany } = useAuth();
   const companyContext = useRef(currentCompany?.id);
   companyContext.current = currentCompany?.id;
   const { toast } = useToast();
   const queryClient = useQueryClient();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const quickLinkConsumed = useRef(false);
   const navigate = useNavigate();
   const { settings: companySettings } = useCompanyBrand();
   const defaultPointOfSale = companySettings.default_point_of_sale ?? 1;
@@ -158,7 +159,19 @@ export default function DocumentsPage() {
   const [dateTo, setDateTo] = useScopedTablePreference(preferences, "date-to", "", isDateFilter);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [detailOpen, setDetailOpen] = useState(false);
+  const [openingDraftId, setOpeningDraftId] = useState<string | null>(null);
+  const draftOpenRequest = useRef(0);
   const [selectedDocId, setSelectedDocId] = useState<string | null>(null);
+  const detailCompany = useRef(currentCompany?.id);
+  useEffect(() => {
+    if (detailCompany.current !== currentCompany?.id) {
+      detailCompany.current = currentCompany?.id;
+      setDetailOpen(false);
+      setSelectedDocId(null);
+      draftOpenRequest.current += 1;
+      setOpeningDraftId(null);
+    }
+  }, [currentCompany?.id]);
   const [cashDocument, setCashDocument] = useState<DocRow | null>(null);
   const [registerCashOpen, setRegisterCashOpen] = useState(false);
   const [pendingAction, setPendingAction] = useState<PendingDocumentAction | null>(null);
@@ -211,6 +224,8 @@ export default function DocumentsPage() {
     isLoading,
     selectedLines,
     selectedEvents,
+    detailLoading, detailError, refetchDetail,
+    historyLoading, historyError, refetchHistory,
     eventUserNamesById,
     cashRegisteredDocumentIds,
     selectedDocumentClosureClosed,
@@ -336,13 +351,13 @@ export default function DocumentsPage() {
     );
   }, [draftForm.price_list_id, priceListItemByItemId, syncLineWithPriceList]);
 
-  const resetDraftForm = () => {
+  const resetDraftForm = useCallback(() => {
     setEditingDocId(null);
     setDraftCompanyId(null);
     setManualListSelected(false);
     setDraftForm(buildEmptyDocumentForm(defaultPointOfSale));
     setLines([]);
-  };
+  }, [defaultPointOfSale]);
 
   useEffect(() => {
     if (!dialogOpen || draftCompanyId === currentCompany?.id) return;
@@ -358,32 +373,50 @@ export default function DocumentsPage() {
 
   const loadDraftForEditing = useDocumentDraftLoader({ documentsById, currentCompanyId: currentCompany?.id ?? null });
 
-  const openCreateDialog = (docType: "PRESUPUESTO" | "REMITO", quick = false) => {
+  const openCreateDialog = useCallback((docType: "PRESUPUESTO" | "REMITO", quick = false) => {
     if (!currentCompany || !canCreateDocumentDraft(roles)) return;
+    draftOpenRequest.current += 1; setOpeningDraftId(null);
     resetDraftForm();
     setManualListSelected(quick);
     setDraftCompanyId(currentCompany.id);
     setDraftForm({ ...buildEmptyDocumentForm(defaultPointOfSale), doc_type: docType, price_list_id: quick ? "" : priceLists[0]?.id ?? "" });
     setDialogOpen(true);
-  };
+  }, [currentCompany, roles, resetDraftForm, defaultPointOfSale, priceLists]);
+
+  useEffect(() => {
+    if (searchParams.get("new") !== "quick-budget") { quickLinkConsumed.current = false; return; }
+    if (authLoading || switchingCompany || quickLinkConsumed.current) return;
+    quickLinkConsumed.current = true;
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.delete("new");
+    setSearchParams(nextParams, { replace: true });
+    if (linkedDocumentId || dialogOpen || detailOpen) return;
+    if (currentCompany && canCreateDocumentDraft(roles)) openCreateDialog("PRESUPUESTO", true);
+    else toast({ title: "No podés crear un presupuesto rápido", description: "Seleccioná una empresa activa con permiso para crear documentos.", variant: "destructive" });
+  }, [authLoading, switchingCompany, searchParams, setSearchParams, linkedDocumentId, dialogOpen, detailOpen, currentCompany, roles, openCreateDialog, toast]);
 
   const openEditDialog = async (documentId: string) => {
     if (!canEditDocumentDraft(roles)) return;
-
+    const request = ++draftOpenRequest.current;
+    setOpeningDraftId(documentId);
     try {
       const draft = await loadDraftForEditing(documentId);
-      if (companyContext.current !== currentCompany?.id) return;
+      if (request !== draftOpenRequest.current || companyContext.current !== currentCompany?.id) return;
       setSelectedDocId(documentId);
       setDraftCompanyId(currentCompany?.id ?? null);
       setEditingDocId(draft.editingDocId);
       setManualListSelected(draft.form.doc_type === "PRESUPUESTO" && !draft.form.price_list_id);
       setDraftForm(draft.form);
       setLines(draft.lines);
+      setDetailOpen(false);
       setDialogOpen(true);
     } catch (error) {
-      toast({ title: "Error", description: getErrorMessage(error), variant: "destructive" });
+      if (request === draftOpenRequest.current) toast({ title: "No se pudo abrir el borrador", description: getErrorMessage(error), variant: "destructive" });
+    } finally {
+      if (request === draftOpenRequest.current) setOpeningDraftId(null);
     }
   };
+
 
   const {
     upsertDraftMutation,
@@ -942,6 +975,7 @@ export default function DocumentsPage() {
           customers={customers} technicians={technicians}
         />
 
+        {openingDraftId && !detailOpen ? <p role="status" className="text-sm text-muted-foreground">Cargando borrador…</p> : null}
         <div className="min-w-0 overflow-hidden rounded-lg border-0 bg-transparent md:border md:border-border/70 md:bg-card">
           <DocumentsDataTable
           documents={documents}
@@ -951,6 +985,7 @@ export default function DocumentsPage() {
           pageSize={documentsPageSize}
           technicianNamesById={new Map(allTechnicians.map((technician) => [technician.id, technician.name]))}
           onOpenDetail={(documentId) => {
+            draftOpenRequest.current += 1; setOpeningDraftId(null);
             setSelectedDocId(documentId);
             setDetailOpen(true);
           }}
@@ -962,6 +997,7 @@ export default function DocumentsPage() {
             downloadingDocumentId={downloadingDocumentId}
           onShare={(document) => void openDocumentShare(document)}
           onEditDraft={openEditDialog}
+          openingDraftId={openingDraftId}
           onTransition={(documentId, targetStatus) => {
             const status = targetStatus as "ENVIADO" | "APROBADO" | "RECHAZADO" | "ANULADO";
             if (!canTransitionDocumentTo(roles, status)) return;
@@ -1083,10 +1119,19 @@ export default function DocumentsPage() {
         <Suspense fallback={<DocumentsDialogLoader />}>
           <DocumentsPreviewDialog
             open={detailOpen}
-            onOpenChange={setDetailOpen}
+            onOpenChange={(nextOpen) => {
+              if (!nextOpen && openingDraftId) { draftOpenRequest.current += 1; setOpeningDraftId(null); }
+              setDetailOpen(nextOpen);
+            }}
             selectedDocument={selectedDocument}
             selectedLines={selectedLines}
             selectedEvents={selectedEvents}
+            detailLoading={detailLoading}
+            detailError={detailError ? getErrorMessage(detailError, "No se pudo cargar el documento") : null}
+            onRetryDetail={() => void refetchDetail()}
+            historyLoading={historyLoading}
+            historyError={historyError ? getErrorMessage(historyError, "No se pudo cargar el historial") : null}
+            onRetryHistory={() => void refetchHistory()}
             eventUserNamesById={eventUserNamesById}
             sourceDocumentLabel={sourceDocumentLabel}
             technicianName={
@@ -1108,6 +1153,9 @@ export default function DocumentsPage() {
             vatDisplay={selectedDocument ? getVatDisplay(selectedDocument.id) : "detailed"}
             onVatDisplayChange={(value) => { if (selectedDocument) changeVatDisplay(selectedDocument.id, value); }}
             canPrintDocument={canPrintDocument(roles)}
+            canEditDraft={canEditDocumentDraft(roles)}
+            openingDraft={Boolean(openingDraftId)}
+            onEditDraft={document => void openEditDialog(document.id)}
             onOpenPrint={(document) => {
               if (!canPrintDocument(roles)) return;
               void printDocument(document);

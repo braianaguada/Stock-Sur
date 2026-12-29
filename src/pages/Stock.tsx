@@ -24,6 +24,7 @@ import { FilterToolbar, PageContainer, PageHeader } from "@/components/ui/page";
 import { MetricCard, MetricGrid, StatusBadge } from "@/components/common/VisualSystem";
 import { usePaginationSlice } from "@/hooks/use-pagination-slice";
 import { fetchStockAiSummary, type StockAiSummaryResult } from "@/features/stock/aiAlerts";
+import { StockRecordDialog } from "@/features/stock/components/StockRecordDialog";
 import { StockCurrentTable } from "@/features/stock/components/StockCurrentTable";
 import { StockMovementDialog } from "@/features/stock/components/StockMovementDialog";
 import { StockMovementsTable } from "@/features/stock/components/StockMovementsTable";
@@ -31,7 +32,7 @@ import { useStockPage } from "@/features/stock/hooks/useStockPage";
 import { buildStockInsights, countStockInsightTones, getStockInsightKindLabel } from "@/features/stock/insights";
 import { groupStockAlerts } from "@/features/stock/alert-presentation";
 import { formatStockQuantity } from "@/lib/stock-quantity";
-import type { DemandProfile, MovementType, StockHealth } from "@/features/stock/types";
+import type { DemandProfile, Movement, MovementType, StockHealth, StockRow } from "@/features/stock/types";
 
 const PAGE_SIZE_OPTIONS = [10, 50, 100, 200] as const;
 
@@ -44,12 +45,15 @@ function formatCoverage(value: number | null, unit: "m" | "d") {
 
 export default function StockPage() {
   const auth = useAuth();
+  const canEditStock = auth.roles.includes("superadmin") || auth.roles.includes("admin") || auth.companyRoleCodes.includes("admin") || auth.companyPermissionCodes.includes("stock.edit");
   const preferences = tablePreferenceScope("stock", auth.currentCompany?.id, auth.user?.id);
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const setupItemId = searchParams.get("setup") === "1" ? searchParams.get("itemId") : null;
   const linkedItemHandled = useRef<string | null>(null);
   const [tab, setTab] = useScopedTablePreference<string>(preferences, "tab", "summary", isOneOf(["summary", "current", "movements"] as const));
+  const [stockDetail, setStockDetail] = useState<{ scope: string | null; itemId: string } | null>(null);
+  const [movementDetail, setMovementDetail] = useState<{ scope: string | null; movement: Movement } | null>(null);
   const [alertsPage, setAlertsPage] = useState(1);
   const [stockPage, setStockPage] = useState(1);
   const [alertsPageSize, setAlertsPageSize] = useScopedTablePreference(preferences, "alerts-page-size", 10, isOneOf(PAGE_SIZE_OPTIONS));
@@ -88,6 +92,23 @@ export default function StockPage() {
     handleSelectedItemChange,
     submitMovement,
   } = useStockPage({ movementsEnabled: tab === "movements", movementsPage, movementsPageSize });
+
+  const detailStock = stockDetail?.scope === preferences ? allStockRows.find(row => row.item_id === stockDetail.itemId) : undefined;
+  const detailMovement = movementDetail?.scope === preferences ? movementDetail.movement : undefined;
+  const closeDetails = () => { setStockDetail(null); setMovementDetail(null); };
+  const startMovement = (row: StockRow) => {
+    if (!canEditStock) return;
+    closeDetails();
+    openCreateMovement({ id: row.item_id, name: row.item_name, sku: row.item_sku, unit: row.item_unit, supplier: row.item_supplier, brand: row.item_brand, model: row.item_model, attributes: row.item_attributes, category: row.item_category });
+  };
+  const viewMovements = (row: StockRow) => {
+    closeDetails(); setMovementSearch(row.item_sku); setMovementsPage(1); setTab("movements");
+  };
+  const viewStock = (movement: Movement) => {
+    const row = allStockRows.find(item => item.item_id === movement.item_id);
+    if (!row) return;
+    setMovementDetail(null); setStockDetail({ scope: preferences, itemId: row.item_id });
+  };
 
   const typeIcon = (type: MovementType) => {
     if (type === "IN") return <ArrowDownCircle className="h-4 w-4 text-green-500" />;
@@ -167,7 +188,7 @@ export default function StockPage() {
     linkedItemHandled.current = navigationKey;
     setTab(searchParams.get("tab") === "summary" ? "summary" : "current");
     setSearch(item.item_sku);
-    if (searchParams.get("newMovement") === "1") {
+    if (canEditStock && searchParams.get("newMovement") === "1") {
       openCreateMovement({
         id: item.item_id,
         name: item.item_name,
@@ -180,7 +201,7 @@ export default function StockPage() {
         category: item.item_category,
       });
     }
-  }, [allStockRows, currentCompany?.id, openCreateMovement, searchParams, setSearch, setTab]);
+  }, [allStockRows, currentCompany?.id, openCreateMovement, searchParams, setSearch, setTab, canEditStock]);
   const stockPagination = usePaginationSlice({
     items: sortedStockRows,
     page: stockPage,
@@ -211,11 +232,11 @@ export default function StockPage() {
           activeTab={tab}
           onTabChange={setTab}
           variant="workspace"
-          actions={(
+          actions={canEditStock ? (
             <Button data-ux-control="stock.new" onClick={() => openCreateMovement()}>
               <Plus className="mr-2 h-4 w-4" /> Nuevo movimiento
             </Button>
-          )}
+          ) : null}
         />
         {setupItemId ? (
           <Card className="flex flex-col gap-3 border-primary/25 bg-primary/5 p-4 shadow-none sm:flex-row sm:items-center sm:justify-between">
@@ -365,6 +386,8 @@ export default function StockPage() {
             </FilterToolbar>
             <Card className="min-w-0 border-0 bg-transparent shadow-none md:border md:border-border/70 md:bg-card">
               <StockCurrentTable
+                onView={row => { setMovementDetail(null); setStockDetail({ scope: preferences, itemId: row.item_id }); }}
+                onCreateMovement={canEditStock ? startMovement : undefined}
                 errorMessage={stockError ? "No se pudo cargar el stock" : undefined}
                 onRetry={() => void retryStock()}
                 hasFilters={Boolean(search || healthFilter !== "ALL" || demandFilter !== "ALL")}
@@ -404,6 +427,7 @@ export default function StockPage() {
             </FilterToolbar>
             <Card className="min-w-0 border-0 bg-transparent shadow-none md:border md:border-border/70 md:bg-card">
                             <StockMovementsTable
+                onView={movement => { setStockDetail(null); setMovementDetail({ scope: preferences, movement }); }}
                 errorMessage={movementsError ? "No se pudieron cargar los movimientos" : undefined}
                 onRetry={() => void retryMovements()}
                 hasFilters={Boolean(movementSearch)}
@@ -435,8 +459,12 @@ export default function StockPage() {
         </Tabs>
       </PageContainer>
 
+      {(detailStock || detailMovement) && <StockRecordDialog stock={detailStock} movement={detailMovement} onClose={closeDetails}
+        onCreateMovement={detailStock && canEditStock ? () => startMovement(detailStock) : undefined}
+        onViewMovements={detailStock ? () => viewMovements(detailStock) : undefined}
+        onViewStock={detailMovement && allStockRows.some(row => row.item_id === detailMovement.item_id) ? () => viewStock(detailMovement) : undefined} />}
       <StockMovementDialog
-        open={dialogOpen}
+        open={dialogOpen && canEditStock}
         form={form}
         itemSearch={itemSearch}
         availableItems={availableItems}

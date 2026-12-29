@@ -111,7 +111,7 @@ describe("DocumentsDataTable duplicate action", () => {
 
     fireEvent.click(actionButtons[0]);
     fireEvent.click(screen.getByRole("button", { name: "Duplicar" }));
-    fireEvent.click(screen.getByRole("button", { name: "Cerrar ventana" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     fireEvent.click(actionButtons[1]);
     fireEvent.click(screen.getByRole("button", { name: "Duplicar" }));
 
@@ -250,6 +250,7 @@ describe("responsive document action parity", () => {
     const dialog = within(screen.getByRole("dialog"));
     fireEvent.click(dialog.getByRole("button", { name: action }));
     expect(props[handler]).toHaveBeenCalledExactlyOnceWith(...args);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
   it("preserves disabled actions and permissions in the mobile menu", () => {

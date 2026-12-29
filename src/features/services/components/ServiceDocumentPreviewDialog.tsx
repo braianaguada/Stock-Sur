@@ -30,7 +30,10 @@ type ServiceDocumentPreviewDialogProps = {
   selectedEvents: ServiceDocumentEvent[];
   eventUserNamesById: Map<string, string>;
   settings: CompanySettings;
-  onOpenPrint: (document: ServiceDocument) => void;
+  onOpenPrint?: (document: ServiceDocument) => void;
+  loading?: boolean;
+  error?: boolean;
+  onRetry?: () => void;
 };
 
 const SERVICE_PREVIEW_STATUS_TONE: Record<ServiceDocumentStatus, "muted" | "info" | "success" | "danger"> = {
@@ -120,7 +123,7 @@ export function ServiceDocumentPreviewDialog({
   selectedEvents,
   eventUserNamesById,
   settings,
-  onOpenPrint,
+  onOpenPrint, loading = false, error = false, onRetry,
 }: ServiceDocumentPreviewDialogProps) {
   const [mobilePanel, setMobilePanel] = useState<"document" | "history">("document");
   const documentTitle = previewDocument?.type === "REMITO" ? "Remito de servicio" : "Presupuesto de servicio";
@@ -389,13 +392,14 @@ export function ServiceDocumentPreviewDialog({
             </aside>
           </div>
         ) : (
-          <div className="flex flex-1 items-center justify-center p-8 text-center text-sm text-slate-500">No se pudo cargar la vista previa.</div>
+          <div className="flex flex-1 items-center justify-center p-8 text-center text-sm text-slate-500"><div role={error ? "alert" : "status"}>{loading ? "Cargando vista previa…" : "No se pudo cargar la vista previa."}{error && onRetry && <Button type="button" variant="outline" className="mt-3 block mx-auto" onClick={onRetry}>Reintentar</Button>}</div></div>
         )}
 
         <div className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-border bg-card px-3 py-3 sm:px-5 sm:py-4">
-          <Button type="button" onClick={() => { if (previewDocument) onOpenPrint(previewDocument); }} disabled={!previewDocument}>
+          <Button type="button" variant="outline" onClick={onClose}>Volver a presupuestos</Button>
+          {onOpenPrint && <Button type="button" onClick={() => { if (previewDocument) onOpenPrint(previewDocument); }} disabled={!previewDocument || loading || error}>
             Abrir impresión
-          </Button>
+          </Button>}
         </div>
       </DialogContent>
     </Dialog>

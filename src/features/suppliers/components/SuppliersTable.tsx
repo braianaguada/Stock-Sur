@@ -1,6 +1,6 @@
 import { useMemo, type ReactNode } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
-import { Pencil, RotateCcw, Trash2, Upload } from "lucide-react";
+import { FolderOpen, Pencil, Power, RotateCcw } from "lucide-react";
 import { RowActionButton, RowActions } from "@/components/common/RowActions";
 import { CountBadge, PrimaryCell, StatusBadge } from "@/components/common/VisualSystem";
 import { DataTable } from "@/components/data-table/DataTable";
@@ -57,14 +57,14 @@ export function SuppliersTable(props: {
       cell: ({ row }) => (
         <RowActions>
           <RowActionButton label="Catálogos" tone="view" onClick={() => onOpenCatalog(row.original)}>
-            <Upload className="h-4 w-4" />
+            <FolderOpen className="h-4 w-4" />
           </RowActionButton>
           <RowActionButton label="Editar" tone="edit" onClick={() => onOpenEdit(row.original)}>
             <Pencil className="h-4 w-4" />
           </RowActionButton>
           {row.original.is_active ? (
-            <RowActionButton label="Desactivar" tone="danger" onClick={() => onDelete(row.original)}>
-              <Trash2 className="h-4 w-4" />
+            <RowActionButton label="Desactivar" tone="warning" onClick={() => onDelete(row.original)}>
+              <Power className="h-4 w-4" />
             </RowActionButton>
           ) : (
             <RowActionButton label="Reactivar" tone="success" onClick={() => onRestore(row.original.id)}>

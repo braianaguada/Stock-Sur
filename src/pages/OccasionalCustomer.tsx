@@ -197,10 +197,10 @@ export default function OccasionalCustomerPage() {
         });
         return (
           <RowActions>
-            <RowActionButton label="Ver remitos" tone="view" onClick={() => navigate("/documents")}>
+            <RowActionButton label="Ver remito" tone="view" onClick={() => navigate(`/documents?document_id=${encodeURIComponent(operation.remito.id)}`)}>
               <FileText className="h-4 w-4" />
             </RowActionButton>
-            <RowActionButton label="Ver caja" tone="view" onClick={() => navigate("/cash")}>
+            <RowActionButton label={operation.sale ? "Ver caja de la operación" : "Sin venta de caja asociada"} tone="view" disabled={!operation.sale} onClick={() => { if (operation.sale) navigate(`/cash?date=${encodeURIComponent(operation.sale.business_date)}&view=1`); }}>
               <ExternalLink className="h-4 w-4" />
             </RowActionButton>
             {operation.invoiceB ? (

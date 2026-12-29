@@ -281,7 +281,7 @@ export function useDocumentsData({
     [documents],
   );
 
-  const { data: selectedDocument = null } = useQuery({
+  const selectedDocumentQuery = useQuery({
     queryKey: queryKeys.documents.detail(currentCompanyId, selectedDocId),
     enabled: Boolean(currentCompanyId && selectedDocId),
     queryFn: async () => {
@@ -296,7 +296,7 @@ export function useDocumentsData({
     },
   });
 
-  const { data: selectedLines = [] } = useQuery({
+  const selectedLinesQuery = useQuery({
     queryKey: queryKeys.documents.lines(currentCompanyId, selectedDocId),
     enabled: Boolean(currentCompanyId && selectedDocId),
     queryFn: async () => {
@@ -310,7 +310,7 @@ export function useDocumentsData({
     },
   });
 
-  const { data: selectedEvents = [] } = useQuery({
+  const selectedEventsQuery = useQuery({
     queryKey: queryKeys.documents.events(currentCompanyId, selectedDocId),
     enabled: Boolean(currentCompanyId && selectedDocId),
     queryFn: async () => {
@@ -323,6 +323,15 @@ export function useDocumentsData({
       return (data ?? []) as DocEventRow[];
     },
   });
+
+  const selectedDocument = selectedDocumentQuery.data ?? null;
+  const selectedLines = selectedLinesQuery.data ?? [];
+  const selectedEvents = useMemo(() => selectedEventsQuery.data ?? [], [selectedEventsQuery.data]);
+  const detailLoading = Boolean(selectedDocId && (selectedDocumentQuery.isPending || selectedLinesQuery.isPending));
+  const detailError = selectedDocumentQuery.error ?? selectedLinesQuery.error;
+  const refetchDetail = () => Promise.all([selectedDocumentQuery.refetch(), selectedLinesQuery.refetch()]);
+  const historyLoading = Boolean(selectedDocId && selectedEventsQuery.isPending);
+  const historyError = selectedEventsQuery.error;
 
   const eventUserIds = useMemo(() => {
     const ids = new Set<string>();
@@ -446,6 +455,8 @@ export function useDocumentsData({
     isLoading,
     selectedLines,
     selectedEvents,
+    detailLoading, detailError, refetchDetail,
+    historyLoading, historyError, refetchHistory: selectedEventsQuery.refetch,
     eventUserNamesById,
     selectedDocumentCashUsage,
     cashRegisteredDocumentIds,

@@ -595,11 +595,11 @@ export default function TechniciansPage() {
         }}
         title="Eliminar tecnico"
         description={technicianToDelete ? `Esta accion eliminara a "${technicianToDelete.name}" solo si no tiene historial operativo. Si tiene remitos, servicios o trabajos vinculados, marcalo como Inactivo para conservar la trazabilidad.` : ""}
+        waitForResult
         isPending={deleteMutation.isPending}
         onConfirm={() => {
           if (!technicianToDelete) return;
-          deleteMutation.mutate(technicianToDelete.id);
-          setTechnicianToDelete(null);
+          if (!deleteMutation.isPending) deleteMutation.mutate(technicianToDelete.id, { onSuccess: () => setTechnicianToDelete(null) });
         }}
       />
       <Dialog open={Boolean(selectedSummary)} onOpenChange={(open) => { if (!open) setSelectedSummary(null); }}>

@@ -24,10 +24,12 @@ type PriceListProductsTableProps = {
   priceRoundingConfig?: PriceRoundingConfig | null;
   freightPct?: number;
   taxPct?: number;
+  onViewProduct?: (row: PriceListProductRow) => void;
+  canEdit?: boolean;
   onEditProductOverride?: (row: PriceListProductRow) => void;
 };
 
-export function PriceListProductsTable({ rows, isLoading, errorMessage, onRetry, columnVisibility, stockByItemId, priceRoundingConfig, freightPct = 0, taxPct = 0, onEditProductOverride }: PriceListProductsTableProps) {
+export function PriceListProductsTable({ rows, isLoading, errorMessage, onRetry, columnVisibility, stockByItemId, priceRoundingConfig, freightPct = 0, taxPct = 0, canEdit = true, onViewProduct, onEditProductOverride }: PriceListProductsTableProps) {
   const showAttributesInline = columnVisibility.attributes === false;
 
   const columns = useMemo<ColumnDef<PriceListProductRow, unknown>[]>(() => [
@@ -35,7 +37,7 @@ export function PriceListProductsTable({ rows, isLoading, errorMessage, onRetry,
       accessorKey: "name",
       header: () => "Producto",
       cell: ({ row }) => (
-        <PrimaryCell title={row.original.name} metadata={showAttributesInline ? row.original.attributes : undefined} />
+        <PrimaryCell title={onViewProduct ? <button type="button" onClick={() => onViewProduct(row.original)} className="w-full break-words text-left font-semibold hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">{row.original.name}</button> : row.original.name} metadata={showAttributesInline ? row.original.attributes : undefined} />
       ),
       meta: {
         className: "min-w-[12rem]",
@@ -160,16 +162,16 @@ export function PriceListProductsTable({ rows, isLoading, errorMessage, onRetry,
       header: () => <div className="text-right">Acciones</div>,
       cell: ({ row }) => (
         <RowActions>
-          <RowActionButton label="Precio personalizado" tone="edit" onClick={() => onEditProductOverride?.(row.original)}>
+          {canEdit && onEditProductOverride && <RowActionButton label="Precio personalizado" tone="edit" onClick={() => onEditProductOverride?.(row.original)}>
             <Pencil className="h-4 w-4" />
-          </RowActionButton>
+          </RowActionButton>}
         </RowActions>
       ),
       meta: {
         className: "whitespace-nowrap",
       },
     },
-  ], [freightPct, onEditProductOverride, priceRoundingConfig, showAttributesInline, stockByItemId, taxPct]);
+  ], [freightPct, canEdit, onViewProduct, onEditProductOverride, priceRoundingConfig, showAttributesInline, stockByItemId, taxPct]);
 
   return (
     <DataTable tableId="price-list-products" pattern="ledger" mobile={{primary:"name",labels:{sku:"SKU",stock:"Stock",attributes:"Atributos",calculated_price:"Precio operativo",price_source:"Tipo de precio",estimated_margin:"Margen bruto",needs_recalculation:"Estado"},wide:["attributes","calculated_price"]}}

@@ -28,6 +28,7 @@ type ItemsDataTableProps = {
   operationalMetaByItemId: Map<string, ItemOperationalMeta>;
   onSort: (field: ItemSortField) => void;
   onSelectionChange: (next: string[]) => void;
+  canManageCatalog?: boolean;
   onEdit: (item: Item) => void;
   onOperations?: (item: Item) => void;
   onDelete: (item: Item) => void;
@@ -153,6 +154,7 @@ function ItemsDataTableComponent({
   operationalMetaByItemId,
   onSort,
   onSelectionChange,
+  canManageCatalog = true,
   onEdit,
   onOperations,
   onDelete,
@@ -395,7 +397,7 @@ function ItemsDataTableComponent({
       cell: ({ row }) => (
         <RowActions align="start">
           {onOperations && <RowActionButton label="Ver ficha del ítem" onClick={() => onOperations(row.original)}><Eye className="h-3.5 w-3.5" /></RowActionButton>}
-          <RowActionButton label="Duplicar ítem" onClick={() => onDuplicate(row.original)}>
+          {canManageCatalog && <><RowActionButton label="Duplicar ítem" onClick={() => onDuplicate(row.original)}>
             <CopyPlus className="h-3.5 w-3.5" />
           </RowActionButton>
           <RowActionButton label="Editar" tone="edit" onClick={() => onEdit(row.original)}>
@@ -410,14 +412,14 @@ function ItemsDataTableComponent({
               <RotateCcw className="h-3.5 w-3.5" />
             </RowActionButton>
           )}
-        </RowActions>
+        </>}</RowActions>
       ),
       meta: {
         className: "w-[200px]",
 
       },
     },
-  ], [allVisibleSelected, items, onDelete, onDuplicate, onEdit, onOperations, onRestore, onSelectionChange, onSort, operationalMetaByItemId, selectedItemIds, sortBy, sortDirection, stockByItemId, columnVisibility.attributes]);
+  ], [allVisibleSelected, canManageCatalog, items, onDelete, onDuplicate, onEdit, onOperations, onRestore, onSelectionChange, onSort, operationalMetaByItemId, selectedItemIds, sortBy, sortDirection, stockByItemId, columnVisibility.attributes]);
 
   return (
     <>
@@ -434,7 +436,7 @@ function ItemsDataTableComponent({
           return (
             <article key={item.id} data-testid="item-mobile-card" className="stock-table-card">
               <div className="flex items-start gap-3">
-                <Checkbox
+                {canManageCatalog && <Checkbox
                   checked={isSelected}
                   onCheckedChange={(checked) => onSelectionChange(
                     checked === true
@@ -443,7 +445,7 @@ function ItemsDataTableComponent({
                   )}
                   aria-label={`Seleccionar ${item.name}`}
                   className="mt-1"
-                />
+                />}
                 <div className="min-w-0 flex-1">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
@@ -489,7 +491,7 @@ function ItemsDataTableComponent({
               <div className="mt-3 flex justify-end border-t pt-2">
                 <RowActions align="end">
                   {onOperations && <RowActionButton label="Ver ficha del ítem" onClick={() => onOperations(item)}><Eye className="h-3.5 w-3.5" /></RowActionButton>}
-                  <RowActionButton label="Duplicar ítem" onClick={() => onDuplicate(item)}>
+                  {canManageCatalog && <><RowActionButton label="Duplicar ítem" onClick={() => onDuplicate(item)}>
                     <CopyPlus className="h-3.5 w-3.5" />
                   </RowActionButton>
                   <RowActionButton label="Editar" tone="edit" onClick={() => onEdit(item)}>
@@ -504,7 +506,7 @@ function ItemsDataTableComponent({
                       <RotateCcw className="h-3.5 w-3.5" />
                     </RowActionButton>
                   )}
-                </RowActions>
+                </>}</RowActions>
               </div>
             </article>
           );
@@ -521,7 +523,7 @@ function ItemsDataTableComponent({
           loadingMessage="Cargando..."
           emptyMessage="No se encontraron ítems"
           sorting={sorting}
-          columnVisibility={columnVisibility}
+          columnVisibility={{...columnVisibility, select: canManageCatalog}}
           reserveEmptyRows={pageSize}
         />
       </div>
@@ -540,4 +542,5 @@ export const ItemsDataTable = memo(ItemsDataTableComponent, (prev, next) => (
   && prev.stockByItemId === next.stockByItemId
   && prev.operationalMetaByItemId === next.operationalMetaByItemId
   && prev.onOperations === next.onOperations
+  && prev.canManageCatalog === next.canManageCatalog
 ));

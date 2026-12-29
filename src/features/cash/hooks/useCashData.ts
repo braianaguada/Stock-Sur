@@ -28,7 +28,22 @@ type UseCashDataParams = {
   selectedClosureId: string | null;
   situationFilter: SituationFilter;
   currentCompanyId: string | null;
+  readOnly?: boolean;
 };
+
+export async function loadCashClosureForDate(companyId: string, date: string, readOnly: boolean): Promise<CashClosureRow | null> {
+  const { data: existing, error: readError } = await supabase
+    .from("cash_closures").select("*").eq("company_id", companyId).eq("business_date", date).maybeSingle();
+  if (readError) throw readError;
+  if (readOnly || existing?.status === "CERRADO") return (existing as CashClosureRow | null) ?? null;
+  const { data, error } = await supabase.rpc("get_or_create_cash_closure", {
+    p_business_date: date, p_company_id: companyId,
+  });
+  if (error) throw error;
+  const row = Array.isArray(data) ? data[0] : data;
+  if (!row) throw new Error("No se encontro el cierre del dia");
+  return row as CashClosureRow;
+}
 
 export function useCashData({
   businessDate,
@@ -37,11 +52,12 @@ export function useCashData({
   selectedClosureId,
   situationFilter,
   currentCompanyId,
+  readOnly = false,
 }: UseCashDataParams) {
   const qc = useQueryClient();
   const customersQuery = useQuery({
     queryKey: queryKeys.cash.customers(currentCompanyId),
-    enabled: Boolean(currentCompanyId),
+    enabled: Boolean(currentCompanyId && !readOnly),
     queryFn: async () => {
       return fetchAllCashRows<CustomerOption>((from, to) => supabase
         .from("customers")
@@ -100,7 +116,7 @@ export function useCashData({
 
   const allSalesReferencesQuery = useQuery({
     queryKey: queryKeys.cash.sales(currentCompanyId, "all-references"),
-    enabled: Boolean(currentCompanyId),
+    enabled: Boolean(currentCompanyId && !readOnly),
     queryFn: async () => {
       return fetchAllCashRows((from, to) => supabase
         .from("cash_sales")
@@ -115,7 +131,7 @@ export function useCashData({
 
   const allAdjustmentReferencesQuery = useQuery({
     queryKey: queryKeys.cash.adjustments(currentCompanyId, "all-references"),
-    enabled: Boolean(currentCompanyId),
+    enabled: Boolean(currentCompanyId && !readOnly),
     queryFn: async () => {
       return fetchAllCashRows((from, to) => supabase
         .from("cash_adjustments")
@@ -130,7 +146,7 @@ export function useCashData({
 
   const remitosQuery = useQuery({
     queryKey: queryKeys.cash.remitos(currentCompanyId, businessDate),
-    enabled: Boolean(currentCompanyId),
+    enabled: Boolean(currentCompanyId && !readOnly),
     queryFn: async () => {
       return fetchAllCashRows<RemitoOption>((from, to) => supabase
         .from("documents")
@@ -147,7 +163,7 @@ export function useCashData({
 
   const returnsQuery = useQuery({
     queryKey: queryKeys.cash.remitos(currentCompanyId, `${businessDate}:returns`),
-    enabled: Boolean(currentCompanyId),
+    enabled: Boolean(currentCompanyId && !readOnly),
     queryFn: async () => {
       return fetchAllCashRows<RemitoOption>((from, to) => supabase
         .from("documents")
@@ -163,29 +179,11 @@ export function useCashData({
   });
 
   const closureQuery = useQuery({
-    queryKey: queryKeys.cash.closure(currentCompanyId, businessDate),
+    // A consultation must never reuse or refetch an operational write-capable query.
+    queryKey: readOnly ? ["cash-closure-readonly", currentCompanyId, businessDate] : queryKeys.cash.closure(currentCompanyId, businessDate),
     enabled: Boolean(currentCompanyId),
     retry: false,
-    queryFn: async () => {
-      // Read a closed snapshot directly. The open-day RPC refreshes totals,
-      // but must never rewrite an already closed journal.
-      const { data: existing, error: readError } = await supabase
-        .from("cash_closures")
-        .select("*")
-        .eq("company_id", currentCompanyId!)
-        .eq("business_date", businessDate)
-        .maybeSingle();
-      if (readError) throw readError;
-      if (existing?.status === "CERRADO") return existing as CashClosureRow;
-      const { data, error } = await supabase.rpc("get_or_create_cash_closure", {
-        p_business_date: businessDate,
-        p_company_id: currentCompanyId!,
-      });
-      if (error) throw error;
-      const row = Array.isArray(data) ? data[0] : data;
-      if (!row) throw new Error("No se encontro el cierre del dia");
-      return row as CashClosureRow;
-    },
+    queryFn: () => loadCashClosureForDate(currentCompanyId!, businessDate, readOnly),
   });
 
   const linkedDocumentQuery = useQuery({
@@ -302,7 +300,7 @@ export function useCashData({
   const effectiveClosure = closureQuery.data ?? null;
   const hasClosedClosureForDay = effectiveClosure?.status === "CERRADO";
   const summary = useMemo(() => {
-    if (!effectiveClosure) {
+    if (!effectiveClosure || (readOnly && effectiveClosure.status !== "CERRADO")) {
       return buildCashSummary(sales, expenses, adjustments);
     }
 
@@ -326,7 +324,7 @@ export function useCashData({
       efectivoAntesGastos,
       efectivoNetoEsperado: Number(effectiveClosure.expected_cash_to_render ?? 0),
     };
-  }, [adjustments, effectiveClosure, expenses, sales]);
+  }, [adjustments, effectiveClosure, expenses, sales, readOnly]);
   const pendingSales = useMemo(
     () => sales.filter((sale) => sale.status === "PENDIENTE_COMPROBANTE"),
     [sales],
@@ -475,6 +473,12 @@ export function useCashData({
   );
 
   const refreshCash = async (): Promise<void> => {
+    if (readOnly) {
+      // Even if a future read-only view adds refresh, it must not refetch a
+      // cached operational closure query (which can create a closure).
+      await Promise.all([salesQuery.refetch(), adjustmentsQuery.refetch(), expensesQuery.refetch(), closureQuery.refetch(), closuresHistoryQuery.refetch()]);
+      return;
+    }
     // Refetching the closure already recalculates an open day server-side.
     // Never recalculate based on a stale, pre-mutation closure object.
     await Promise.all([
@@ -502,9 +506,8 @@ export function useCashData({
   };
 
   const retryCashData = () => Promise.all([
-    customersQuery.refetch(), salesQuery.refetch(), expensesQuery.refetch(), adjustmentsQuery.refetch(),
-    allSalesReferencesQuery.refetch(), allAdjustmentReferencesQuery.refetch(), remitosQuery.refetch(), returnsQuery.refetch(),
-    closureQuery.refetch(), closuresHistoryQuery.refetch(),
+    salesQuery.refetch(), expensesQuery.refetch(), adjustmentsQuery.refetch(), closureQuery.refetch(), closuresHistoryQuery.refetch(),
+    ...(!readOnly ? [customersQuery.refetch(), allSalesReferencesQuery.refetch(), allAdjustmentReferencesQuery.refetch(), remitosQuery.refetch(), returnsQuery.refetch()] : []),
   ]);
 
   return {
@@ -518,17 +521,17 @@ export function useCashData({
     closureError: closureQuery.error,
     salesLoading: salesQuery.isLoading || adjustmentsQuery.isLoading,
     expensesLoading: expensesQuery.isLoading,
-    cashDataLoading: [customersQuery, salesQuery, expensesQuery, adjustmentsQuery, allSalesReferencesQuery, allAdjustmentReferencesQuery, remitosQuery, returnsQuery, closureQuery].some((query) => query.isLoading),
+    cashDataLoading: [salesQuery, expensesQuery, adjustmentsQuery, closureQuery, ...(!readOnly ? [customersQuery, allSalesReferencesQuery, allAdjustmentReferencesQuery, remitosQuery, returnsQuery] : [])].some((query) => query.isLoading),
     cashDataFetching: [salesQuery, expensesQuery, adjustmentsQuery, closureQuery].some((query) => query.isFetching),
-    customersError: customersQuery.error,
+    customersError: readOnly ? null : customersQuery.error,
     historyError: closuresHistoryQuery.error,
     historyLoading: closuresHistoryQuery.isLoading,
     previewError: selectedClosureSalesQuery.error ?? selectedClosureAdjustmentsQuery.error,
     previewLoading: selectedClosureSalesQuery.isLoading || selectedClosureAdjustmentsQuery.isLoading,
     retryCashData,
-    salesError: salesQuery.error ?? adjustmentsQuery.error ?? allSalesReferencesQuery.error ?? allAdjustmentReferencesQuery.error,
+    salesError: salesQuery.error ?? adjustmentsQuery.error ?? (readOnly ? null : allSalesReferencesQuery.error ?? allAdjustmentReferencesQuery.error),
     expensesError: expensesQuery.error,
-    remitosError: remitosQuery.error ?? returnsQuery.error,
+    remitosError: readOnly ? null : remitosQuery.error ?? returnsQuery.error,
     linkedDocument: linkedDocumentQuery.data ?? null,
     linkedDocumentLines: linkedDocumentLinesQuery.data ?? [],
     linkedDocumentEvents: linkedDocumentEventsQuery.data ?? [],

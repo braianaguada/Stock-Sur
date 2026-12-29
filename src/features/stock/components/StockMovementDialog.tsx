@@ -16,7 +16,7 @@ import { EntityDialog } from "@/components/common/EntityDialog";
 import { EntityFormActions } from "@/components/common/EntityFormActions";
 import { UnsavedChangesDialog } from "@/components/common/UnsavedChangesDialog";
 import { useDialogDiscardGuard } from "@/hooks/use-dialog-discard-guard";
-import { buildItemDisplayName } from "@/lib/item-display";
+import { buildItemDisplayMeta } from "@/lib/item-display";
 import { formatStockQuantity } from "@/lib/stock-quantity";
 import { cn } from "@/lib/utils";
 import { Package, Search } from "lucide-react";
@@ -126,13 +126,14 @@ export function StockMovementDialog({
                           selectedItem?.id === item.id && "bg-primary/10",
                         )}
                       >
-                        <span className="min-w-0 truncate font-semibold text-foreground">
-                          {buildItemDisplayName({
-                            name: item.name,
+                        <span className="min-w-0 break-words text-foreground">
+                          <strong className="block">{item.name}</strong>
+                          <span className="text-xs text-muted-foreground">{buildItemDisplayMeta({
+                            name: item.name, sku: item.sku,
                             brand: item.brand,
                             model: item.model,
                             attributes: item.attributes,
-                          })}
+                          })}</span>
                         </span>
                         <StatusBadge tone={tone ?? "muted"} className="shrink-0 tabular-nums">
                           {itemStock === undefined ? "Stock no disponible" : formatStockQuantity(itemStock, item.unit)}
@@ -146,9 +147,8 @@ export function StockMovementDialog({
               <div className="flex items-start justify-between gap-3 border-t border-border/70 bg-muted/30 px-3 py-2.5">
                 <div className="min-w-0">
                   <p className="text-xs text-muted-foreground">Producto seleccionado</p>
-                  <p className="truncate text-sm font-semibold text-foreground">
-                    {buildItemDisplayName({
-                      name: selectedItem.name,
+                  <p className="break-words text-sm font-semibold text-foreground">{selectedItem.name}</p><p className="break-words text-xs text-muted-foreground">{buildItemDisplayMeta({
+                      name: selectedItem.name, sku: selectedItem.sku,
                       brand: selectedItem.brand,
                       model: selectedItem.model,
                       attributes: selectedItem.attributes,
@@ -172,9 +172,9 @@ export function StockMovementDialog({
 
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-2">
-            <Label>Tipo</Label>
+            <Label htmlFor="movement-type">Tipo</Label>
             <Select value={form.type} onValueChange={(value) => onFormChange({ ...form, type: value as MovementType })}>
-              <SelectTrigger>
+              <SelectTrigger id="movement-type">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -200,12 +200,12 @@ export function StockMovementDialog({
 
         {form.type === "ADJUSTMENT" ? (
           <div className="space-y-2">
-            <Label>Sentido del ajuste</Label>
+            <Label htmlFor="movement-adjustment">Sentido del ajuste</Label>
             <Select
               value={form.adjustment_direction}
               onValueChange={(value) => onFormChange({ ...form, adjustment_direction: value as "ADD" | "REMOVE" })}
             >
-              <SelectTrigger>
+              <SelectTrigger id="movement-adjustment">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>

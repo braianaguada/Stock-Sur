@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { AppLayout } from "@/components/AppLayout";
 import { CompanyAccessNotice } from "@/components/common/CompanyAccessNotice";
@@ -40,6 +40,7 @@ export default function CashTotalsPage() {
   const [customTo, setCustomTo] = useState(todayBusinessDateInputValue());
 
   const [detailDate, setDetailDate] = useState<string | null>(null);
+  useEffect(() => { setDetailDate(null); }, [currentCompany?.id]);
   const validDate = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(Date.parse(value));
   const dateError = period === "range"
     ? !validDate(customFrom) || !validDate(customTo) ? "Completá ambas fechas." : customFrom > customTo ? "La fecha desde no puede ser posterior a hasta." : null

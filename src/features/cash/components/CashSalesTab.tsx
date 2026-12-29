@@ -1,3 +1,4 @@
+import { Close as DialogClose } from "@radix-ui/react-dialog";
 import { useMemo } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Ban, FileText, MoreHorizontal, NotebookText, ReceiptText } from "lucide-react";
@@ -16,6 +17,7 @@ import { getClosureSituationWithClosure } from "../utils";
 import { canShowCreateBillingDraftAction } from "@/features/billing/lib/draft";
 
 type CashSalesTabProps = {
+  readOnly?: boolean;
   filteredSales: CashMovementRow[];
   salesLoading: boolean;
   situationFilter: SituationFilter;
@@ -42,6 +44,7 @@ type CashSalesTabProps = {
 };
 
 export function CashSalesTab({
+  readOnly = false,
   filteredSales,
   salesLoading,
   situationFilter,
@@ -142,7 +145,7 @@ export function CashSalesTab({
           <RowActionButton label="Ver detalle" tone="view" onClick={() => onOpenDetail(sale)}>
             <NotebookText className="h-4 w-4" />
           </RowActionButton>
-          {canDraft || canCancel ? (
+          {!readOnly && (canDraft || canCancel) ? (
             <Dialog>
               <DialogTrigger asChild>
                 <Button type="button" size="icon" variant="ghost" className="h-10 w-10 rounded-lg" aria-label="Más acciones" title="Más acciones">
@@ -156,7 +159,7 @@ export function CashSalesTab({
                 <DialogActionGrid>
           {canDraft ? (
             <>
-              <Button
+              <DialogClose asChild><Button
                 type="button"
                 variant="ghost"
                 aria-label="Crear borrador Factura B"
@@ -166,11 +169,11 @@ export function CashSalesTab({
               >
                 <ReceiptText className="h-4 w-4" />
                 <span>Crear borrador Factura B</span>
-              </Button>
+              </Button></DialogClose>
               {(() => {
                 const readiness = getInvoiceAReadiness(sale);
                 return (
-                  <Button
+                  <DialogClose asChild><Button
                     type="button"
                     variant="ghost"
                     aria-label="Crear borrador Factura A"
@@ -180,13 +183,13 @@ export function CashSalesTab({
                   >
                     <FileText className="h-4 w-4" />
                     <span>Crear borrador Factura A</span>
-                  </Button>
+                  </Button></DialogClose>
                 );
               })()}
             </>
           ) : null}
           {canCancel ? (
-            <Button
+            <DialogClose asChild><Button
               type="button"
               variant="ghost"
               className="text-destructive"
@@ -195,7 +198,7 @@ export function CashSalesTab({
             >
               <Ban className="h-4 w-4" />
               <span>Anular venta</span>
-            </Button>
+            </Button></DialogClose>
           ) : null}
                 </DialogActionGrid>
               </DialogContent>
@@ -207,6 +210,7 @@ export function CashSalesTab({
       meta: { className: "w-[96px]", },
     },
   ], [
+    readOnly,
     billedSourceIds,
     billingEnabled,
     cancelPending,

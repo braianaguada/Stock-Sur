@@ -95,7 +95,6 @@ export function useImportsFlow(params: {
   const selectedPriceListStillExists = priceLists.some(
     (priceList) => priceList.id === selectedPriceListId,
   );
-  const previewData = validRows.slice(0, 50);
 
   const handleFileUpload = useCallback(
     async (file: File) => {
@@ -260,7 +259,6 @@ export function useImportsFlow(params: {
     importMutation,
     mapping,
     notes,
-    previewData,
     priceLists,
     rawRows,
     reset,

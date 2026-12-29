@@ -170,5 +170,6 @@ export function useServiceDocuments(params: {
     refetchDocuments: documentsQuery.refetch,
     isDetailLoading: documentQuery.isLoading || linesQuery.isLoading || attachmentsQuery.isLoading,
     detailError: documentQuery.error || linesQuery.error || attachmentsQuery.error,
+    refetchDetail: () => Promise.all([documentQuery.refetch(), linesQuery.refetch(), attachmentsQuery.refetch()]),
   };
 }

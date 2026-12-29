@@ -10,6 +10,7 @@ import { PAYMENT_LABEL } from "@/features/cash/constants";
 import type { PaymentMethod } from "@/features/cash/types";
 import type { DocRow } from "../types";
 import { formatNumber } from "../utils";
+import { formatBusinessDate } from "@/lib/formatters";
 
 const PAYMENT_METHODS: PaymentMethod[] = [
   "EFECTIVO_REMITO",
@@ -68,7 +69,7 @@ export function RegisterDocumentInCashDialog({
         <div className="space-y-4">
           <div className="grid gap-3 rounded-xl border border-border/70 bg-muted/30 p-4 sm:grid-cols-2">
             <PrimaryCell title={formatNumber(document.document_number, document.point_of_sale)} metadata="Remito" className="font-mono" />
-            <PrimaryCell title={document.issue_date} metadata="Fecha" />
+            <PrimaryCell title={formatBusinessDate(document.issue_date)} metadata="Fecha" />
             <PrimaryCell title={document.customer_name || "Consumidor final"} metadata="Cliente" />
             <div><p className="mb-1 text-xs text-muted-foreground">Total</p><MoneyCell value={Number(document.total)} className="text-left" /></div>
           </div>

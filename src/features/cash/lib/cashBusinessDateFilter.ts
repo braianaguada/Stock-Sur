@@ -15,12 +15,15 @@ function startOfBusinessDate(date: string): string {
   return new Date(after).toISOString();
 }
 
-export function cashDocumentDateFilter(date: string): string {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error("Seleccioná una fecha operativa válida.");
+export function validatedCashBusinessDate(date: string | null): string | null {
+  if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date) || date.startsWith("0000")) return null;
   const utc = new Date(`${date}T00:00:00Z`);
-  if (!Number.isFinite(utc.getTime()) || utc.toISOString().slice(0, 10) !== date) {
-    throw new Error("Seleccioná una fecha operativa válida.");
-  }
+  return Number.isFinite(utc.getTime()) && utc.toISOString().slice(0, 10) === date ? date : null;
+}
+
+export function cashDocumentDateFilter(date: string): string {
+  if (!validatedCashBusinessDate(date)) throw new Error("Seleccioná una fecha operativa válida.");
+  const utc = new Date(`${date}T00:00:00Z`);
   utc.setUTCDate(utc.getUTCDate() + 1);
   const start = startOfBusinessDate(date);
   const end = startOfBusinessDate(utc.toISOString().slice(0, 10));

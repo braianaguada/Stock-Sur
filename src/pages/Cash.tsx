@@ -1,5 +1,7 @@
 import { CashDailyExport } from "@/features/cash/components/CashDailyExport";
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import { validatedCashBusinessDate } from "@/features/cash/lib/cashBusinessDateFilter";
 import { AppLayout } from "@/components/AppLayout";
 import { DataState } from "@/components/common/DataState";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
@@ -93,19 +95,25 @@ type CashConfirmation = {
 
 export default function CashPage() {
   const { currentCompany, user, actorUser, impersonationMeta } = useAuth();
-  const key = [currentCompany?.id, user?.id, actorUser?.id, impersonationMeta?.impersonationId].join(":");
-  return <CashWorkspace key={key} />;
+  const [params, setParams] = useSearchParams();
+  const requestedDate = validatedCashBusinessDate(params.get("date"));
+  const readOnly = params.get("view") === "1";
+  const key = [currentCompany?.id, user?.id, actorUser?.id, impersonationMeta?.impersonationId, requestedDate ?? todayBusinessDateInputValue(), readOnly].join(":");
+  return <CashWorkspace key={key} requestedDate={requestedDate} readOnly={readOnly} onDateChange={(date) => {
+    const next = new URLSearchParams(params);
+    next.set("date", date);
+    setParams(next, { replace: true });
+  }} />;
 }
 
-function CashWorkspace() {
+function CashWorkspace({ requestedDate, readOnly, onDateChange }: { requestedDate: string | null; readOnly: boolean; onDateChange: (date: string) => void }) {
   const PAGE_SIZE_OPTIONS = [10, 50, 100, 200] as const;
   const { roles, currentCompany, companyRoleCodes, companyPermissionCodes } = useAuth();
-  const canCash = (permission: string) => roles.includes("superadmin") || roles.includes("admin") ||
-    companyPermissionCodes?.includes(permission) || false;
+  const canCash = (permission: string) => !readOnly && (roles.includes("superadmin") || roles.includes("admin") || companyPermissionCodes?.includes(permission) || false);
   const canCloseCashAction = canCash("cash.close");
   const { toast } = useToast();
   const { settings: companySettings } = useCompanyBrand();
-  const [businessDate, setBusinessDate] = useState(todayBusinessDateInputValue());
+  const businessDate = requestedDate ?? todayBusinessDateInputValue();
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("EFECTIVO_REMITO");
   const [receiptKind, setReceiptKind] = useState<ReceiptKind>("REMITO");
   const [selectedRemitoId, setSelectedRemitoId] = useState<string>("__none__");
@@ -184,6 +192,7 @@ function CashWorkspace() {
     refreshCash,
   } = useCashData({
     businessDate,
+    readOnly,
     detailDocumentId: detailSale?.status === "ANULADA" ? null : detailSale?.document_id ?? null,
     detailReceiptReference: detailSale?.status === "ANULADA" ? null : detailSale?.receipt_reference ?? null,
     selectedClosureId,
@@ -384,7 +393,7 @@ function CashWorkspace() {
 
   const canCreateSale = canCash("cash.create");
   const canCreateExpense = (canCash("cash.create") || canCash("cash.edit"));
-  const canCreateBillingDraft = canCreateBilling(roles, { companyRoleCodes, companyPermissionCodes });
+  const canCreateBillingDraft = !readOnly && canCreateBilling(roles, { companyRoleCodes, companyPermissionCodes });
   const canCancelSale = (sale: CashMovementRow) =>
     sale.movement_kind === "SALE" && canCash("cash.cancel") && !sale.closure_id;
   const canCancelExpense = (expense: CashExpenseRow) => canCash("cash.cancel") && !expense.closure_id;
@@ -466,7 +475,7 @@ function CashWorkspace() {
   };
 
   const cashError = closureError || salesError || expensesError || remitosError || customersError;
-  const operationUnavailable = Boolean(cashError || cashDataLoading || cashDataFetching);
+  const operationUnavailable = readOnly || Boolean(cashError || cashDataLoading || cashDataFetching);
   const requestCancelSale = (saleId: string) => {
     const sale = filteredSales.find((row) => row.id === saleId) ?? (detailSale?.id === saleId ? detailSale : null);
     if (!currentCompany || !sale || !canCancelSale(sale) || operationUnavailable) return;
@@ -547,8 +556,9 @@ function CashWorkspace() {
           variant="analytical"
           meta={(
             <>
+              {readOnly && <StatusBadge tone="info">Solo consulta</StatusBadge>}
               <StatusBadge tone={cashError || cashDataLoading || !effectiveClosure ? "muted" : effectiveClosure.status === "CERRADO" ? "success" : "warning"}>
-                {cashError ? "Sin verificar" : cashDataLoading || !effectiveClosure ? "Consultando" : effectiveClosure.status === "CERRADO" ? "Caja cerrada" : "Caja abierta"}
+                {cashError ? "Sin verificar" : cashDataLoading ? "Consultando" : !effectiveClosure ? "Sin cierre registrado" : effectiveClosure.status === "CERRADO" ? "Caja cerrada" : "Caja abierta"}
               </StatusBadge>
               <div className="flex min-w-0 items-center gap-2 rounded-lg border border-border/70 bg-background px-2 py-1">
                 <Label htmlFor="business-date" className="whitespace-nowrap text-xs text-muted-foreground">
@@ -558,7 +568,7 @@ function CashWorkspace() {
                   id="business-date"
                   type="date"
                   value={businessDate}
-                  onChange={(event) => { if (event.target.value) setBusinessDate(event.target.value); }}
+                  onChange={(event) => { const date = validatedCashBusinessDate(event.target.value); if (date) onDateChange(date); }}
                   disabled={createExpenseMutation.isPending || createSaleMutation.isPending || closeClosureMutation.isPending}
                   className="h-8 min-w-0 w-[145px] border-0 bg-transparent px-1 shadow-none focus-visible:ring-0"
                 />
@@ -568,7 +578,7 @@ function CashWorkspace() {
           tabs={secondaryView ? undefined : [
             { value: "day", label: "Movimientos" },
             { value: "expenses", label: "Gastos" },
-            { value: "closure", label: "Cierre" },
+            ...(!readOnly ? [{ value: "closure", label: "Cierre" }] : []),
           ]}
           activeTab={secondaryView ? undefined : tab}
           onTabChange={(value) => {
@@ -578,7 +588,7 @@ function CashWorkspace() {
           actions={(
             <>
               {currentCompany && <CashDailyExport key={currentCompany.id} companyId={currentCompany.id} date={businessDate} />}
-              <Button
+              {!readOnly && <Button
                 data-ux-control="cash.new-sale"
                 onClick={() => {
                   setSecondaryView(null);
@@ -589,7 +599,7 @@ function CashWorkspace() {
                 }}
               >
                 <Plus className="mr-2 h-4 w-4" /> Nueva venta
-              </Button>
+              </Button>}
               <Button type="button" variant="outline" onClick={() => setSecondaryView("history")}>
                 <History className="mr-2 h-4 w-4" /> Ver historial
               </Button>
@@ -637,9 +647,10 @@ function CashWorkspace() {
               pendingCount={pendingSales.length}
             />
             {tab === "day" ? (
-              <div className="grid items-start gap-6 xl:grid-cols-[380px_minmax(0,1fr)]">
+              <div className={readOnly ? "grid min-w-0" : "grid items-start gap-6 xl:grid-cols-[380px_minmax(0,1fr)]"}>
                 <div className="order-2 min-w-0">
                   <CashSalesTab
+                    readOnly={readOnly}
                     filteredSales={salesPagination.pagedItems}
                     salesLoading={salesLoading}
                     situationFilter={situationFilter}
@@ -666,7 +677,7 @@ function CashWorkspace() {
                   />
                 </div>
 
-                <Card
+                {!readOnly && <Card
                   ref={saleFormRef}
                   className="order-1 h-fit border-primary/8 bg-card shadow-[var(--shadow-xs)] xl:sticky xl:top-4"
                 >
@@ -864,12 +875,13 @@ function CashWorkspace() {
                       ) : null}
                     </form>
                   </CardContent>
-                </Card>
+                </Card>}
               </div>
             ) : null}
 
             {tab === "expenses" ? (
               <CashExpensesTab
+                readOnly={readOnly}
                 expenses={expenses}
                 expensesLoading={expensesLoading}
                 form={expenseForm}
@@ -887,7 +899,7 @@ function CashWorkspace() {
               />
             ) : null}
 
-            {tab === "closure" ? (
+            {tab === "closure" && !readOnly ? (
               <CashClosureTab
                 key={businessDate}
                 effectiveClosure={effectiveClosure}

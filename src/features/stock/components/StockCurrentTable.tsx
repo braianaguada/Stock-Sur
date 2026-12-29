@@ -3,6 +3,8 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { DataTable } from "@/components/data-table/DataTable";
 import { HealthBadge, PrimaryCell } from "@/components/common/VisualSystem";
 import { buildItemDisplayMeta } from "@/lib/item-display";
+import { Eye, Plus } from "lucide-react";
+import { RowActions, RowActionButton } from "@/components/common/RowActions";
 import { cn } from "@/lib/utils";
 import type { DemandProfile, StockHealth, StockRow } from "@/features/stock/types";
 
@@ -12,6 +14,8 @@ type StockCurrentTableProps = {
   errorMessage?: string;
   onRetry?: () => void;
   hasFilters?: boolean;
+  onView?: (row: StockRow) => void;
+  onCreateMovement?: (row: StockRow) => void;
   pageSize: number;
   formatCoverage: (value: number | null, unit: "m" | "d") => string;
   formatQuantity: (value: number, unit: string | null) => string;
@@ -55,7 +59,7 @@ function CoverageBar({ row, formatCoverage }: { row: StockRow; formatCoverage: (
 
 export function StockCurrentTable({
   rows,
-  isLoading, errorMessage, onRetry, hasFilters,
+  isLoading, errorMessage, onRetry, hasFilters, onView, onCreateMovement,
   pageSize,
   formatCoverage,
   formatQuantity,
@@ -67,7 +71,7 @@ export function StockCurrentTable({
       accessorKey: "item_name",
       header: () => "Producto",
       cell: ({ row }) => (
-        <PrimaryCell title={row.original.item_name} metadata={buildItemDisplayMeta({
+        <PrimaryCell title={onView ? <button type="button" className="w-full break-words text-left font-semibold hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring" onClick={() => onView(row.original)}>{row.original.item_name}</button> : row.original.item_name} metadata={buildItemDisplayMeta({
               name: row.original.item_name,
               brand: row.original.item_brand,
               model: row.original.item_model,
@@ -134,7 +138,8 @@ export function StockCurrentTable({
         className: "whitespace-nowrap text-right",
       },
     },
-  ], [demandProfileLabel, formatCoverage, formatQuantity, healthLabel]);
+    ...(onView || onCreateMovement ? [{ id: "actions", header: "Acciones", cell: ({ row }: { row: { original: StockRow } }) => <RowActions>{onView && <RowActionButton label="Ver existencias" tone="view" onClick={() => onView(row.original)}><Eye className="h-4 w-4" /></RowActionButton>}{onCreateMovement && <RowActionButton label="Nuevo movimiento del producto" tone="edit" onClick={() => onCreateMovement(row.original)}><Plus className="h-4 w-4" /></RowActionButton>}</RowActions> }] : []),
+  ], [demandProfileLabel, formatCoverage, formatQuantity, healthLabel, onView, onCreateMovement]);
 
   return (
     <DataTable tableId="stock-current" pattern="list" mobile={{primary:"item_name",labels:{item_sku:"SKU",item_unit:"Unidad",health:"Estado / demanda",coverage:"Cobertura",total:"Existencia"},wide:["health"]}}

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import type { ColumnDef, VisibilityState } from "@tanstack/react-table";
 import { Pencil, TrendingDown, TrendingUp } from "lucide-react";
 import { RowActionButton, RowActions } from "@/components/common/RowActions";
@@ -6,7 +6,9 @@ import { MoneyCell, PrimaryCell } from "@/components/common/VisualSystem";
 import { OverflowTooltip } from "@/components/common/OverflowTooltip";
 import { DataTable } from "@/components/data-table/DataTable";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { EntityDialog } from "@/components/common/EntityDialog";
+import { UnsavedChangesDialog } from "@/components/common/UnsavedChangesDialog";
+import { useDialogDiscardGuard } from "@/hooks/use-dialog-discard-guard";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { StockBadge } from "@/features/price-lists/components/StockBadge";
@@ -17,6 +19,7 @@ import { formatPercentDelta, parsePriceDraft } from "@/features/price-lists/util
 type BasePricesTableProps = {
   isLoading?: boolean;
   hasFilters?: boolean;
+  canEdit?: boolean;
   errorMessage?: string;
   onRetry?: () => void;
   rows: BasePriceRow[];
@@ -30,7 +33,7 @@ type BasePricesTableProps = {
 };
 
 export function BasePricesTable({
-  rows, isLoading, errorMessage, onRetry, hasFilters,
+  rows, isLoading, errorMessage, onRetry, hasFilters, canEdit = true,
   isSaving,
   pageSize,
   columnVisibility,
@@ -41,19 +44,22 @@ export function BasePricesTable({
   const showAttributesInline = columnVisibility.attributes === false;
   const [editingRow, setEditingRow] = useState<BasePriceRow | null>(null);
   const [baseCostDraft, setBaseCostDraft] = useState("");
+  const [editing, setEditing] = useState(false);
 
-  const openBaseCostDialog = (row: BasePriceRow) => {
+  const openBaseCostDialog = useCallback((row: BasePriceRow, edit = true) => {
+    setEditing(edit && canEdit);
     setEditingRow(row);
     setSaveError(false);
     setBaseCostDraft(row.base_cost === 0 ? "" : String(row.base_cost));
-  };
+  }, [canEdit]);
 
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState(false);
   const parsedCost = parsePriceDraft(baseCostDraft);
   const busy = saving || isSaving;
+  const guard = useDialogDiscardGuard({ open: Boolean(editingRow), snapshot: baseCostDraft, busy, onClose: () => setEditingRow(null) });
   const saveBaseCost = async () => {
-    if (!editingRow || busy || parsedCost === null) return;
+    if (!canEdit || !editing || !editingRow || busy || parsedCost === null) return;
     setSaving(true);
     setSaveError(false);
     try {
@@ -71,7 +77,7 @@ export function BasePricesTable({
       accessorKey: "name",
       header: () => "Producto",
       cell: ({ row }) => (
-        <PrimaryCell title={row.original.name} metadata={[showAttributesInline ? row.original.attributes : null, columnVisibility.brand === false ? row.original.brand : null, columnVisibility.model === false ? row.original.model : null, columnVisibility.category === false ? row.original.category : null].filter(Boolean).join(" · ")} />
+        <PrimaryCell title={<button type="button" onClick={() => openBaseCostDialog(row.original, false)} className="w-full break-words text-left font-semibold hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">{row.original.name}</button>} metadata={[showAttributesInline ? row.original.attributes : null, columnVisibility.brand === false ? row.original.brand : null, columnVisibility.model === false ? row.original.model : null, columnVisibility.category === false ? row.original.category : null].filter(Boolean).join(" · ")} />
       ),
       meta: {
         className: "min-w-[13rem]",
@@ -140,14 +146,14 @@ export function BasePricesTable({
       cell: ({ row }) => (
         <RowActions>
           <MoneyCell value={row.original.base_cost} />
-          <RowActionButton
+          {canEdit && <RowActionButton
             label="Cambiar costo base"
             tone="edit"
             onClick={() => openBaseCostDialog(row.original)}
             disabled={isSaving}
           >
             <Pencil className="h-4 w-4" />
-          </RowActionButton>
+          </RowActionButton>}
         </RowActions>
       ),
       meta: {
@@ -189,7 +195,7 @@ export function BasePricesTable({
       header: () => "Usuario",
       cell: ({ row }) => <span className="text-sm text-muted-foreground">{renderUserName(row.original.updated_by)}</span>,
     },
-  ], [isSaving, renderUserName, showAttributesInline, stockByItemId, columnVisibility]);
+  ], [isSaving, canEdit, openBaseCostDialog, renderUserName, showAttributesInline, stockByItemId, columnVisibility]);
 
   return (
     <>
@@ -202,42 +208,18 @@ export function BasePricesTable({
           getRowId={(row) => row.item_id}
           reserveEmptyRows={pageSize}
       />
-      <Dialog open={Boolean(editingRow)} onOpenChange={(open) => { if (!open && !busy) setEditingRow(null); }}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Cambiar costo base</DialogTitle>
-            <DialogDescription>
-              {editingRow ? `${editingRow.sku} · ${editingRow.name}` : ""}
-            </DialogDescription>
-          </DialogHeader>
-          <div className="space-y-2">
-            <Label htmlFor="base-cost-draft">Nuevo costo</Label>
-            <Input
-              id="base-cost-draft"
-              type="number"
-              min={0}
-              step="any"
-              value={baseCostDraft}
-              disabled={busy}
-              onChange={(event) => { setBaseCostDraft(event.target.value); setSaveError(false); }}
-              onKeyDown={(event) => {
-                if (event.key === "Enter") {
-                  event.preventDefault();
-                  void saveBaseCost();
-                }
-              }}
-              autoFocus
-            />
-          </div>
-          {editingRow && <p className="text-sm text-muted-foreground">Costo actual: ${editingRow.base_cost.toLocaleString("es-AR")} · las listas pueden quedar pendientes de recálculo.</p>}
-          {parsedCost === 0 && <p className="text-sm text-muted-foreground">Estás registrando costo cero de forma explícita; no habrá margen calculable.</p>}
-          {saveError && <p role="alert" className="text-sm text-destructive">No se confirmó el cambio. Conservamos el valor ingresado para que puedas revisarlo.</p>}
-          <DialogFooter>
-            <Button type="button" variant="outline" disabled={busy} onClick={() => setEditingRow(null)}>Cancelar</Button>
-            <Button data-ux-control="prices.cost" type="button" onClick={() => void saveBaseCost()} disabled={busy || parsedCost === null}>{busy ? "Guardando…" : "Guardar"}</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <EntityDialog open={Boolean(editingRow)} onOpenChange={open => { if (!open) guard.requestClose(); }} title={editing ? "Cambiar costo base" : "Detalle del costo"} description={editingRow ? `${editingRow.sku ?? "Sin SKU"} · ${editingRow.name}` : undefined} busy={busy} focusHeading contentClassName="sm:max-w-lg" footer={<><Button type="button" variant="outline" disabled={busy} onClick={guard.requestClose}>{editing ? "Cancelar" : "Cerrar"}</Button>{editing ? <Button data-ux-control="prices.cost" type="button" onClick={() => void saveBaseCost()} disabled={busy || parsedCost === null || !canEdit}>{busy ? "Guardando…" : "Guardar"}</Button> : canEdit ? <Button type="button" onClick={() => setEditing(true)}><Pencil className="mr-2 h-4 w-4" /> Cambiar costo base</Button> : null}</>}>
+        {editingRow && <div className="space-y-4">
+          <div className="grid grid-cols-2 gap-3 rounded-md border bg-muted/20 p-3"><div><p className="text-xs text-muted-foreground">Costo actual</p><MoneyCell className="text-left text-base" value={editingRow.base_cost}/></div><div><p className="text-xs text-muted-foreground">Costo anterior</p>{editingRow.previous_base_cost == null ? <p className="text-sm">Sin datos</p> : <MoneyCell className="text-left" value={editingRow.previous_base_cost}/>}</div><div><p className="text-xs text-muted-foreground">Variación</p><p className="text-sm tabular-nums">{formatPercentDelta(editingRow.cost_variation_pct)}</p></div><div><p className="text-xs text-muted-foreground">Existencia</p><StockBadge total={stockByItemId?.get(editingRow.item_id)}/></div></div>
+          {editing ? <>
+            <div className="space-y-2"><Label htmlFor="base-cost-draft">Nuevo costo</Label><Input id="base-cost-draft" type="number" min={0} step="any" value={baseCostDraft} disabled={busy} onChange={event => { setBaseCostDraft(event.target.value); setSaveError(false); }} onKeyDown={event => { if (event.key === "Enter") { event.preventDefault(); void saveBaseCost(); } }} /></div>
+            {parsedCost !== null && <div className="rounded-md border p-3"><p className="text-xs text-muted-foreground">Diferencia respecto del costo actual</p><MoneyCell value={parsedCost - editingRow.base_cost} className="text-left" /><p className="mt-1 text-xs text-muted-foreground">Las listas pueden quedar pendientes de recálculo. Los precios personalizados no se editan desde este cambio.</p></div>}
+            {parsedCost === 0 && <p className="text-sm text-muted-foreground">Estás registrando costo cero de forma explícita; no habrá margen calculable.</p>}
+            {saveError && <p role="alert" className="text-sm text-destructive">No se confirmó el cambio. Conservamos el valor ingresado para que puedas revisarlo.</p>}
+          </> : <dl className="grid grid-cols-2 gap-3 rounded-md border p-3">{[["Marca",editingRow.brand],["Modelo",editingRow.model],["Categoría",editingRow.category],["Unidad",editingRow.unit],["Última actualización",formatTimestampDate(editingRow.updated_at)],["Usuario",renderUserName(editingRow.updated_by)]].map(([label,value]) => <div key={label} className="min-w-0"><dt className="text-xs text-muted-foreground">{label}</dt><dd className="break-words text-sm">{value || "—"}</dd></div>)}{editingRow.attributes && <div className="col-span-2"><dt className="text-xs text-muted-foreground">Atributos</dt><dd className="break-words text-sm">{editingRow.attributes}</dd></div>}</dl>}
+        </div>}
+      </EntityDialog>
+      <UnsavedChangesDialog open={guard.confirmOpen} onOpenChange={guard.setConfirmOpen} onDiscard={guard.discard}/>
     </>
   );
 }

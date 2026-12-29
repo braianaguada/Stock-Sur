@@ -1,7 +1,9 @@
 import { useState } from "react";
+import { EntityDialog } from "@/components/common/EntityDialog";
+import { UnsavedChangesDialog } from "@/components/common/UnsavedChangesDialog";
+import { useDialogDiscardGuard } from "@/hooks/use-dialog-discard-guard";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -41,6 +43,11 @@ export function CustomerAccountCreditDialog({
     setNotes("");
   };
 
+  const guard = useDialogDiscardGuard({
+    open, snapshot: JSON.stringify({ amount, businessDate, description, notes }),
+    busy: isSaving, onClose: () => { reset(); onOpenChange(false); },
+  });
+
   const submit = async () => {
     if (isSaving || !companyId || !customerId || !Number.isFinite(Number(amount)) || Number(amount) <= 0 || !businessDate) return;
     setIsSaving(true);
@@ -57,8 +64,8 @@ export function CustomerAccountCreditDialog({
       if (error) throw error;
       onToast({ title: "Cobro registrado" });
       reset();
-      await onSuccess();
       onOpenChange(false);
+      try { await onSuccess(); } catch { onToast({ title: "El cobro se registró", description: "No se pudo actualizar la cuenta. Refrescá los movimientos.", variant: "destructive" }); }
     } catch (error) {
       onToast({ title: "Error al registrar cobro", description: getErrorMessage(error), variant: "destructive" });
     } finally {
@@ -67,38 +74,34 @@ export function CustomerAccountCreditDialog({
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>Registrar cobro</DialogTitle>
-          <DialogDescription>{customerName}</DialogDescription>
-        </DialogHeader>
-        <div className="grid gap-4">
+    <>
+      <EntityDialog open={open} onOpenChange={(next) => { if (!next) guard.requestClose(); }}
+        title="Registrar cobro" description={customerName} busy={isSaving}
+        contentClassName="sm:max-w-lg"
+        footer={<><Button variant="outline" onClick={guard.requestClose} disabled={isSaving}>Cancelar</Button>
+          <Button onClick={submit} disabled={isSaving || !companyId || !customerId || !Number.isFinite(Number(amount)) || Number(amount) <= 0 || !businessDate}>
+            {isSaving ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Registrando…</> : "Registrar cobro"}
+          </Button></>}>
+        <fieldset disabled={isSaving} className="grid gap-4">
           <div className="space-y-2">
-            <Label>Importe</Label>
-            <Input type="number" step="0.01" min="0" value={amount} onChange={(e) => setAmount(e.target.value)} />
+            <Label htmlFor="credit-amount">Importe (ARS)</Label>
+            <Input id="credit-amount" type="number" step="0.01" min="0" value={amount} onChange={(e) => setAmount(e.target.value)} />
           </div>
           <div className="space-y-2">
-            <Label>Fecha operativa</Label>
-            <Input type="date" value={businessDate} onChange={(e) => setBusinessDate(e.target.value)} />
+            <Label htmlFor="credit-date">Fecha operativa</Label>
+            <Input id="credit-date" type="date" value={businessDate} onChange={(e) => setBusinessDate(e.target.value)} />
           </div>
           <div className="space-y-2">
-            <Label>Descripcion</Label>
-            <Input value={description} onChange={(e) => setDescription(e.target.value)} />
+            <Label htmlFor="credit-description">Descripción</Label>
+            <Input id="credit-description" value={description} onChange={(e) => setDescription(e.target.value)} />
           </div>
           <div className="space-y-2">
-            <Label>Observaciones</Label>
-            <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} />
+            <Label htmlFor="credit-notes">Observaciones</Label>
+            <Textarea id="credit-notes" value={notes} onChange={(e) => setNotes(e.target.value)} />
           </div>
-        </div>
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={isSaving}>Cancelar</Button>
-          <Button onClick={submit} disabled={isSaving || !Number.isFinite(Number(amount)) || Number(amount) <= 0 || !businessDate}>
-            {isSaving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-            Registrar
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </fieldset>
+      </EntityDialog>
+      <UnsavedChangesDialog open={guard.confirmOpen} onOpenChange={guard.setConfirmOpen} onDiscard={guard.discard} />
+    </>
   );
 }

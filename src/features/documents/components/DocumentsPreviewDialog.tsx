@@ -13,7 +13,8 @@ import {
   ReceiptText,
   XCircle,
 } from "lucide-react";
-import { CategoryBadge, CountBadge, InfoBadge, StatusBadge } from "@/components/common/VisualSystem";
+import { CountBadge, InfoBadge, StatusBadge } from "@/components/common/VisualSystem";
+import { DataState } from "@/components/common/DataState";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -38,6 +39,12 @@ interface DocumentsPreviewDialogProps {
   selectedDocument: DocRow | null;
   selectedLines: DocLineRow[];
   selectedEvents: DocEventRow[];
+  detailLoading?: boolean;
+  detailError?: string | null;
+  onRetryDetail?: () => void;
+  historyLoading?: boolean;
+  historyError?: string | null;
+  onRetryHistory?: () => void;
   eventUserNamesById: Map<string, string>;
   sourceDocumentLabel: string | null;
   technicianName: string | null;
@@ -45,6 +52,9 @@ interface DocumentsPreviewDialogProps {
   vatDisplay?: DocumentVatDisplay;
   onVatDisplayChange?: (value: DocumentVatDisplay) => void;
   canPrintDocument: boolean;
+  canEditDraft?: boolean;
+  openingDraft?: boolean;
+  onEditDraft?: (document: DocRow) => void;
   onOpenPrint: (document: DocRow) => void;
   onDownloadPdf?: (document: DocRow) => void;
   downloadingDocumentId?: string | null;
@@ -132,6 +142,8 @@ export function DocumentsPreviewDialog(props: DocumentsPreviewDialogProps) {
     selectedDocument,
     selectedLines,
     selectedEvents,
+    detailLoading = false, detailError, onRetryDetail,
+    historyLoading = false, historyError, onRetryHistory,
     eventUserNamesById,
     sourceDocumentLabel,
     technicianName,
@@ -139,6 +151,8 @@ export function DocumentsPreviewDialog(props: DocumentsPreviewDialogProps) {
     vatDisplay = "detailed",
     onVatDisplayChange,
     canPrintDocument,
+    canEditDraft, openingDraft, onEditDraft,
+    canRegisterInCash, isRegisteredInCash, onRegisterInCash,
     onOpenPrint,
     onDownloadPdf,
     downloadingDocumentId,
@@ -149,7 +163,8 @@ export function DocumentsPreviewDialog(props: DocumentsPreviewDialogProps) {
     onOpenService,
   } = props;
   const [mobilePanel, setMobilePanel] = useState<"document" | "history">("document");
-  const showPrices = Boolean(selectedDocument && documentShowsPrices(selectedDocument, selectedLines));
+  const detailReady = Boolean(selectedDocument && !detailLoading && !detailError);
+  const showPrices = Boolean(detailReady && selectedDocument && documentShowsPrices(selectedDocument, selectedLines));
   const canShowVat = Boolean(selectedDocument && showPrices && documentHasVat(selectedDocument));
   const showVat = canShowVat && vatDisplay === "detailed";
   const vat = showVat && selectedDocument
@@ -161,121 +176,68 @@ export function DocumentsPreviewDialog(props: DocumentsPreviewDialogProps) {
   return (
     <>
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent aria-describedby={undefined} className="flex h-[min(94dvh,960px)] max-w-[min(98vw,1560px)] flex-col gap-0 overflow-hidden border-border bg-muted p-0 shadow-lg sm:p-0 [&>button]:right-2 [&>button]:top-1.5 [&>button]:z-20 [&>button]:flex [&>button]:h-9 [&>button]:w-9 [&>button]:items-center [&>button]:justify-center [&>button]:rounded-full [&>button]:border [&>button]:border-border [&>button]:bg-card [&>button]:text-muted-foreground [&>button]:opacity-100 [&>button]:shadow-sm [&>button]:transition [&>button]:hover:bg-muted [&>button]:hover:text-foreground [&>button]:focus:ring-ring [&>button]:focus:ring-offset-background [&>button_svg]:h-4 [&>button_svg]:w-4">
+        <DialogContent aria-describedby={undefined} className="flex h-[min(94dvh,960px)] max-w-[min(98vw,1560px)] max-sm:inset-0 max-sm:h-[100dvh] max-sm:max-h-[100dvh] max-sm:w-full max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-none flex-col gap-0 overflow-hidden border-border bg-muted p-0 shadow-lg sm:p-0 [&>button]:right-2 [&>button]:top-1.5 [&>button]:z-20 [&>button]:flex [&>button]:h-9 [&>button]:w-9 [&>button]:items-center [&>button]:justify-center [&>button]:rounded-full [&>button]:border [&>button]:border-border [&>button]:bg-card [&>button]:text-muted-foreground [&>button]:opacity-100 [&>button]:shadow-sm [&>button]:transition [&>button]:hover:bg-muted [&>button]:hover:text-foreground [&>button]:focus:ring-ring [&>button]:focus:ring-offset-background [&>button_svg]:h-4 [&>button_svg]:w-4">
         <DialogHeader className="shrink-0 border-b border-border bg-card px-3 py-3 pr-14">
           <DialogTitle className="text-left text-sm font-semibold tracking-tight text-foreground">Vista previa del documento</DialogTitle>
         </DialogHeader>
 
-        <div className="grid shrink-0 grid-cols-2 gap-1 border-b border-border bg-card px-2 py-1 2xl:hidden" role="tablist" aria-label="Contenido de la vista previa">
+        {detailReady ? <div className="grid shrink-0 grid-cols-2 gap-1 border-b border-border bg-card px-2 py-1 2xl:hidden" role="tablist" aria-label="Contenido de la vista previa">
           <Button type="button" size="sm" variant={mobilePanel === "document" ? "default" : "ghost"} role="tab" aria-selected={mobilePanel === "document"} onClick={() => setMobilePanel("document")}>Documento</Button>
-          <Button type="button" size="sm" variant={mobilePanel === "history" ? "default" : "ghost"} role="tab" aria-selected={mobilePanel === "history"} onClick={() => setMobilePanel("history")}>Historial ({selectedEvents.length})</Button>
-        </div>
+          <Button type="button" size="sm" variant={mobilePanel === "history" ? "default" : "ghost"} role="tab" aria-selected={mobilePanel === "history"} onClick={() => setMobilePanel("history")}>Historial{historyLoading || historyError ? "" : ` (${selectedEvents.length})`}</Button>
+        </div> : null}
 
-        {selectedDocument ? (
+        {detailError ? <div className="flex-1 min-h-0 overflow-auto p-6"><DataState variant="error" title="No se pudo cargar el documento completo" description={detailError} actionLabel={onRetryDetail ? "Reintentar" : undefined} onAction={onRetryDetail} /></div> : detailLoading ? <div className="flex-1 p-6"><DataState variant="loading" title="Cargando documento y productos" /></div> : selectedDocument ? (
           <div className="grid min-h-0 flex-1 gap-2 overflow-hidden p-2 2xl:grid-cols-[minmax(0,1.9fr)_minmax(360px,440px)]">
             <div className={`${mobilePanel === "document" ? "block" : "hidden"} min-h-0 min-w-0 overflow-y-auto [scrollbar-gutter:stable] 2xl:block 2xl:pr-1`}>
               <div className="mx-auto max-w-[1040px] rounded-xl border border-slate-300 bg-white p-3 shadow-sm sm:p-5">
                 <div className="overflow-hidden rounded-lg border border-slate-200">
                   <div className={`h-1 w-full bg-gradient-to-r ${DOC_ACCENT_CLASS[selectedDocument.doc_type]}`} />
 
-                  <header className="grid gap-3 border-b border-slate-200 p-3 sm:p-5 xl:grid-cols-[minmax(0,1fr)_280px]">
-                    <div className="flex min-w-0 flex-col items-start gap-4 sm:flex-row sm:items-center sm:gap-5">
-                      <div className="flex h-14 w-28 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 p-2 sm:h-16 sm:w-36">
-                        {companySettings.logo_url ? (
-                          <img src={companySettings.logo_url} alt={companySettings.app_name} className="max-h-full w-auto max-w-full object-contain" />
-                        ) : (
-                          <span className="text-3xl font-black text-slate-900">{companySettings.app_name.slice(0, 2).toUpperCase()}</span>
-                        )}
-                      </div>
+                  <header className="grid gap-3 border-b border-slate-200 p-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:p-4">
+                    <div className="flex min-w-0 items-center gap-3">
+                      {companySettings.logo_url ? <img src={companySettings.logo_url} alt={companySettings.app_name} className="h-12 w-24 shrink-0 object-contain" /> : null}
                       <div className="min-w-0">
-                        <p className="text-2xl font-black tracking-tight text-slate-950">{companySettings.app_name}</p>
-                        <p className="mt-1 text-[11px] font-bold uppercase tracking-[0.24em] text-slate-400">
-                          {companySettings.document_tagline ?? "Documentacion comercial"}
-                        </p>
-                        <div className="mt-4 flex flex-wrap gap-x-5 gap-y-1 text-xs text-slate-500">
+                        <p className="break-words text-lg font-semibold tracking-tight text-slate-950">{companySettings.app_name}</p>
+                        <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-slate-600">
                           {companySettings.tax_id ? <span>CUIT {companySettings.tax_id}</span> : null}
                           {companySettings.phone ? <span>Tel. {companySettings.phone}</span> : null}
-                          {companySettings.email ? <span>{companySettings.email}</span> : null}
+                          {companySettings.email ? <span className="break-all">{companySettings.email}</span> : null}
                         </div>
                       </div>
                     </div>
-
-                    <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-slate-950">
-                      <div className="flex items-start justify-between gap-3">
-                        <CategoryBadge>
-                          {DOC_LABEL[selectedDocument.doc_type]}
-                        </CategoryBadge>
-                        <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-slate-400">Documento</span>
+                    <div className="min-w-0 rounded-lg border border-slate-200 bg-slate-50 p-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="text-lg font-semibold">{DOC_LABEL[selectedDocument.doc_type]}</p>
+                        <StatusBadge tone={selectedDocument.status === "EMITIDO" || selectedDocument.status === "APROBADO" ? "success" : selectedDocument.status === "ANULADO" || selectedDocument.status === "RECHAZADO" ? "danger" : selectedDocument.status === "ENVIADO" ? "info" : "muted"}>{STATUS_LABEL[selectedDocument.status]}</StatusBadge>
                       </div>
-                      <p className="mt-2 text-xl font-bold tracking-tight">{DOC_LABEL[selectedDocument.doc_type]}</p>
-                      <p className="mt-2 font-mono text-sm text-slate-700">
-                        {selectedDocument.document_number === null ? "Pendiente de numeracion" : formatNumber(selectedDocument.document_number, selectedDocument.point_of_sale)}
-                      </p>
-                      <div className="mt-4 grid grid-cols-2 gap-3 text-[11px]">
-                        <div>
-                          <p className="font-bold uppercase tracking-[0.16em] text-slate-500">Fecha</p>
-                          <p className="mt-1 font-semibold">{formatBusinessDate(selectedDocument.issue_date)}</p>
-                        </div>
-                        <div>
-                          <p className="font-bold uppercase tracking-[0.16em] text-slate-500">Estado</p>
-                          <p className="mt-1 font-semibold">{STATUS_LABEL[selectedDocument.status]}</p>
-                        </div>
-                      </div>
+                      <p className="mt-1 font-mono text-sm text-slate-700">{selectedDocument.document_number === null ? "Pendiente de numeración" : formatNumber(selectedDocument.document_number, selectedDocument.point_of_sale)}</p>
+                      <p className="mt-1 text-xs text-slate-600">Fecha: {formatBusinessDate(selectedDocument.issue_date)}</p>
                     </div>
                   </header>
 
-                  <section className="grid border-b border-slate-200 lg:grid-cols-[minmax(0,1fr)_320px]">
-                    <div className="grid gap-x-5 gap-y-4 border-b border-slate-200 p-3 sm:grid-cols-2 sm:p-5 xl:grid-cols-4 lg:border-b-0 lg:border-r">
-                      <PreviewField label={selectedDocument.customer_kind === "INTERNO" ? "Destinatario" : "Cliente"} value={resolveDocumentRecipient(selectedDocument, { technicianName }).primaryName} />
-                      {selectedDocument.customer_kind === "INTERNO" && selectedDocument.internal_remito_type ? <PreviewField label="Tipo / motivo interno" value={INTERNAL_REMITO_LABEL[selectedDocument.internal_remito_type]} /> : null}
-                      {selectedDocument.customer_kind !== "INTERNO" && resolveDocumentRecipient(selectedDocument, { technicianName }).secondaryName ? <PreviewField label="Nombre ocasional" value={resolveDocumentRecipient(selectedDocument, { technicianName }).secondaryName} /> : null}
-                      <PreviewField label="Tipo" value={CUSTOMER_KIND_LABEL[selectedDocument.customer_kind]} />
-                      {selectedDocument.customer_kind !== "INTERNO" ? <PreviewField label="CUIT" value={<span className="font-mono">{selectedDocument.customer_tax_id ?? "-"}</span>} /> : null}
-                      {selectedDocument.customer_kind !== "INTERNO" ? <PreviewField label="Cond. fiscal" value={selectedDocument.customer_tax_condition ?? "-"} /> : null}
-                      <PreviewField label="PDV" value={<span className="font-mono">{String(selectedDocument.point_of_sale).padStart(4, "0")}</span>} />
-                      <PreviewField label="Validez" value={selectedDocument.valid_until ? formatBusinessDate(selectedDocument.valid_until) : "-"} />
-                      {selectedDocument.customer_kind !== "INTERNO" ? <PreviewField label="Condicion" value={selectedDocument.payment_terms ?? "-"} /> : null}
-                      <PreviewField label="Vendedor" value={selectedDocument.salesperson ?? "-"} />
-                      <PreviewField label="Tecnico" value={technicianName ?? "-"} />
-                    </div>
-                    <div className="space-y-4 p-5">
-                      <PreviewField label="Entrega" value={selectedDocument.delivery_address ?? "-"} />
-                      <PreviewField label="Origen" value={sourceDocumentLabel ? <span className="font-mono">{sourceDocumentLabel}</span> : "-"} />
-                      {selectedDocument.doc_type === "REMITO_DEVOLUCION" ? (
-                        <div className="rounded-lg border border-amber-200 bg-amber-50 p-3">
-                          <p className="text-[10px] font-black uppercase tracking-[0.18em] text-amber-600">Devolucion</p>
-                          <p className="mt-1 text-sm font-semibold text-slate-900">
-                            Ingresa stock contra el remito origen al emitirse.
-                          </p>
-                        </div>
-                      ) : null}
-                      <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
-                        <div className="flex items-start justify-between gap-3">
-                          <div className="min-w-0">
-                            <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-slate-400">Factura externa</p>
-                            <p className="mt-1 break-words font-mono text-sm font-black text-slate-950">
-                              {selectedDocument.external_invoice_number ?? "Sin factura asociada"}
-                            </p>
-                          </div>
-                          {selectedDocument.external_invoice_number ? (
-                            <StatusBadge tone="success">
-                              Asociada
-                            </StatusBadge>
-                          ) : null}
-                        </div>
-                      </div>
-
-                    </div>
+                  <section className="grid grid-cols-2 gap-x-4 gap-y-3 border-b border-slate-200 p-3 sm:grid-cols-3 xl:grid-cols-4 sm:p-4">
+                    <div className="col-span-2 sm:col-span-1 min-w-0"><PreviewField label={selectedDocument.customer_kind === "INTERNO" ? "Destinatario" : "Cliente"} value={resolveDocumentRecipient(selectedDocument, { technicianName }).primaryName} /></div>
+                    {selectedDocument.customer_kind === "INTERNO" && selectedDocument.internal_remito_type ? <PreviewField label="Tipo / motivo interno" value={INTERNAL_REMITO_LABEL[selectedDocument.internal_remito_type]} /> : null}
+                    {selectedDocument.customer_kind !== "INTERNO" && resolveDocumentRecipient(selectedDocument, { technicianName }).secondaryName ? <PreviewField label="Nombre ocasional" value={resolveDocumentRecipient(selectedDocument, { technicianName }).secondaryName} /> : null}
+                    <PreviewField label="Tipo" value={CUSTOMER_KIND_LABEL[selectedDocument.customer_kind]} />
+                    {selectedDocument.customer_kind !== "INTERNO" && selectedDocument.customer_tax_id ? <PreviewField label="CUIT" value={<span className="font-mono">{selectedDocument.customer_tax_id}</span>} /> : null}
+                    {selectedDocument.customer_kind !== "INTERNO" && selectedDocument.customer_tax_condition ? <PreviewField label="Cond. fiscal" value={selectedDocument.customer_tax_condition} /> : null}
+                    {selectedDocument.valid_until ? <PreviewField label="Validez" value={formatBusinessDate(selectedDocument.valid_until)} /> : null}
+                    {selectedDocument.customer_kind !== "INTERNO" && selectedDocument.payment_terms ? <PreviewField label="Condición" value={selectedDocument.payment_terms} /> : null}
+                    {selectedDocument.salesperson ? <PreviewField label="Vendedor" value={selectedDocument.salesperson} /> : null}
+                    {technicianName && selectedDocument.customer_kind !== "INTERNO" ? <PreviewField label="Técnico" value={technicianName} /> : null}
+                    {selectedDocument.delivery_address ? <PreviewField label="Entrega" value={selectedDocument.delivery_address} /> : null}
+                    {sourceDocumentLabel ? <PreviewField label="Origen" value={<span className="font-mono">{sourceDocumentLabel}</span>} /> : null}
+                    {selectedDocument.document_number === null ? <PreviewField label="Punto de venta" value={String(selectedDocument.point_of_sale).padStart(4, "0")} /> : null}
+                    {selectedDocument.doc_type === "REMITO" || selectedDocument.external_invoice_number ? <PreviewField label="Factura externa" value={selectedDocument.external_invoice_number ?? "Sin factura asociada"} /> : null}
+                    {selectedDocument.doc_type === "REMITO_DEVOLUCION" ? <div className="col-span-full rounded-md border border-amber-200 bg-amber-50 p-2 text-xs text-amber-900">La devolución ingresa stock contra el remito origen al emitirse.</div> : null}
                   </section>
+                  {selectedDocument.notes?.trim() ? <section className="border-b border-slate-200 bg-slate-50/70 p-3 sm:p-4">
+                    <p className="text-xs font-medium text-slate-600">Notas</p>
+                    <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-5 text-slate-800">{selectedDocument.notes}</p>
+                  </section> : null}
 
-                  <section className="border-b border-slate-200 bg-slate-50/70 p-5">
-                    <p className="text-[10px] font-black uppercase tracking-[0.22em] text-slate-400">Notas</p>
-                    <p className="mt-2 min-h-6 whitespace-pre-wrap break-words text-sm font-medium leading-6 text-slate-800">
-                      {selectedDocument.notes?.trim() || "-"}
-                    </p>
-                  </section>
-
-                  <section className="p-5">
+                  <section className="p-3 sm:p-4">
                     <div className="mb-3 flex flex-wrap items-end justify-between gap-4">
                       <div>
                         <p className="text-[10px] font-black uppercase tracking-[0.24em] text-slate-400">Productos</p>
@@ -412,7 +374,7 @@ export function DocumentsPreviewDialog(props: DocumentsPreviewDialogProps) {
                 ) : null}
                 </div>
 
-                {selectedEvents.length === 0 ? (
+                {historyError ? <div className="p-4"><DataState variant="error" title="No se pudo cargar el historial" description={historyError} actionLabel={onRetryHistory ? "Reintentar" : undefined} onAction={onRetryHistory} /></div> : historyLoading ? <div className="p-4"><DataState variant="loading" title="Cargando historial" /></div> : selectedEvents.length === 0 ? (
                   <div className="m-5 rounded-lg border border-dashed border-slate-300 bg-slate-50 px-4 py-8 text-center">
                     <Clock className="mx-auto h-8 w-8 text-slate-300" />
                     <p className="mt-3 text-sm font-medium text-slate-500">No hay eventos para mostrar</p>
@@ -457,21 +419,30 @@ export function DocumentsPreviewDialog(props: DocumentsPreviewDialogProps) {
               </section>
             </aside>
           </div>
-        ) : null}
+        ) : <div className="flex-1 p-6"><DataState variant="empty" title="Documento no disponible" description="Puede haber sido eliminado o ya no tenés acceso." actionLabel={onRetryDetail ? "Reintentar" : undefined} onAction={onRetryDetail} /></div>}
 
-        <div className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-border bg-card px-3 py-2">
+        <div className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-border bg-card px-3 py-2 [&>button]:min-h-11 sm:[&>button]:min-h-9">
+          <Button type="button" size="sm" variant="ghost" onClick={() => onOpenChange(false)} className="mr-auto">Volver</Button>
+          {detailReady && selectedDocument?.status === "BORRADOR" && canEditDraft && onEditDraft ? (
+            <Button type="button" size="sm" variant="outline" disabled={openingDraft} onClick={() => onEditDraft(selectedDocument)}>{openingDraft ? "Cargando borrador…" : "Editar borrador"}</Button>
+          ) : null}
+          {detailReady && selectedDocument?.doc_type === "REMITO" && selectedDocument.status === "EMITIDO" ? (
+            isRegisteredInCash ? <StatusBadge tone="success">Registrado en Caja</StatusBadge>
+            : canRegisterInCash ? <Button type="button" size="sm" variant="outline" onClick={() => onRegisterInCash(selectedDocument)}>Registrar en Caja</Button> : null
+          ) : null}
+
           <Button
             type="button"
             size="sm"
             onClick={() => {
               if (selectedDocument) onOpenPrint(selectedDocument);
             }}
-            disabled={!selectedDocument || !canPrintDocument}
+            disabled={!detailReady || !canPrintDocument}
           >
             Abrir impresion
           </Button>
           {onDownloadPdf && selectedDocument ? (
-            <Button type="button" size="sm" variant="outline" onClick={() => onDownloadPdf(selectedDocument)} disabled={!canPrintDocument || downloadingDocumentId === selectedDocument.id}>
+            <Button type="button" size="sm" variant="outline" onClick={() => onDownloadPdf(selectedDocument)} disabled={!detailReady || !canPrintDocument || downloadingDocumentId === selectedDocument.id}>
               {downloadingDocumentId === selectedDocument.id ? "Descargando..." : "Descargar PDF"}
             </Button>
           ) : null}
@@ -484,7 +455,7 @@ export function DocumentsPreviewDialog(props: DocumentsPreviewDialogProps) {
               onClick={() => {
                 if (selectedDocument) onDuplicateDocument(selectedDocument);
               }}
-              disabled={isDuplicatingDocument || !canDuplicateDocument}
+              disabled={!detailReady || isDuplicatingDocument || !canDuplicateDocument}
             >
               <Copy className="h-4 w-4" />
               Duplicar

@@ -1,8 +1,10 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, within, fireEvent } from "@testing-library/react";
 import type { ReactNode } from "react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, vi } from "vitest";
 import CashPage from "./Cash";
+import { MemoryRouter, useLocation } from "react-router-dom";
+import { todayBusinessDateInputValue } from "@/lib/formatters";
 import type { CashSummary } from "@/features/cash/types";
 
 const mutation = { isPending: false, mutate: vi.fn() };
@@ -144,7 +146,10 @@ vi.mock("@/features/cash/hooks/useCashData", () => ({
     availableFacturableRemitos: [],
     availableReturnRemitos: [],
     unclosedSalesAfterClosure: [],
-    filteredSales: [],
+    filteredSales: [{ id: "sale-test", sold_at: "2026-05-15T12:00:00Z", business_date: "2026-05-15",
+      amount_total: 100, display_amount: 100, movement_kind: "SALE", payment_method: "EFECTIVO_REMITO",
+      receipt_kind: "REMITO", status: "REGISTRADA", document_id: null, closure_id: null, receipt_reference: null,
+      customer_name_snapshot: "Cliente ficticio", notes: null }],
     selectedClosurePreview: null,
     usedReceiptReferences: new Set(),
     refreshCash: vi.fn(),
@@ -165,7 +170,7 @@ describe("CashPage visual architecture", () => {
 
   it("requires explicit confirmation before closing Caja and records a manual count", async () => {
     const user = userEvent.setup();
-    render(<CashPage />);
+    render(<MemoryRouter><CashPage /></MemoryRouter>);
     await user.click(screen.getByRole("tab", { name: "Cierre" }));
     await user.type(screen.getByLabelText("Efectivo contado"), "1490");
     await user.click(screen.getByRole("button", { name: "Cerrar caja" }));
@@ -180,9 +185,21 @@ describe("CashPage visual architecture", () => {
     expect(mutation.mutate).toHaveBeenCalledExactlyOnceWith({ countedCashTotal: 1490, countedPointTotal: null, countedTransferTotal: null });
   });
 
+  it("closes movement actions before confirmation and cancels back to the same list", async () => {
+    const user = userEvent.setup();
+    render(<MemoryRouter><CashPage /></MemoryRouter>);
+    await user.click(screen.getByRole("button", { name: "Más acciones" }));
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Anular venta" }));
+    expect(screen.queryByRole("dialog", { name: "Acciones del movimiento" })).not.toBeInTheDocument();
+    await user.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Cancelar" }));
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(screen.getByText("Cliente ficticio")).toBeInTheDocument();
+    expect(mutation.mutate).not.toHaveBeenCalled();
+  });
+
   it("confirms expense annulment without mutating on cancel", async () => {
     const user = userEvent.setup();
-    render(<CashPage />);
+    render(<MemoryRouter><CashPage /></MemoryRouter>);
     await user.click(screen.getByRole("tab", { name: "Gastos" }));
     await user.click(screen.getByRole("button", { name: "Anular gasto" }));
     const dialog = screen.getByRole("alertdialog");
@@ -196,7 +213,7 @@ describe("CashPage visual architecture", () => {
 
   it("keeps the day table visible and prompts before discarding an expense draft", async () => {
     const user = userEvent.setup();
-    render(<CashPage />);
+    render(<MemoryRouter><CashPage /></MemoryRouter>);
     await user.click(screen.getByRole("tab", { name: "Gastos" }));
     await user.click(screen.getByRole("button", { name: "Registrar gasto" }));
     await user.type(screen.getByLabelText("Descripción"), "Detalle ficticio");
@@ -207,7 +224,7 @@ describe("CashPage visual architecture", () => {
     expect(mutation.mutate).not.toHaveBeenCalled();
   });
   it("keeps operative context and navigation anchored in the header", () => {
-    render(<CashPage />);
+    render(<MemoryRouter><CashPage /></MemoryRouter>);
 
     expect(screen.getByRole("heading", { name: "Caja" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /nueva venta/i })).toBeInTheDocument();
@@ -216,7 +233,7 @@ describe("CashPage visual architecture", () => {
   });
 
   it("keeps Pendientes and Historial out of the primary tabs", () => {
-    render(<CashPage />);
+    render(<MemoryRouter><CashPage /></MemoryRouter>);
 
     expect(screen.getByRole("tab", { name: "Movimientos" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Gastos" })).toBeInTheDocument();
@@ -230,7 +247,7 @@ describe("CashPage visual architecture", () => {
 
   it("does not show the new sale form inside Gastos", async () => {
     const user = userEvent.setup();
-    render(<CashPage />);
+    render(<MemoryRouter><CashPage /></MemoryRouter>);
 
     expect(screen.getByRole("button", { name: "Registrar venta" })).toBeInTheDocument();
 
@@ -243,7 +260,7 @@ describe("CashPage visual architecture", () => {
 
   it("opens the improved history view as a secondary surface", async () => {
     const user = userEvent.setup();
-    render(<CashPage />);
+    render(<MemoryRouter><CashPage /></MemoryRouter>);
 
     await user.click(screen.getByRole("button", { name: /ver historial/i }));
 
@@ -254,5 +271,36 @@ describe("CashPage visual architecture", () => {
     expect(screen.getByText("Efectivo")).toBeInTheDocument();
     expect(screen.getAllByText("Gastos").length).toBeGreaterThan(0);
     expect(screen.getByRole("button", { name: /ver resumen/i })).toBeInTheDocument();
+  });
+});
+
+describe("Cash date links", () => {
+  beforeEach(() => mutation.mutate.mockClear());
+  function Location() { return <output data-testid="cash-url">{useLocation().search}</output>; }
+  it("opens a historical operative date and updates the URL when choosing another day", () => {
+    render(<MemoryRouter initialEntries={["/cash?date=2026-05-15"]}><CashPage /><Location /></MemoryRouter>);
+    const dateInput = screen.getByLabelText(/fecha operativa/i);
+    expect(dateInput).toHaveValue("2026-05-15");
+    fireEvent.change(dateInput, { target: { value: "2026-05-14" } });
+    expect(screen.getByLabelText(/fecha operativa/i)).toHaveValue("2026-05-14");
+    expect(screen.getByTestId("cash-url")).toHaveTextContent("?date=2026-05-14");
+  });
+  it("opens historical consultation with all write controls hidden even for an administrator", async () => {
+    const user = userEvent.setup();
+    render(<MemoryRouter initialEntries={["/cash?date=2026-05-15&view=1"]}><CashPage /></MemoryRouter>);
+    expect(screen.getByText("Solo consulta")).toBeInTheDocument();
+    expect(screen.getByLabelText(/fecha operativa/i)).toHaveValue("2026-05-15");
+    expect(screen.queryByRole("button", {name:"Nueva venta"})).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", {name:"Registrar venta"})).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", {name:"Más acciones"})).not.toBeInTheDocument();
+    expect(screen.queryByRole("tab", {name:"Cierre"})).not.toBeInTheDocument();
+    await user.click(screen.getByRole("tab", {name:"Gastos"}));
+    expect(screen.queryByRole("button", {name:"Registrar gasto"})).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", {name:"Anular gasto"})).not.toBeInTheDocument();
+    expect(mutation.mutate).not.toHaveBeenCalled();
+  });
+  it("rejects invalid calendar dates and falls back to today", () => {
+    render(<MemoryRouter initialEntries={["/cash?date=2026-02-30"]}><CashPage /></MemoryRouter>);
+    expect(screen.getByLabelText(/fecha operativa/i)).toHaveValue(todayBusinessDateInputValue());
   });
 });
