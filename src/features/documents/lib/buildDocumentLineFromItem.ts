@@ -1,4 +1,5 @@
 import { buildItemDisplayName } from "@/lib/item-display";
+import type { ProductCharacteristic } from "@/features/items/characteristics";
 import { normalizeSaleUnit } from "@/lib/stock-quantity";
 import { getOperationalPrice } from "@/features/pricing/operational-price";
 import type { LineDraft, LinePricingMode, PriceListItemRow } from "../types";
@@ -12,6 +13,7 @@ export type DocumentLineItem = {
   brand?: string | null;
   model?: string | null;
   attributes?: string | null;
+  characteristics_v2?: ProductCharacteristic[] | null;
 };
 
 type BuildDocumentLineFromItemParams = {
@@ -27,12 +29,7 @@ type BuildDocumentLineFromItemParams = {
 const EMPTY_ITEM_LINE = (item: DocumentLineItem, quantity: number): LineDraft => ({
   item_id: item.id,
   sku_snapshot: item.sku,
-  description: buildItemDisplayName({
-    name: item.name,
-    brand: item.brand,
-    model: item.model,
-    attributes: item.attributes,
-  }),
+  description: buildItemDisplayName(item),
   unit: item.unit || "un",
   quantity,
   unit_price: 0,

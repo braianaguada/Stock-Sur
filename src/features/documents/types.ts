@@ -151,4 +151,5 @@ export interface PriceListItemRow {
   final_price_override: number | null;
   manual_price_enabled: boolean;
   manual_price_note: string | null;
+  needs_recalculation?: boolean;
 }
