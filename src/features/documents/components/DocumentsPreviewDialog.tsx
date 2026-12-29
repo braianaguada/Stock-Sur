@@ -24,7 +24,7 @@ import {
 } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { CompanySettings } from "@/contexts/company-brand-context";
-import { CUSTOMER_KIND_LABEL, DOC_LABEL, INTERNAL_REMITO_LABEL, STATUS_LABEL } from "@/features/documents/constants";
+import { CUSTOMER_KIND_LABEL, DOC_LABEL, DOCUMENT_STATUS_TONE, INTERNAL_REMITO_LABEL, STATUS_LABEL } from "@/features/documents/constants";
 import { canDuplicateDocumentType } from "@/features/documents/lib/duplicate";
 import type { DocEventRow, DocLineRow, DocRow } from "@/features/documents/types";
 import { describeDocumentHistoryEvent, formatNumber, resolveDocumentRecipient } from "@/features/documents/utils";
@@ -208,7 +208,7 @@ export function DocumentsPreviewDialog(props: DocumentsPreviewDialogProps) {
                     <div className="min-w-0 rounded-lg border border-slate-200 bg-slate-50 p-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <p className="text-lg font-semibold">{DOC_LABEL[selectedDocument.doc_type]}</p>
-                        <StatusBadge tone={selectedDocument.status === "EMITIDO" || selectedDocument.status === "APROBADO" ? "success" : selectedDocument.status === "ANULADO" || selectedDocument.status === "RECHAZADO" ? "danger" : selectedDocument.status === "ENVIADO" ? "info" : "muted"}>{STATUS_LABEL[selectedDocument.status]}</StatusBadge>
+                        <StatusBadge tone={DOCUMENT_STATUS_TONE[selectedDocument.status]}>{STATUS_LABEL[selectedDocument.status]}</StatusBadge>
                       </div>
                       <p className="mt-1 font-mono text-sm text-slate-700">{selectedDocument.document_number === null ? "Pendiente de numeración" : formatNumber(selectedDocument.document_number, selectedDocument.point_of_sale)}</p>
                       <p className="mt-1 text-xs text-slate-600">Fecha: {formatBusinessDate(selectedDocument.issue_date)}</p>

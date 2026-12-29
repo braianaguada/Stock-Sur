@@ -7,9 +7,8 @@ import { AppLayout } from "@/components/AppLayout";
 import { CompanyAccessNotice } from "@/components/common/CompanyAccessNotice";
 import { DataTablePagination } from "@/components/data-table/DataTablePagination";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
 import { ClearableSearchInput } from "@/components/common/ClearableSearchInput";
-import { DataState } from "@/components/common/DataState";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import {
@@ -19,9 +18,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { ArrowDownCircle, ArrowUpCircle, Loader2, Plus, Settings2, Sparkles } from "lucide-react";
-import { FilterToolbar, PageContainer, PageHeader } from "@/components/ui/page";
-import { MetricCard, MetricGrid, StatusBadge } from "@/components/common/VisualSystem";
+import { ArrowDownCircle, ArrowUpCircle, Plus, Settings2 } from "lucide-react";
+import { FilterToolbar, PageContainer, PageHeader, PageTabs } from "@/components/ui/page";
 import { usePaginationSlice } from "@/hooks/use-pagination-slice";
 import { fetchStockAiSummary, type StockAiSummaryResult } from "@/features/stock/aiAlerts";
 import { StockRecordDialog } from "@/features/stock/components/StockRecordDialog";
@@ -29,8 +27,9 @@ import { StockCurrentTable } from "@/features/stock/components/StockCurrentTable
 import { StockMovementDialog } from "@/features/stock/components/StockMovementDialog";
 import { StockMovementsTable } from "@/features/stock/components/StockMovementsTable";
 import { useStockPage } from "@/features/stock/hooks/useStockPage";
-import { buildStockInsights, countStockInsightTones, getStockInsightKindLabel } from "@/features/stock/insights";
-import { groupStockAlerts } from "@/features/stock/alert-presentation";
+import { buildStockInsights } from "@/features/stock/insights";
+import { buildStockSummary } from "@/features/stock/summary";
+import { StockSummaryWorkspace } from "@/features/stock/components/StockSummaryWorkspace";
 import { formatStockQuantity } from "@/lib/stock-quantity";
 import type { DemandProfile, Movement, MovementType, StockHealth, StockRow } from "@/features/stock/types";
 
@@ -54,7 +53,7 @@ export default function StockPage() {
   const [tab, setTab] = useScopedTablePreference<string>(preferences, "tab", "summary", isOneOf(["summary", "current", "movements"] as const));
   const [stockDetail, setStockDetail] = useState<{ scope: string | null; itemId: string } | null>(null);
   const [movementDetail, setMovementDetail] = useState<{ scope: string | null; movement: Movement } | null>(null);
-  const [alertsPage, setAlertsPage] = useState(1);
+  const [movementSource, setMovementSource] = useState<{ scope: string | null; sku: string; name: string; fromSummary: boolean } | null>(null);
   const [stockPage, setStockPage] = useState(1);
   const [alertsPageSize, setAlertsPageSize] = useScopedTablePreference(preferences, "alerts-page-size", 10, isOneOf(PAGE_SIZE_OPTIONS));
   const [stockPageSize, setStockPageSize] = useScopedTablePreference(preferences, "stock-page-size", 10, isOneOf(PAGE_SIZE_OPTIONS));
@@ -75,6 +74,7 @@ export default function StockPage() {
     allStockRows,
     stockRows,
     loadingStock,
+    refreshingStock,
     filteredMovements,
     movementTotal,
     movementPage,
@@ -93,7 +93,7 @@ export default function StockPage() {
     submitMovement,
   } = useStockPage({ movementsEnabled: tab === "movements", movementsPage, movementsPageSize });
 
-  const detailStock = stockDetail?.scope === preferences ? allStockRows.find(row => row.item_id === stockDetail.itemId) : undefined;
+  const detailStock = !stockError && stockDetail?.scope === preferences ? allStockRows.find(row => row.item_id === stockDetail.itemId) : undefined;
   const detailMovement = movementDetail?.scope === preferences ? movementDetail.movement : undefined;
   const closeDetails = () => { setStockDetail(null); setMovementDetail(null); };
   const startMovement = (row: StockRow) => {
@@ -102,8 +102,12 @@ export default function StockPage() {
     openCreateMovement({ id: row.item_id, name: row.item_name, sku: row.item_sku, unit: row.item_unit, supplier: row.item_supplier, brand: row.item_brand, model: row.item_model, attributes: row.item_attributes, category: row.item_category });
   };
   const viewMovements = (row: StockRow) => {
-    closeDetails(); setMovementSearch(row.item_sku); setMovementsPage(1); setTab("movements");
+    if (!row.item_sku) return;
+    closeDetails();
+    setMovementSource({ scope: preferences, sku: row.item_sku, name: row.item_name, fromSummary: tab === "summary" });
+    setMovementSearch(row.item_sku); setMovementsPage(1); setTab("movements");
   };
+  const activeMovementSource = movementSource?.scope === preferences && movementSearch === movementSource.sku ? movementSource : null;
   const viewStock = (movement: Movement) => {
     const row = allStockRows.find(item => item.item_id === movement.item_id);
     if (!row) return;
@@ -127,7 +131,6 @@ export default function StockPage() {
     RED: "Crítico",
     GRAY: "Sin datos",
   };
-  const insightBadgeTone = { RED: "danger", YELLOW: "warning", BLUE: "info", GRAY: "muted" } as const;
   const demandProfileLabel: Record<DemandProfile, string> = {
     LOW: "Rotación baja",
     MEDIUM: "Rotación media",
@@ -135,10 +138,13 @@ export default function StockPage() {
   };
 
   const alerts = useMemo(() => buildStockInsights(allStockRows), [allStockRows]);
+  const summary = useMemo(() => buildStockSummary(allStockRows, alerts), [allStockRows, alerts]);
   const alertsSignature = useMemo(
-    () => `${currentCompany?.id ?? "none"}:${alerts.map((alert) => `${alert.id}:${alert.priority}`).join("|")}`,
+    () => JSON.stringify([currentCompany?.id ?? null, alerts.map(alert => [alert.id, alert.priority, alert.detail])]),
     [alerts, currentCompany?.id],
   );
+  const summarySignatureRef = useRef(alertsSignature);
+  summarySignatureRef.current = alertsSignature;
   const aiSummaryMutation = useMutation({
     mutationFn: (variables: { alerts: typeof alerts; signature: string }) =>
       fetchStockAiSummary({
@@ -146,16 +152,10 @@ export default function StockPage() {
         alerts: variables.alerts,
       }),
     onSuccess: (result, variables) => {
-      setAiSummary(result ? { ...result, signature: variables.signature } : null);
+      if (summarySignatureRef.current === variables.signature) setAiSummary(result ? { ...result, signature: variables.signature } : null);
     },
   });
   const currentAiSummary = aiSummary?.signature === alertsSignature ? aiSummary : null;
-  const insightCounts = useMemo(() => countStockInsightTones(alerts), [alerts]);
-  const alertsPagination = usePaginationSlice({
-    items: alerts,
-    page: alertsPage,
-    pageSize: alertsPageSize,
-  });
   const sortedStockRows = useMemo(() => {
     const priority: Record<StockHealth, number> = {
       RED: 0,
@@ -222,22 +222,18 @@ export default function StockPage() {
         ) : null}
         <PageHeader
           eyebrow="Inventario"
-          className="[&>div]:max-md:items-stretch [&>div]:max-md:flex-col [&>div>div:first-child]:max-md:basis-auto"
+          className="max-md:pb-1 [&>div>div:first-child]:max-md:basis-28"
           title="Stock"
-          tabs={[
-            { label: "Resumen", value: "summary" },
-            { label: "Stock", value: "current" },
-            { label: "Movimientos", value: "movements" },
-          ]}
-          activeTab={tab}
-          onTabChange={setTab}
+          divider={false}
           variant="workspace"
           actions={canEditStock ? (
-            <Button data-ux-control="stock.new" onClick={() => openCreateMovement()}>
+            <Button data-ux-control="stock.new" className="max-sm:px-3 max-sm:text-xs" onClick={() => openCreateMovement()}>
               <Plus className="mr-2 h-4 w-4" /> Nuevo movimiento
             </Button>
           ) : null}
         />
+        <PageTabs tabs={[{ label: "Resumen", value: "summary" }, { label: "Stock", value: "current" }, { label: "Movimientos", value: "movements" }]}
+          value={tab} onValueChange={setTab} className="border-b border-border max-sm:[&_[role=tablist]]:grid max-sm:[&_[role=tablist]]:w-full max-sm:[&_[role=tablist]]:grid-cols-3 max-sm:[&_[role=tab]]:min-w-0" />
         {setupItemId ? (
           <Card className="flex flex-col gap-3 border-primary/25 bg-primary/5 p-4 shadow-none sm:flex-row sm:items-center sm:justify-between">
             <div>
@@ -251,104 +247,23 @@ export default function StockPage() {
         ) : null}
 
         <Tabs value={tab} onValueChange={setTab}>
-          <TabsContent value="summary" className="space-y-3 pt-1">
-            {stockError ? <DataState variant="error" title="No se pudo cargar el stock" actionLabel="Reintentar" onAction={() => void retryStock()} /> : loadingStock ? <DataState variant="loading" title="Cargando resumen" /> : <>
-            <MetricGrid columns={3}>
-              <MetricCard
-                label="Riesgo crítico"
-                value={insightCounts.RED}
-                format="plain"
-                tone="danger"
-              />
-              <MetricCard
-                label="Atención"
-                value={insightCounts.YELLOW}
-                format="plain"
-                tone="warning"
-              />
-              <MetricCard
-                label="Oportunidades"
-                value={insightCounts.BLUE}
-                format="plain"
-                tone="success"
-              />
-            </MetricGrid>
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div className="space-y-1">
-                <p className="text-xs text-muted-foreground">
-                  {currentAiSummary?.summary ??
-                    "Alertas calculadas con salidas reales, cobertura, sobrestock y stock inmovilizado."}
-                </p>
-                <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
-                  <span>Fuente: reglas operativas</span>
-                  {currentAiSummary?.model ? <span>Resumen IA: {currentAiSummary.model}</span> : null}
-                  {aiSummaryMutation.isError ? (
-                    <span className="text-destructive">
-                      {aiSummaryMutation.error instanceof Error
-                        ? aiSummaryMutation.error.message
-                        : "No se pudo generar el resumen con IA."}
-                    </span>
-                  ) : null}
-                </div>
-              </div>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={alerts.length === 0 || aiSummaryMutation.isPending}
-                onClick={() => aiSummaryMutation.mutate({ alerts, signature: alertsSignature })}
-              >
-                {aiSummaryMutation.isPending ? (
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                ) : (
-                  <Sparkles className="mr-2 h-4 w-4" />
-                )}
-                {currentAiSummary ? "Actualizar resumen IA" : "Resumir con IA"}
-              </Button>
-            </div>
-            {alerts.length > 0 ? (
-              <Card className="shadow-none">
-                <CardHeader className="border-b border-border/70 px-3 py-3">
-                  <CardTitle className="text-base">Alertas operativas</CardTitle>
-                </CardHeader>
-                <CardContent className="p-0">
-                  <div className="divide-y">
-                    {groupStockAlerts(alertsPagination.pagedItems, stockRows).map(group => (
-                      <section key={group.kind} className="min-w-0 overflow-hidden">
-                        <div className="flex flex-wrap items-center justify-between gap-2 bg-muted/30 px-3 py-2">
-                          <StatusBadge tone={insightBadgeTone[group.tone]}>{getStockInsightKindLabel(group.kind)} · {group.products.length}</StatusBadge>
-                          <span className="text-xs text-muted-foreground">{group.action}</span>
-                        </div>
-                        <ul className="divide-y divide-border/50">
-                          {group.products.map(product => <li key={product.id} className="px-3 py-2 text-sm">
-                            <p className="break-words font-semibold">{product.name}{product.detail ? <span className="font-normal"> · {product.detail}</span> : null}</p>
-                            {product.sku ? <p className="text-xs text-muted-foreground">{product.sku}</p> : null}
-                          </li>)}
-                        </ul>
-                      </section>
-                    ))}
-                  </div>
-                  <div>
-                    <DataTablePagination
-                      page={alertsPagination.page}
-                      totalPages={alertsPagination.totalPages}
-                      totalItems={alerts.length}
-                      rangeStart={alertsPagination.rangeStart}
-                      rangeEnd={alertsPagination.rangeEnd}
-                      pageSize={alertsPageSize}
-                      pageSizeOptions={PAGE_SIZE_OPTIONS}
-                      onPageChange={setAlertsPage}
-                      onPageSizeChange={(value) => {
-                        setAlertsPageSize(value as (typeof PAGE_SIZE_OPTIONS)[number]);
-                        setAlertsPage(1);
-                      }}
-                      itemLabel="alertas"
-                    />
-                  </div>
-                </CardContent>
-              </Card>
-            ) : <DataState variant="empty" title="No hay alertas operativas" description="Las existencias no presentan alertas según las reglas actuales." />}
-            </>}
+          <TabsContent value="summary" forceMount className="space-y-3 pt-1">
+            {currentCompany ? <StockSummaryWorkspace
+              key={preferences ?? currentCompany.id}
+              summary={summary} loading={loadingStock} refreshing={refreshingStock} error={stockError}
+              onRefresh={() => void retryStock()}
+              onViewAllStock={() => { setSearch(""); setHealthFilter("ALL"); setDemandFilter("ALL"); setStockPage(1); setTab("current"); }}
+              onView={row => { setMovementDetail(null); setStockDetail({ scope: preferences, itemId: row.item_id }); }}
+              onViewMovements={viewMovements}
+              pageSize={alertsPageSize} pageSizeOptions={PAGE_SIZE_OPTIONS}
+              onPageSizeChange={value => setAlertsPageSize(value as (typeof PAGE_SIZE_OPTIONS)[number])}
+              aiSummary={currentAiSummary}
+              aiPending={aiSummaryMutation.isPending && aiSummaryMutation.variables?.signature === alertsSignature}
+              aiError={aiSummaryMutation.isError && aiSummaryMutation.variables?.signature === alertsSignature
+                ? aiSummaryMutation.error instanceof Error ? aiSummaryMutation.error.message : "No se pudo generar el resumen con IA."
+                : undefined}
+              onAiSummary={() => aiSummaryMutation.mutate({ alerts, signature: alertsSignature })}
+            /> : null}
           </TabsContent>
 
           <TabsContent value="current" className="space-y-3 pt-1">
@@ -422,9 +337,13 @@ export default function StockPage() {
             <FilterToolbar>
               <div className="min-w-0 flex-1 space-y-1">
                 <Label htmlFor="movement-search">Buscar</Label>
-                <ClearableSearchInput id="movement-search" aria-label="Buscar movimiento" placeholder="Producto, SKU o referencia" value={movementSearch} onValueChange={(value) => { setMovementSearch(value); setMovementsPage(1); }} />
+                <ClearableSearchInput id="movement-search" aria-label="Buscar movimiento" placeholder="Producto, SKU o referencia" value={movementSearch} onValueChange={(value) => { setMovementSource(null); setMovementSearch(value); setMovementsPage(1); }} />
               </div>
             </FilterToolbar>
+            {activeMovementSource ? <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-card p-3">
+              <div className="min-w-0"><p className="break-words text-sm font-medium">Movimientos · búsqueda por SKU {activeMovementSource.sku}</p><p className="text-xs text-muted-foreground">{activeMovementSource.name}. La búsqueda puede incluir otras coincidencias de texto.</p></div>
+              {activeMovementSource.fromSummary ? <Button type="button" variant="outline" size="sm" onClick={() => setTab("summary")}>Volver al resumen</Button> : null}
+            </div> : null}
             <Card className="min-w-0 border-0 bg-transparent shadow-none md:border md:border-border/70 md:bg-card">
                             <StockMovementsTable
                 onView={movement => { setStockDetail(null); setMovementDetail({ scope: preferences, movement }); }}
@@ -459,9 +378,9 @@ export default function StockPage() {
         </Tabs>
       </PageContainer>
 
-      {(detailStock || detailMovement) && <StockRecordDialog stock={detailStock} movement={detailMovement} onClose={closeDetails}
+      {(detailStock || detailMovement) && <StockRecordDialog stock={detailStock} movement={detailMovement} attention={detailStock && tab === "summary" ? summary.entries.find(entry => entry.row.item_id === detailStock.item_id) : undefined} onClose={closeDetails}
         onCreateMovement={detailStock && canEditStock ? () => startMovement(detailStock) : undefined}
-        onViewMovements={detailStock ? () => viewMovements(detailStock) : undefined}
+        onViewMovements={detailStock?.item_sku ? () => viewMovements(detailStock) : undefined}
         onViewStock={detailMovement && allStockRows.some(row => row.item_id === detailMovement.item_id) ? () => viewStock(detailMovement) : undefined} />}
       <StockMovementDialog
         open={dialogOpen && canEditStock}

@@ -8,7 +8,7 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { AppLayout } from "@/components/AppLayout";
 import { DataState } from "@/components/common/DataState";
 import { ConfirmDeleteDialog } from "@/components/common/ConfirmDeleteDialog";
-import { AmountDisplay, CountBadge, InfoBadge, MetricCard, MetricGrid, PrimaryCell, StatusBadge } from "@/components/common/VisualSystem";
+import { AmountDisplay, CategoryBadge, CountBadge, InfoBadge, MetricCard, MetricGrid, PrimaryCell, StatusBadge } from "@/components/common/VisualSystem";
 import { RowActionButton, RowActions } from "@/components/common/RowActions";
 import { DataTable } from "@/components/data-table/DataTable";
 import { DataTablePagination } from "@/components/data-table/DataTablePagination";
@@ -475,7 +475,7 @@ export default function TechniciansPage() {
                           {movement.externalInvoiceNumber ? <div className="text-xs text-muted-foreground">Factura externa {movement.externalInvoiceNumber}</div> : null}
                         </TableCell>
                         <TableCell>
-                          <StatusBadge tone={movement.documentType === "REMITO" ? "info" : "success"}>{movement.movementType === "Entrega" ? "Entrega" : "Devolución"}</StatusBadge>
+                          <CategoryBadge>{movement.movementType === "Entrega" ? "Entrega" : "Devolución"}</CategoryBadge>
                         </TableCell>
                         <TableCell>{movement.customerName}</TableCell>
                         <TableCell>

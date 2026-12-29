@@ -5,7 +5,7 @@ import { AmountDisplay, StatusBadge } from "@/components/common/VisualSystem";
 import { Button } from "@/components/ui/button";
 import { FileDown, Loader2 } from "lucide-react";
 import { businessDateFromTimestamp, formatBusinessDate } from "@/lib/formatters";
-import { QUOTE_STATUS_LABELS } from "@/features/quotes/constants";
+import { QUOTE_STATUS_LABELS, QUOTE_STATUS_TONE } from "@/features/quotes/constants";
 import type { QuoteLineRow, QuoteListRow } from "@/features/quotes/types";
 
 interface QuoteDetailDialogProps {
@@ -37,7 +37,7 @@ export function QuoteDetailDialog({ lines, quote, isLoading, isError, exporting,
       <dl className="grid gap-3 sm:grid-cols-3 rounded-md border bg-card p-3">
         <div className="min-w-0"><dt className="text-xs text-muted-foreground">Cliente</dt><dd className="break-words text-sm font-semibold">{quote.customer_name ?? quote.customers?.name ?? "Sin identificar"}</dd></div>
         <div><dt className="text-xs text-muted-foreground">Fecha</dt><dd className="text-sm font-medium">{formatBusinessDate(businessDateFromTimestamp(quote.created_at))}</dd></div>
-        <div><dt className="text-xs text-muted-foreground">Estado</dt><dd><StatusBadge tone={quote.status === "ACCEPTED" ? "success" : quote.status === "REJECTED" ? "danger" : quote.status === "SENT" ? "info" : "muted"}>{QUOTE_STATUS_LABELS[quote.status] ?? quote.status}</StatusBadge></dd></div>
+        <div><dt className="text-xs text-muted-foreground">Estado</dt><dd><StatusBadge tone={QUOTE_STATUS_TONE[quote.status] ?? "muted"}>{QUOTE_STATUS_LABELS[quote.status] ?? quote.status}</StatusBadge></dd></div>
       </dl>
       {isLoading ? <DataState variant="loading" title="Cargando líneas del presupuesto…" /> : isError ? <DataState variant="error" title="No se pudieron cargar las líneas" actionLabel="Reintentar" onAction={onRetry} /> : <LineItemsTable
         rows={lines.map((line) => ({

@@ -4,13 +4,14 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { Ban, FileText, MoreHorizontal, NotebookText, ReceiptText } from "lucide-react";
 import { DataTable } from "@/components/data-table/DataTable";
 import { DataTablePagination } from "@/components/data-table/DataTablePagination";
-import { CountBadge, MoneyCell, PrimaryCell, StatusBadge } from "@/components/common/VisualSystem";
+import { MoneyCell, PrimaryCell, StatusBadge } from "@/components/common/VisualSystem";
 import { Button } from "@/components/ui/button";
 import { RowActionButton, RowActions } from "@/components/common/RowActions";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogActionGrid, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { formatTime } from "@/lib/formatters";
+import { MovementFilterBar } from "./CashViewFilters";
+import { formatCashTime, type MovementFilters } from "../lib/view-filters";
+import { formatMoney } from "@/lib/formatters";
 import { PAYMENT_LABEL, RECEIPT_LABEL, STATUS_LABEL } from "../constants";
 import type { CashMovementRow, SituationFilter } from "../types";
 import { getClosureSituationWithClosure } from "../utils";
@@ -19,6 +20,10 @@ import { canShowCreateBillingDraftAction } from "@/features/billing/lib/draft";
 type CashSalesTabProps = {
   readOnly?: boolean;
   filteredSales: CashMovementRow[];
+  dayCount: number;
+  filteredNet: number;
+  filters: MovementFilters;
+  onFiltersChange: (filters: MovementFilters) => void;
   salesLoading: boolean;
   situationFilter: SituationFilter;
   onSituationFilterChange: (value: SituationFilter) => void;
@@ -45,7 +50,7 @@ type CashSalesTabProps = {
 
 export function CashSalesTab({
   readOnly = false,
-  filteredSales,
+  filteredSales, dayCount, filteredNet, filters, onFiltersChange,
   salesLoading,
   situationFilter,
   onSituationFilterChange,
@@ -73,19 +78,8 @@ export function CashSalesTab({
     {
       accessorKey: "sold_at",
       header: () => "Hora",
-      cell: ({ row }) => <span className="font-mono text-xs">{formatTime(row.original.sold_at)}</span>,
+      cell: ({ row }) => <span className="whitespace-nowrap font-mono text-xs">{formatCashTime(row.original.sold_at)}</span>,
       meta: { className: "w-[78px]", },
-    },
-    {
-      accessorKey: "display_amount",
-      header: () => <div className="text-right">Importe</div>,
-      cell: ({ row }) => (
-        <MoneyCell
-          value={Number(row.original.display_amount)}
-          className={row.original.display_amount < 0 ? "text-right text-destructive" : "text-right"}
-        />
-      ),
-      meta: { className: "w-[132px]", },
     },
     {
       accessorKey: "customer_name_snapshot",
@@ -99,21 +93,26 @@ export function CashSalesTab({
       accessorKey: "payment_method",
       header: () => "Pago",
       cell: ({ row }) => <span className="text-sm">{PAYMENT_LABEL[row.original.payment_method]}</span>,
-      meta: { className: "w-[150px]", },
+      meta: { className: "w-[132px]", },
     },
     {
       accessorKey: "receipt_kind",
       header: () => "Comprobante",
       cell: ({ row }) => (
         <div className="min-w-0 text-sm">
-          <p className="truncate">{RECEIPT_LABEL[row.original.receipt_kind]}</p>
-          <StatusBadge tone={row.original.status === "ANULADA" ? "danger" : "success"} className="mt-1 max-w-full">
-            {STATUS_LABEL[row.original.status]}
-          </StatusBadge>
-          {row.original.receipt_reference ? <p className="break-all font-mono text-xs text-muted-foreground">{row.original.receipt_reference}</p> : null}
+          <p>{row.original.receipt_kind==="REMITO_DEVOLUCION"?"Remito devolución":row.original.receipt_kind==="PENDIENTE"?"Sin asignar":RECEIPT_LABEL[row.original.receipt_kind]}</p>
+          {row.original.receipt_reference && row.original.receipt_reference!==RECEIPT_LABEL[row.original.receipt_kind] ? <p className="break-words font-mono text-xs text-muted-foreground">{row.original.receipt_reference}</p> : null}
         </div>
       ),
-      meta: { className: "w-[160px]", },
+      meta: { className: "w-[150px]", },
+    },
+    {
+      id: "movement_kind", header: () => "Tipo",
+      cell: ({row}) => row.original.movement_kind === "ADJUSTMENT" ? <StatusBadge tone="info">Devolución</StatusBadge> : <span>Venta</span>,
+    },
+    {
+      accessorKey: "status", header: () => "Estado",
+      cell: ({row}) => <StatusBadge tone={row.original.status === "ANULADA" ? "muted" : row.original.status === "PENDIENTE_COMPROBANTE" ? "warning" : "success"}>{STATUS_LABEL[row.original.status]}</StatusBadge>,
     },
     {
       id: "closure_situation",
@@ -121,12 +120,21 @@ export function CashSalesTab({
       cell: ({ row }) => {
         const closureSituation = getClosureSituationWithClosure(row.original, effectiveClosure);
         return (
-          <StatusBadge tone={closureSituation.label === "En caja cerrada" ? "success" : closureSituation.label === "Anulada" ? "danger" : "warning"}>
-            {closureSituation.label}
-          </StatusBadge>
+          <span className={closureSituation.label==="En caja cerrada"?"text-success text-xs":closureSituation.label==="Anulada"?"text-muted-foreground text-xs":"text-warning text-xs"}>{closureSituation.label}</span>
         );
       },
-      meta: { className: "w-[150px]", },
+      meta: { className: "w-[132px]", },
+    },
+    {
+      accessorKey: "display_amount",
+      header: () => <div className="text-right">Importe</div>,
+      cell: ({ row }) => (
+        <MoneyCell
+          value={Number(row.original.display_amount)}
+          className={row.original.display_amount < 0 ? "text-right text-destructive" : "text-right"}
+        />
+      ),
+      meta: { className: "w-[132px]", },
     },
     {
       id: "actions",
@@ -139,7 +147,7 @@ export function CashSalesTab({
           sale,
           billedSourceIds,
         });
-        const canCancel = sale.movement_kind === "SALE" && sale.status !== "ANULADA";
+        const canCancel = sale.movement_kind === "SALE" && sale.status !== "ANULADA" && canCancelSale(sale);
         return (
         <RowActions>
           <RowActionButton label="Ver detalle" tone="view" onClick={() => onOpenDetail(sale)}>
@@ -227,33 +235,15 @@ export function CashSalesTab({
 
   return (
     <Card className="min-w-0 border-border/70 shadow-none">
-      <CardHeader className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
-        <div>
-          <CardTitle>Movimientos del día</CardTitle>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <CountBadge>{totalItems} {totalItems === 1 ? "movimiento" : "movimientos"}</CountBadge>
-          <StatusBadge tone={effectiveClosure?.status === "CERRADO" ? "success" : "warning"}>
-            {effectiveClosure?.status === "CERRADO" ? "Caja cerrada" : "Pendiente de cierre"}
-          </StatusBadge>
-          <Select value={situationFilter} onValueChange={(value) => onSituationFilterChange(value as SituationFilter)}>
-            <SelectTrigger className="w-[190px]">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="TODAS">Todas</SelectItem>
-              <SelectItem value="PENDIENTE_CIERRE">Pendiente de cierre</SelectItem>
-              <SelectItem value="EN_CAJA_CERRADA">En caja cerrada</SelectItem>
-              <SelectItem value="POST_CIERRE">Venta post cierre</SelectItem>
-              <SelectItem value="ANULADA">Anuladas</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
+      <CardHeader className="gap-2 pb-3">
+        <CardTitle>Movimientos del día</CardTitle>
+        <p className="text-xs text-muted-foreground">{totalItems} visibles de {dayCount} movimientos · Importe neto visible (sin anuladas): <strong className="tabular-nums">{formatMoney(filteredNet)}</strong>. No depende de la página.</p>
       </CardHeader>
+      <MovementFilterBar filters={filters} onChange={onFiltersChange} situation={situationFilter} onSituationChange={onSituationFilterChange}/>
       <CardContent className="p-0">
       {salesLoading || filteredSales.length > 0 ? (
         <div className="min-w-0">
-          <DataTable tableId="cash-sales-list" pattern="list" mobile={{primary:"customer_name_snapshot",labels:{"sold_at":"Hora","display_amount":"Importe","payment_method":"Pago","receipt_kind":"Comprobante","closure_situation":"Situación"}}}
+          <DataTable tableId="cash-sales-list" pattern="list" mobile={{primary:"customer_name_snapshot",labels:{"sold_at":"Hora","display_amount":"Importe","payment_method":"Pago","receipt_kind":"Comprobante","closure_situation":"Situación","movement_kind":"Tipo","status":"Estado"}}}
             columns={columns}
             data={filteredSales}
             isLoading={salesLoading}
@@ -264,7 +254,7 @@ export function CashSalesTab({
         </div>
       ) : (
         <div className="rounded-2xl border border-dashed border-border/70 bg-[hsl(var(--panel))]/32 p-8 text-center">
-          <p className="text-base font-semibold text-foreground">Sin movimientos cargados</p>
+          <p className="text-base font-semibold text-foreground">{dayCount ? "No hay movimientos con estos filtros" : "Sin movimientos cargados"}</p>
         </div>
       )}
       {filteredSales.length > 0 ? (

@@ -91,7 +91,7 @@ export default function Dashboard() {
               meta={dataUpdatedAt || (isFetching && !isLoading) ? (
                 <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                   {dataUpdatedAt ? <span>Actualizado {updatedAt.format(dataUpdatedAt)}</span> : null}
-                  {isFetching && !isLoading ? <StatusBadge tone="info" announce><RefreshCw className="mr-1 h-3 w-3 animate-spin" />Actualizando</StatusBadge> : null}
+                  {isFetching && !isLoading ? <StatusBadge tone="info" announce>Actualizando</StatusBadge> : null}
                 </div>
               ) : undefined}
               actions={<Button type="button" variant="outline" size="sm" onClick={() => void refetch()} disabled={isFetching || isPeriodFetching}><RefreshCw className="mr-2 h-4 w-4" />Actualizar</Button>}

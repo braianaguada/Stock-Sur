@@ -1,3 +1,4 @@
+import { formatStockBalance } from "@/lib/stock-existence";
 import { useState, useRef } from "react";
 import { useNavigationRisk } from "@/hooks/use-navigation-risk";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -135,7 +136,7 @@ export function ItemOperationsDialog({ item, companyId, userId, canPrice, canPri
         {success && <div role="status" className="rounded-lg border p-3 text-sm">{success}</div>}
         <div className="flex flex-wrap items-start justify-between gap-2 lg:hidden">
           <div className="space-y-1 text-sm">
-            {canStock && <p><span className="text-muted-foreground">Stock: </span><strong>{stock == null ? "Sin dato" : `${stock.toLocaleString("es-AR")} ${item.unit}`}</strong></p>}
+            {canStock && <p><span className="text-muted-foreground">Stock: </span><strong>{stock == null ? "Sin datos" : `${formatStockBalance(stock)} ${item.unit}`}</strong></p>}
             {canPrice && <p><span className="text-muted-foreground">Costo base: </span><strong>{prices.isLoading ? "Consultando…" : prices.isError ? "Sin verificar" : money(currentCost)}</strong></p>}
           </div>
           {(canPrice || canStock) && <Button variant="outline" className="min-h-11" onClick={() => operationsRef.current?.scrollIntoView({ block: "start" })}>Ver operaciones</Button>}
@@ -181,7 +182,7 @@ export function ItemOperationsDialog({ item, companyId, userId, canPrice, canPri
           </>}
         </section>
         <section className="space-y-3 border-t pt-4">
-          <div className="flex flex-wrap justify-between gap-2"><h3 className="text-lg font-semibold">Stock y movimientos</h3>{canStock && <span className="text-sm">Stock en catálogo: {stock == null ? "sin dato" : `${stock.toLocaleString("es-AR")} ${item.unit}`}</span>}</div>
+          <div className="flex flex-wrap justify-between gap-2"><h3 className="text-lg font-semibold">Stock y movimientos</h3>{canStock && <span className="text-sm">Stock en catálogo: {stock == null ? "Sin datos" : `${formatStockBalance(stock)} ${item.unit}`}</span>}</div>
           {!canStock ? <p className="text-sm text-muted-foreground">Sin permiso para consultar stock.</p> : <>
             {canStockEdit && item.is_active && <div className="flex flex-wrap items-end gap-3 rounded-lg border p-3">
               <div className="space-y-1"><Label htmlFor="item-entry-quantity">Cantidad de entrada ({item.unit})</Label><Input id="item-entry-quantity" type="number" min={0} step={normalizeSaleUnit(item.unit) === "un" ? 1 : "any"} value={quantity} disabled={busy || !!attempt} onChange={e => setQuantity(e.target.value)} /></div>

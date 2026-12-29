@@ -8,6 +8,7 @@ export interface StockInsight {
   itemName: string;
   tone: StockInsightTone;
   kind:
+    | "STOCK_NEGATIVE"
     | "STOCKOUT"
     | "LOW_COVERAGE"
     | "DEMAND_SPIKE"
@@ -87,27 +88,21 @@ function buildDormantInsight(row: StockRow): StockInsight | null {
   };
 }
 
-function buildNoSignalInsight(row: StockRow): StockInsight | null {
-  if (row.health !== "GRAY" || row.total !== 0 || hasDemandSignal(row)) return null;
-
-  return {
-    id: `no-signal-${row.item_id}`,
-    itemId: row.item_id,
-    itemName: row.item_name,
-    tone: "GRAY",
-    kind: "NO_SIGNAL",
-    priority: 24,
-    title: `${stockItemLabel(row)} todavía no tiene señal suficiente`,
-    detail: detailWithItemContext(row, "No hay stock ni consumo histórico útil para estimar cobertura o riesgo."),
-    suggestedAction: "Esperar mas movimientos o cargar una estimacion manual de demanda si el item es importante.",
-  };
-}
-
 export function buildStockInsights(rows: StockRow[]): StockInsight[] {
   const insights: StockInsight[] = [];
 
   rows.forEach((row) => {
-    if (row.total <= 0) {
+    if (row.total < 0) {
+      insights.push({
+        id: `negative-${row.item_id}`, itemId: row.item_id, itemName: row.item_name,
+        tone: "RED", kind: "STOCK_NEGATIVE", priority: 110,
+        title: `${stockItemLabel(row)} con stock negativo`,
+        detail: detailWithItemContext(row, `Saldo actual: ${row.total.toLocaleString("es-AR")} ${row.item_unit}. La cobertura no aplica.`),
+        suggestedAction: "Verificar movimientos, referencias y conteo físico antes de registrar un ajuste. El stock negativo por sí solo no indica que haya que comprar.",
+      });
+      return;
+    }
+    if (row.total === 0) {
       if (!hasDemandSignal(row)) return;
 
       insights.push({
@@ -187,8 +182,6 @@ export function buildStockInsights(rows: StockRow[]): StockInsight[] {
     const dormant = buildDormantInsight(row);
     if (dormant) insights.push(dormant);
 
-    const noSignal = buildNoSignalInsight(row);
-    if (noSignal) insights.push(noSignal);
   });
 
   return insights.sort((left, right) => {
@@ -214,6 +207,8 @@ export function countStockInsightTones(insights: StockInsight[]) {
 
 export function getStockInsightKindLabel(kind: StockInsight["kind"]) {
   switch (kind) {
+    case "STOCK_NEGATIVE":
+      return "Stock negativo";
     case "STOCKOUT":
       return "Sin stock";
     case "LOW_COVERAGE":
@@ -225,7 +220,7 @@ export function getStockInsightKindLabel(kind: StockInsight["kind"]) {
     case "DORMANT_STOCK":
       return "Stock inmovilizado";
     case "NO_SIGNAL":
-      return "Sin senal";
+      return "Sin señal";
     default:
       return kind;
   }

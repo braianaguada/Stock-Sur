@@ -1,10 +1,11 @@
-import { CategoryBadge, InfoBadge } from "@/components/common/VisualSystem";
+import { AmountDisplay, CategoryBadge, InfoBadge, StatusBadge } from "@/components/common/VisualSystem";
+import { DataState } from "@/components/common/DataState";
 import { Button } from "@/components/ui/button";
 import { LineItemsTable } from "@/components/common/LineItemsTable";
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { EntityDialog } from "@/components/common/EntityDialog";
 import { currency, formatBusinessDate, formatDocumentNumber, formatTimestampDate, formatTimestampTime } from "@/lib/formatters";
 import { getCustomerDisplayName } from "@/features/documents/utils";
-import { DOC_STATUS_LABEL, PAYMENT_LABEL, RECEIPT_LABEL } from "../constants";
+import { DOC_STATUS_LABEL, PAYMENT_LABEL, RECEIPT_LABEL, STATUS_LABEL } from "../constants";
 import type { CashMovementRow, DocumentEventQuickRow, DocumentLineQuickRow, DocumentQuickRow } from "../types";
 import { describeDocumentEvent } from "../utils";
 
@@ -25,36 +26,47 @@ type CashDocumentPreviewDialogProps = {
   onAssignReceipt: (sale: CashMovementRow) => void;
   onCancelSale: (saleId: string) => void;
   cancelPending: boolean;
+  readOnly?: boolean;
+  loading?: boolean;
+  error?: unknown;
+  onRetry?: ()=>void;
 };
 
 export function CashDocumentPreviewDialog(props: CashDocumentPreviewDialogProps) {
-  const { open, onOpenChange, detailSale, linkedDocument, linkedDocumentLines, linkedDocumentEvents, companyBrand, canAttachReceipt, canCancelSale, onAssignReceipt, onCancelSale, cancelPending } = props;
+  const { open, onOpenChange, detailSale, linkedDocument, linkedDocumentLines, linkedDocumentEvents, companyBrand, canAttachReceipt, canCancelSale, onAssignReceipt, onCancelSale, cancelPending,readOnly,loading,error,onRetry } = props;
   const isReturnDocument = linkedDocument?.doc_type === "REMITO_DEVOLUCION";
   const documentLabel = isReturnDocument ? "Remito devolucion" : "Remito";
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent aria-describedby={undefined} className="flex flex-col h-[min(92vh,920px)] max-w-[min(97vw,1520px)] overflow-hidden border-border/60 bg-background/95 shadow-2xl backdrop-blur-xl">
-        <DialogHeader className="shrink-0">
-          <DialogTitle className="text-xl font-semibold tracking-tight text-foreground/90">Vista previa del documento</DialogTitle>
-        </DialogHeader>
-
-        {detailSale && linkedDocument ? (
-          <div className="grid gap-4 rounded-2xl border border-border/60 bg-card/80 p-4 shadow-sm md:grid-cols-4">
-            <div><p className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground">Cliente</p><p className="mt-1 font-semibold">{detailSale.customer_name_snapshot ?? "Consumidor final"}</p></div>
+    <EntityDialog open={open} onOpenChange={onOpenChange} title="Detalle del movimiento" description="Información del movimiento de Caja y su documento asociado, si existe." mobileFullScreen focusHeading contentClassName="sm:max-w-6xl" footer={        <>
+          {!readOnly && detailSale && canAttachReceipt(detailSale) ? (
+            <Button variant="default" className="shadow-sm" onClick={() => { onOpenChange(false); onAssignReceipt(detailSale); }}>
+              Asignar comprobante
+            </Button>
+          ) : null}
+          {!readOnly && detailSale && detailSale.status !== "ANULADA" && canCancelSale(detailSale) ? (
+            <Button variant="ghost" className="text-destructive" onClick={() => {onOpenChange(false);onCancelSale(detailSale.id);}} disabled={cancelPending || !canCancelSale(detailSale)}>
+              Anular
+            </Button>
+          ) : null}
+          <Button variant="outline" onClick={() => onOpenChange(false)}>Volver a movimientos</Button>
+        </>}>
+        {detailSale ? (
+          <div className="grid grid-cols-2 gap-3 rounded-lg border border-border/60 bg-card p-3 sm:grid-cols-4 shrink-0">
+            <div><p className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground">Cliente</p><p className="mt-1 break-words font-semibold">{detailSale.customer_name_snapshot ?? "Consumidor final"}</p><p className="text-xs text-muted-foreground">{formatBusinessDate(detailSale.business_date)} · {formatTimestampTime(detailSale.sold_at)}</p></div>
             <div><p className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground">Pago</p><p className="mt-1 font-semibold">{PAYMENT_LABEL[detailSale.payment_method]}</p></div>
-            <div><p className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground">Comprobante</p><p className="mt-1 font-semibold">{detailSale.receipt_reference ?? RECEIPT_LABEL[detailSale.receipt_kind]}</p></div>
-            <div><p className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground">Importe</p><p className={`mt-1 font-semibold ${detailSale.display_amount < 0 ? "text-destructive" : ""}`}>{currency.format(Number(detailSale.display_amount))}</p></div>
+            <div><p className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground">Comprobante</p><p className="mt-1 break-all font-semibold">{detailSale.receipt_reference ?? RECEIPT_LABEL[detailSale.receipt_kind]}</p><StatusBadge tone={detailSale.status==="ANULADA"?"muted":detailSale.status==="PENDIENTE_COMPROBANTE"?"warning":"success"}>{STATUS_LABEL[detailSale.status]}</StatusBadge></div>
+            <div><p className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground">Importe</p><AmountDisplay value={Number(detailSale.display_amount)} size="md" allowHorizontalScroll className={detailSale.display_amount<0?"text-destructive":undefined}/></div>
           </div>
         ) : null}
 
-        <div className="grid flex-1 min-h-0 gap-4 2xl:grid-cols-[minmax(0,1.95fr)_minmax(380px,460px)]">
-          {linkedDocument ? (
+        <div className="mt-4 grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1.8fr)_minmax(260px,1fr)]">
+          {loading ? <DataState variant="loading" title="Consultando documento asociado"/> : error ? <DataState variant="error" title="No se pudo verificar el documento completo" actionLabel="Reintentar" onAction={onRetry}/> : linkedDocument ? (
             <>
-              <div className="min-h-0 min-w-0 overflow-y-auto pr-1 pb-2 [scrollbar-gutter:stable]">
+              <div className="min-w-0 space-y-3">
                 <div className="space-y-4">
                   <section className="overflow-hidden rounded-2xl border border-border/60 bg-card/90 shadow-sm">
-                  <div className="h-1 w-full bg-gradient-to-r from-primary/80 via-primary/35 to-transparent" />
+                  <div className="h-0.5 w-full bg-primary/60" />
                   <div className="border-b border-border/60 px-5 py-4 sm:px-6">
                       <div className="flex flex-wrap items-center justify-between gap-4">
                         <div className="min-w-0">
@@ -63,13 +75,13 @@ export function CashDocumentPreviewDialog(props: CashDocumentPreviewDialogProps)
                             {companyBrand.logoUrl ? (
                               <img src={companyBrand.logoUrl} alt={companyBrand.appName} className="h-11 w-auto max-w-[180px] object-contain" />
                             ) : (
-                              <p className="text-2xl font-semibold tracking-tight text-foreground">{companyBrand.appName}</p>
+                              <p className="text-lg font-semibold tracking-tight text-foreground">{companyBrand.appName}</p>
                             )}
                             <span className="h-8 w-px bg-border/70" />
                             <p className="text-xs uppercase tracking-[0.24em] text-muted-foreground">{companyBrand.documentTagline ?? "Documentacion comercial"}</p>
                           </div>
                         </div>
-                        <div className="min-w-[180px] border-l border-border/60 pl-4 text-right">
+                        <div className="min-w-0 sm:min-w-[180px] sm:border-l sm:border-border/60 sm:pl-4 sm:text-right">
                           <p className="text-[10px] uppercase tracking-[0.24em] text-muted-foreground">Documento</p>
                           <p className="mt-1 text-lg font-semibold text-foreground">{documentLabel}</p>
                           <p className="mt-2 font-mono text-sm text-foreground/80">{formatDocumentNumber(linkedDocument.point_of_sale, linkedDocument.document_number)}</p>
@@ -126,13 +138,13 @@ export function CashDocumentPreviewDialog(props: CashDocumentPreviewDialogProps)
                       {detailSale.notes ? (
                         <div className="rounded-xl border border-border/60 bg-background/80 px-4 py-3">
                           <p className="text-xs uppercase tracking-[0.18em] text-muted-foreground font-semibold">Observaciones</p>
-                          <p className="mt-2 line-clamp-2 whitespace-pre-wrap break-words text-sm leading-6 text-foreground/85">{detailSale.notes}</p>
+                          <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-6 text-foreground/85">{detailSale.notes}</p>
                         </div>
                       ) : null}
                       {linkedDocument.notes ? (
                         <div className="rounded-xl border border-border/60 bg-background/80 px-4 py-3">
                           <p className="text-xs uppercase tracking-[0.18em] text-muted-foreground font-semibold">Notas</p>
-                          <p className="mt-2 line-clamp-2 whitespace-pre-wrap break-words text-sm leading-6 text-foreground/85">{linkedDocument.notes}</p>
+                          <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-6 text-foreground/85">{linkedDocument.notes}</p>
                         </div>
                       ) : null}
                       <div className="overflow-hidden rounded-xl border border-border/60 bg-background">
@@ -155,9 +167,9 @@ export function CashDocumentPreviewDialog(props: CashDocumentPreviewDialogProps)
                 </div>
               </div>
 
-              <aside className="min-h-0 overflow-y-auto pr-1 pb-2 [scrollbar-gutter:stable] 2xl:min-w-[380px]">
+              <aside className="min-w-0">
                 <section className="rounded-2xl border border-border/60 bg-card/90 p-5 shadow-sm">
-                  <p className="text-[10px] uppercase tracking-[0.24em] text-muted-foreground font-semibold">Historial</p>
+                  <p className="text-[10px] uppercase tracking-[0.24em] text-muted-foreground font-semibold">Historial del documento</p>
                   <p className="mt-1 text-sm text-muted-foreground">Trazabilidad del movimiento y del documento.</p>
 
                   {linkedDocumentEvents.length === 0 ? (
@@ -210,25 +222,11 @@ export function CashDocumentPreviewDialog(props: CashDocumentPreviewDialogProps)
             <div className="rounded-2xl border border-dashed border-border/60 bg-card/60 p-6 text-sm text-muted-foreground">
               {detailSale?.status === "ANULADA"
                 ? "Movimiento anulado: no hay documento asociado visible."
-                : "No hay documento interno para previsualizar. Si fue facturada por afuera del sistema, arriba queda visible la referencia cargada."}
+                : "No hay documento interno para previsualizar. La referencia cargada y los datos de Caja se muestran arriba."}
             </div>
           )}
         </div>
 
-        <DialogFooter className="gap-2">
-          {detailSale && canAttachReceipt(detailSale) ? (
-            <Button variant="default" className="shadow-sm" onClick={() => { onOpenChange(false); onAssignReceipt(detailSale); }}>
-              Asignar comprobante
-            </Button>
-          ) : null}
-          {detailSale && detailSale.status !== "ANULADA" ? (
-            <Button variant="ghost" className="text-destructive" onClick={() => onCancelSale(detailSale.id)} disabled={cancelPending || !canCancelSale(detailSale)}>
-              Anular
-            </Button>
-          ) : null}
-          <Button variant="outline" onClick={() => onOpenChange(false)}>Cerrar</Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    </EntityDialog>
   );
 }

@@ -188,7 +188,7 @@ export function useStockPage({ movementsEnabled = false, movementsPage = 1, move
     [availableItems, selectedItem],
   );
 
-  const { data: allStockRows = [], isLoading: loadingStock, error: stockError, refetch: retryStock } = useQuery({
+  const { data: allStockRows = [], isLoading: loadingStock, isFetching: refreshingStock, error: stockError, refetch: retryStock } = useQuery({
     queryKey: queryKeys.stock.current(currentCompany?.id ?? null, ""),
     enabled: Boolean(currentCompany),
     queryFn: async () => {
@@ -316,6 +316,7 @@ export function useStockPage({ movementsEnabled = false, movementsPage = 1, move
     allStockRows,
     stockRows,
     loadingStock,
+    refreshingStock,
     movementTotal: movementPage?.total ?? 0,
     movementPage: movementPage?.page ?? 1,
     stockError,

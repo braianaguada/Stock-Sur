@@ -94,9 +94,9 @@ export function BasePricesTable({
     {
       id: "stock",
       header: () => "Stock",
-      cell: ({ row }) => <StockBadge total={stockByItemId?.get(row.original.item_id)} />,
+      cell: ({ row }) => <StockBadge total={stockByItemId?.get(row.original.item_id)} unit={row.original.unit} />,
       meta: {
-        className: "whitespace-nowrap",
+        className: "min-w-[9.5rem]",
       },
     },
     {
@@ -199,7 +199,7 @@ export function BasePricesTable({
 
   return (
     <>
-      <DataTable tableId="base-price-list" pattern="ledger" mobile={{primary:"name",labels:{sku:"SKU",stock:"Stock",attributes:"Atributos",brand:"Marca",model:"Modelo",category:"Categoría",previous_base_cost:"Costo anterior",base_cost:"Costo base",cost_variation_pct:"Variación",updated_by:"Usuario",updated_at:"Última actualización"},wide:["attributes","base_cost"]}}
+      <DataTable tableId="base-price-list" pattern="ledger" mobile={{primary:"name",labels:{sku:"SKU",stock:"Stock",attributes:"Atributos",brand:"Marca",model:"Modelo",category:"Categoría",previous_base_cost:"Costo anterior",base_cost:"Costo base",cost_variation_pct:"Variación",updated_by:"Usuario",updated_at:"Última actualización"},wide:["stock","attributes","base_cost"]}}
         isLoading={isLoading} errorMessage={errorMessage} onRetry={onRetry}
           columns={columns}
           data={rows}
@@ -210,7 +210,7 @@ export function BasePricesTable({
       />
       <EntityDialog open={Boolean(editingRow)} onOpenChange={open => { if (!open) guard.requestClose(); }} title={editing ? "Cambiar costo base" : "Detalle del costo"} description={editingRow ? `${editingRow.sku ?? "Sin SKU"} · ${editingRow.name}` : undefined} busy={busy} focusHeading contentClassName="sm:max-w-lg" footer={<><Button type="button" variant="outline" disabled={busy} onClick={guard.requestClose}>{editing ? "Cancelar" : "Cerrar"}</Button>{editing ? <Button data-ux-control="prices.cost" type="button" onClick={() => void saveBaseCost()} disabled={busy || parsedCost === null || !canEdit}>{busy ? "Guardando…" : "Guardar"}</Button> : canEdit ? <Button type="button" onClick={() => setEditing(true)}><Pencil className="mr-2 h-4 w-4" /> Cambiar costo base</Button> : null}</>}>
         {editingRow && <div className="space-y-4">
-          <div className="grid grid-cols-2 gap-3 rounded-md border bg-muted/20 p-3"><div><p className="text-xs text-muted-foreground">Costo actual</p><MoneyCell className="text-left text-base" value={editingRow.base_cost}/></div><div><p className="text-xs text-muted-foreground">Costo anterior</p>{editingRow.previous_base_cost == null ? <p className="text-sm">Sin datos</p> : <MoneyCell className="text-left" value={editingRow.previous_base_cost}/>}</div><div><p className="text-xs text-muted-foreground">Variación</p><p className="text-sm tabular-nums">{formatPercentDelta(editingRow.cost_variation_pct)}</p></div><div><p className="text-xs text-muted-foreground">Existencia</p><StockBadge total={stockByItemId?.get(editingRow.item_id)}/></div></div>
+          <div className="grid grid-cols-2 gap-3 rounded-md border bg-muted/20 p-3"><div><p className="text-xs text-muted-foreground">Costo actual</p><MoneyCell className="text-left text-base" value={editingRow.base_cost}/></div><div><p className="text-xs text-muted-foreground">Costo anterior</p>{editingRow.previous_base_cost == null ? <p className="text-sm">Sin datos</p> : <MoneyCell className="text-left" value={editingRow.previous_base_cost}/>}</div><div><p className="text-xs text-muted-foreground">Variación</p><p className="text-sm tabular-nums">{formatPercentDelta(editingRow.cost_variation_pct)}</p></div><div><p className="text-xs text-muted-foreground">Existencia</p><StockBadge total={stockByItemId?.get(editingRow.item_id)} unit={editingRow.unit}/></div></div>
           {editing ? <>
             <div className="space-y-2"><Label htmlFor="base-cost-draft">Nuevo costo</Label><Input id="base-cost-draft" type="number" min={0} step="any" value={baseCostDraft} disabled={busy} onChange={event => { setBaseCostDraft(event.target.value); setSaveError(false); }} onKeyDown={event => { if (event.key === "Enter") { event.preventDefault(); void saveBaseCost(); } }} /></div>
             {parsedCost !== null && <div className="rounded-md border p-3"><p className="text-xs text-muted-foreground">Diferencia respecto del costo actual</p><MoneyCell value={parsedCost - editingRow.base_cost} className="text-left" /><p className="mt-1 text-xs text-muted-foreground">Las listas pueden quedar pendientes de recálculo. Los precios personalizados no se editan desde este cambio.</p></div>}

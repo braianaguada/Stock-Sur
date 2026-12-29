@@ -54,9 +54,9 @@ export function PriceListProductsTable({ rows, isLoading, errorMessage, onRetry,
     {
       id: "stock",
       header: () => "Stock",
-      cell: ({ row }) => <StockBadge total={stockByItemId?.get(row.original.item_id)} />,
+      cell: ({ row }) => <StockBadge total={stockByItemId?.get(row.original.item_id)} unit={row.original.unit} />,
       meta: {
-        className: "whitespace-nowrap",
+        className: "min-w-[9.5rem]",
       },
     },
     {
@@ -149,7 +149,7 @@ export function PriceListProductsTable({ rows, isLoading, errorMessage, onRetry,
       accessorKey: "needs_recalculation",
       header: () => "Estado",
       cell: ({ row }) => (
-        <StatusBadge tone={row.original.needs_recalculation ? "danger" : "success"}>
+        <StatusBadge tone={row.original.needs_recalculation ? "warning" : "success"}>
           {row.original.needs_recalculation ? "Pendiente" : "Actualizado"}
         </StatusBadge>
       ),
@@ -174,7 +174,7 @@ export function PriceListProductsTable({ rows, isLoading, errorMessage, onRetry,
   ], [freightPct, canEdit, onViewProduct, onEditProductOverride, priceRoundingConfig, showAttributesInline, stockByItemId, taxPct]);
 
   return (
-    <DataTable tableId="price-list-products" pattern="ledger" mobile={{primary:"name",labels:{sku:"SKU",stock:"Stock",attributes:"Atributos",calculated_price:"Precio operativo",price_source:"Tipo de precio",estimated_margin:"Margen bruto",needs_recalculation:"Estado"},wide:["attributes","calculated_price"]}}
+    <DataTable tableId="price-list-products" pattern="ledger" mobile={{primary:"name",labels:{sku:"SKU",stock:"Stock",attributes:"Atributos",calculated_price:"Precio operativo",price_source:"Tipo de precio",estimated_margin:"Margen bruto",needs_recalculation:"Estado"},wide:["stock","attributes","calculated_price"]}}
         isLoading={isLoading} errorMessage={errorMessage} onRetry={onRetry}
         columns={columns}
         data={rows}

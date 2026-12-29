@@ -1,3 +1,4 @@
+import { StatusBadge } from "@/components/common/VisualSystem";
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation, useNavigate } from "react-router-dom";
@@ -352,7 +353,7 @@ export function AppSidebar({ showOperations = true }: { showOperations?: boolean
               ) : currentCompany ? (
                 <div className="min-w-0 flex-1 line-clamp-2 break-words text-xs font-medium leading-4 sm:max-w-[180px] sm:text-sm lg:flex-none" title={currentCompany.name}>{currentCompany.name}</div>
               ) : (
-                <span className="min-w-0 rounded-md border border-destructive/25 bg-destructive/10 px-2 py-1 text-xs font-medium text-destructive">Sin empresa activa</span>
+                <StatusBadge tone="danger">Sin empresa activa</StatusBadge>
               )}
               {showOperations ? <GlobalQuickPriceConsultation placement="header" /> : null}
               {showOperations ? <OperationalNotificationCenter /> : null}

@@ -1,13 +1,16 @@
 import { CashDailyExport } from "@/features/cash/components/CashDailyExport";
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { validatedCashBusinessDate } from "@/features/cash/lib/cashBusinessDateFilter";
 import { AppLayout } from "@/components/AppLayout";
 import { DataState } from "@/components/common/DataState";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { CompanyAccessNotice } from "@/components/common/CompanyAccessNotice";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { EntityDialog } from "@/components/common/EntityDialog";
+import { ConfirmDeleteDialog } from "@/components/common/ConfirmDeleteDialog";
+import { useDialogDiscardGuard } from "@/hooks/use-dialog-discard-guard";
+import { EMPTY_MOVEMENT_FILTERS, EMPTY_HISTORY_FILTERS, filterCashMovements, filterCashHistory, summarizeVisibleMovements } from "@/features/cash/lib/view-filters";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -19,10 +22,10 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useCompanyBrand } from "@/contexts/company-brand-context";
 import { usePaginationSlice } from "@/hooks/use-pagination-slice";
 import { getErrorMessage } from "@/lib/errors";
-import { canCreateBilling } from "@/lib/permissions";
+import { canCreateBilling, canViewSettlements } from "@/lib/permissions";
 import { openPrintWindow } from "@/lib/print";
-import { currentTimeInBuenosAires, formatBusinessDate, formatMoney, todayBusinessDateInputValue } from "@/lib/formatters";
-import { AlertTriangle, ArrowLeft, History, Plus } from "lucide-react";
+import { currentTimeInBuenosAires, formatBusinessDate, formatDateTime, formatMoney, todayBusinessDateInputValue } from "@/lib/formatters";
+import { AlertTriangle, Plus } from "lucide-react";
 import { CashClosureTab } from "@/features/cash/components/CashClosureTab";
 import { CashExpensesTab } from "@/features/cash/components/CashExpensesTab";
 import { CashHistoryTab } from "@/features/cash/components/CashHistoryTab";
@@ -98,15 +101,18 @@ export default function CashPage() {
   const [params, setParams] = useSearchParams();
   const requestedDate = validatedCashBusinessDate(params.get("date"));
   const readOnly = params.get("view") === "1";
+  const rawTab = params.get("tab");
+  const requestedTab = rawTab === "expenses" || rawTab === "history" || (!readOnly && rawTab === "closure") ? rawTab : "day";
   const key = [currentCompany?.id, user?.id, actorUser?.id, impersonationMeta?.impersonationId, requestedDate ?? todayBusinessDateInputValue(), readOnly].join(":");
-  return <CashWorkspace key={key} requestedDate={requestedDate} readOnly={readOnly} onDateChange={(date) => {
+  return <CashWorkspace key={key} requestedDate={requestedDate} readOnly={readOnly} tab={requestedTab} setTab={(tab) => { const next = new URLSearchParams(params); next.set("tab",tab); setParams(next,{replace:true}); }} onDateChange={(date) => {
     const next = new URLSearchParams(params);
     next.set("date", date);
     setParams(next, { replace: true });
   }} />;
 }
 
-function CashWorkspace({ requestedDate, readOnly, onDateChange }: { requestedDate: string | null; readOnly: boolean; onDateChange: (date: string) => void }) {
+function CashWorkspace({ requestedDate, readOnly, tab, setTab, onDateChange }: { requestedDate: string | null; readOnly: boolean; tab: string; setTab:(tab:string)=>void; onDateChange: (date: string) => void }) {
+  const navigate = useNavigate();
   const PAGE_SIZE_OPTIONS = [10, 50, 100, 200] as const;
   const { roles, currentCompany, companyRoleCodes, companyPermissionCodes } = useAuth();
   const canCash = (permission: string) => !readOnly && (roles.includes("superadmin") || roles.includes("admin") || companyPermissionCodes?.includes(permission) || false);
@@ -142,15 +148,15 @@ function CashWorkspace({ requestedDate, readOnly, onDateChange }: { requestedDat
     receiptReference: "",
     notes: "",
   });
-  const [tab, setTab] = useState("day");
+  const [saleOpen,setSaleOpen] = useState(false);
+  const [movementFilters,setMovementFilters] = useState(EMPTY_MOVEMENT_FILTERS);
+  const [historyFilters,setHistoryFilters] = useState(EMPTY_HISTORY_FILTERS);
   const [expenseOpen, setExpenseOpen] = useState(false);
   const [confirmation, setConfirmation] = useState<CashConfirmation | null>(null);
-  const [secondaryView, setSecondaryView] = useState<"history" | null>(null);
   const [salesPage, setSalesPage] = useState(1);
-  const [salesPageSize, setSalesPageSize] = useState<(typeof PAGE_SIZE_OPTIONS)[number]>(50);
+  const [salesPageSize, setSalesPageSize] = useState<(typeof PAGE_SIZE_OPTIONS)[number]>(10);
   const [historyPage, setHistoryPage] = useState(1);
   const [historyPageSize, setHistoryPageSize] = useState<(typeof PAGE_SIZE_OPTIONS)[number]>(10);
-  const saleFormRef = useRef<HTMLDivElement | null>(null);
   const autoCloseTriggeredRef = useRef<string | null>(null);
 
   const {
@@ -172,13 +178,17 @@ function CashWorkspace({ requestedDate, readOnly, onDateChange }: { requestedDat
     historyLoading,
     previewError,
     previewLoading,
+    retryClosurePreview,
     retryCashData,
     linkedDocument,
     linkedDocumentLines,
     linkedDocumentEvents,
+    linkedDetailLoading, linkedDetailError, retryLinkedDetail,
     closuresHistory,
     selectedClosureMovementsForPreview,
     summary,
+    cashMovements,
+    daySummary,
     pendingSales,
     effectiveClosure,
     hasClosedClosureForDay,
@@ -192,7 +202,7 @@ function CashWorkspace({ requestedDate, readOnly, onDateChange }: { requestedDat
     refreshCash,
   } = useCashData({
     businessDate,
-    readOnly,
+    readOnly: readOnly || tab === "history",
     detailDocumentId: detailSale?.status === "ANULADA" ? null : detailSale?.document_id ?? null,
     detailReceiptReference: detailSale?.status === "ANULADA" ? null : detailSale?.receipt_reference ?? null,
     selectedClosureId,
@@ -242,7 +252,7 @@ function CashWorkspace({ requestedDate, readOnly, onDateChange }: { requestedDat
 
   useEffect(() => {
     setHistoryPage(1);
-  }, [closuresHistory.length, historyPageSize]);
+  }, [closuresHistory.length, historyPageSize, historyFilters]);
 
   useEffect(() => {
     setExpenseForm((current) => ({ ...current, businessDate }));
@@ -250,7 +260,7 @@ function CashWorkspace({ requestedDate, readOnly, onDateChange }: { requestedDat
 
   useEffect(() => {
     setSalesPage(1);
-  }, [businessDate, situationFilter, filteredSales.length, salesPageSize]);
+  }, [businessDate, situationFilter, filteredSales.length, salesPageSize, movementFilters]);
 
   const resetSaleForm = () => {
     setPaymentMethod("EFECTIVO_REMITO");
@@ -300,13 +310,14 @@ function CashWorkspace({ requestedDate, readOnly, onDateChange }: { requestedDat
     closeNotes,
     refreshCash,
     toast,
-    onCreateSaleSuccess: resetSaleForm,
+    onCreateSaleSuccess: () => { resetSaleForm(); setSaleOpen(false); },
     onCreateExpenseSuccess: () => { resetExpenseForm(); setExpenseOpen(false); },
     onAttachReceiptSuccess: resetPendingReceiptForm,
   });
 
+  const saleGuard = useDialogDiscardGuard({open:saleOpen,snapshot:JSON.stringify([paymentMethod,receiptKind,selectedRemitoId,receiptReference,notes]),busy:createSaleMutation.isPending,onClose:()=>{resetSaleForm();setSaleOpen(false);}});
   useEffect(() => {
-    if (!currentCompany || !canCloseCashAction) return;
+    if (!currentCompany || !canCloseCashAction || tab === "history") return;
     if (!closure || closure.status !== "ABIERTO" || closureError || cashDataLoading || cashDataFetching || closeClosureMutation.isPending) return;
     const { hour: currentHour, minute: currentMinute } = currentTimeInBuenosAires();
     const result = shouldAutoCloseCashClosure({
@@ -328,7 +339,7 @@ function CashWorkspace({ requestedDate, readOnly, onDateChange }: { requestedDat
       countedTransferTotal: Number(closure.expected_transfer_sales_total ?? 0),
       notes: "Cierre automatico por hora maxima configurada",
     });
-  }, [businessDate, closure, closeClosureMutation, companySettings.auto_close_cash_enabled, companySettings.auto_close_cash_time, currentCompany, closureError, cashDataLoading, cashDataFetching, canCloseCashAction]);
+  }, [businessDate, closure, closeClosureMutation, companySettings.auto_close_cash_enabled, companySettings.auto_close_cash_time, currentCompany, closureError, cashDataLoading, cashDataFetching, canCloseCashAction, tab]);
 
   const formatCashOptionCustomer = (remito: (typeof availableRemitos)[number]) => {
     const recipient = resolveDocumentRecipient(remito);
@@ -380,13 +391,17 @@ function CashWorkspace({ requestedDate, readOnly, onDateChange }: { requestedDat
       setSelectedRemitoId("__none__");
     }
   }, [filteredReceiptOptions, selectedRemitoId]);
+  const visibleHistory = filterCashHistory(closuresHistory,historyFilters);
+  const visibleMovements = filterCashMovements(filteredSales,movementFilters);
+  const fullDayMovements = cashMovements ?? filteredSales;
+  const visibleMovementSummary = summarizeVisibleMovements(visibleMovements);
   const historyPagination = usePaginationSlice({
-    items: closuresHistory,
+    items: visibleHistory,
     page: historyPage,
     pageSize: historyPageSize,
   });
   const salesPagination = usePaginationSlice({
-    items: filteredSales,
+    items: visibleMovements,
     page: salesPage,
     pageSize: salesPageSize,
   });
@@ -395,8 +410,8 @@ function CashWorkspace({ requestedDate, readOnly, onDateChange }: { requestedDat
   const canCreateExpense = (canCash("cash.create") || canCash("cash.edit"));
   const canCreateBillingDraft = !readOnly && canCreateBilling(roles, { companyRoleCodes, companyPermissionCodes });
   const canCancelSale = (sale: CashMovementRow) =>
-    sale.movement_kind === "SALE" && canCash("cash.cancel") && !sale.closure_id;
-  const canCancelExpense = (expense: CashExpenseRow) => canCash("cash.cancel") && !expense.closure_id;
+    sale.movement_kind === "SALE" && sale.status !== "ANULADA" && canCash("cash.cancel") && !sale.closure_id;
+  const canCancelExpense = (expense: CashExpenseRow) => canCash("cash.cancel") && !expense.cancelled_at && !expense.closure_id;
   const canAttachReceipt = (sale: CashMovementRow) =>
     sale.movement_kind === "SALE" && canCash("cash.edit") && sale.status === "PENDIENTE_COMPROBANTE";
 
@@ -475,7 +490,7 @@ function CashWorkspace({ requestedDate, readOnly, onDateChange }: { requestedDat
   };
 
   const cashError = closureError || salesError || expensesError || remitosError || customersError;
-  const operationUnavailable = readOnly || Boolean(cashError || cashDataLoading || cashDataFetching);
+  const operationUnavailable = readOnly || tab === "history" || Boolean(cashError || cashDataLoading || cashDataFetching);
   const requestCancelSale = (saleId: string) => {
     const sale = filteredSales.find((row) => row.id === saleId) ?? (detailSale?.id === saleId ? detailSale : null);
     if (!currentCompany || !sale || !canCancelSale(sale) || operationUnavailable) return;
@@ -575,57 +590,43 @@ function CashWorkspace({ requestedDate, readOnly, onDateChange }: { requestedDat
               </div>
             </>
           )}
-          tabs={secondaryView ? undefined : [
+          tabs={[
             { value: "day", label: "Movimientos" },
             { value: "expenses", label: "Gastos" },
             ...(!readOnly ? [{ value: "closure", label: "Cierre" }] : []),
+            { value: "history", label: "Historial" },
           ]}
-          activeTab={secondaryView ? undefined : tab}
-          onTabChange={(value) => {
-            setSecondaryView(null);
-            setTab(value);
-          }}
-          actions={(
-            <>
-              {currentCompany && <CashDailyExport key={currentCompany.id} companyId={currentCompany.id} date={businessDate} />}
-              {!readOnly && <Button
-                data-ux-control="cash.new-sale"
-                onClick={() => {
-                  setSecondaryView(null);
-                  setTab("day");
-                  window.requestAnimationFrame(() => {
-                    saleFormRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-                  });
-                }}
-              >
-                <Plus className="mr-2 h-4 w-4" /> Nueva venta
-              </Button>}
-              <Button type="button" variant="outline" onClick={() => setSecondaryView("history")}>
-                <History className="mr-2 h-4 w-4" /> Ver historial
-              </Button>
-            </>
-          )}
+          activeTab={tab}
+          onTabChange={setTab}
+          actions={(<>
+            {tab !== "history" && currentCompany && <CashDailyExport key={currentCompany.id} companyId={currentCompany.id} date={businessDate} compact />}
+            {tab==="day" && !readOnly && canCreateSale && <Button data-ux-control="cash.new-sale" disabled={operationUnavailable} onClick={()=>{resetSaleForm();setSaleOpen(true);}}><Plus className="mr-2 h-4 w-4"/> Nueva venta</Button>}
+            {tab==="expenses" && !readOnly && canCreateExpense && <Button data-ux-control="cash.new-expense" disabled={operationUnavailable || hasClosedClosureForDay} onClick={()=>{resetExpenseForm();setExpenseOpen(true);}}><Plus className="mr-2 h-4 w-4"/> Registrar gasto</Button>}
+          </>)}
         />
 
-        {cashDataFetching && !cashDataLoading && !cashError ? <p role="status" className="text-sm text-muted-foreground">Actualizando Caja…</p> : null}
+        {readOnly && <p className="rounded-md border border-info/20 bg-info/5 p-3 text-sm text-muted-foreground">Solo consulta del día enlazado. No crea ni modifica cierres.</p>}
+        {tab!=="history" && cashDataFetching && !cashDataLoading && !cashError ? <p role="status" className="text-sm text-muted-foreground">Actualizando Caja…</p> : null}
 
-        {!cashError && !cashDataLoading && hasClosedClosureForDay && unclosedSalesAfterClosure.length > 0 ? (
+        {tab!=="history" && !cashError && !cashDataLoading && hasClosedClosureForDay && unclosedSalesAfterClosure.length > 0 ? (
           <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
             Hay {unclosedSalesAfterClosure.length} movimiento
             {unclosedSalesAfterClosure.length === 1 ? "" : "s"} posterior
             {unclosedSalesAfterClosure.length === 1 ? "" : "es"} al cierre. No forman parte de la
-            caja ya cerrada.
+            caja ya cerrada. {daySummary && <>Ventas netas actuales del día: <strong>{formatMoney(daySummary.total)}</strong>. Al corte: <strong>{formatMoney(summary.total)}</strong>.</>}
           </div>
         ) : null}
 
-        {secondaryView ? (
+        {tab === "history" ? (
           <section className="space-y-4">
-            <Button type="button" variant="ghost" onClick={() => setSecondaryView(null)} className="w-fit">
-              <ArrowLeft className="mr-2 h-4 w-4" /> Volver a caja del dia
-            </Button>
+            <p className="rounded-md border bg-muted/30 p-3 text-sm text-muted-foreground">Consultar cierres guardados no crea cierres nuevos ni modifica los importes al corte.</p>
             {historyError ? <DataState variant="error" title="No se pudo cargar el historial" actionLabel="Reintentar" onAction={() => void retryCashData()} /> : historyLoading ? <DataState variant="loading" title="Cargando historial" /> : <CashHistoryTab
               closuresHistory={historyPagination.pagedItems}
-              totalItems={closuresHistory.length}
+              totalItems={visibleHistory.length}
+              dayCount={closuresHistory.length}
+              filters={historyFilters}
+              onFiltersChange={setHistoryFilters}
+              onConsultDay={(date)=>{navigate(`/cash?date=${encodeURIComponent(date)}&view=1`);}}
               onOpenSummary={openClosurePreview}
               page={historyPagination.page}
               totalPages={historyPagination.totalPages}
@@ -641,17 +642,24 @@ function CashWorkspace({ requestedDate, readOnly, onDateChange }: { requestedDat
           <DataState variant="loading" title="Cargando Caja" />
         ) : (
           <div className="space-y-6">
-            <CashOverviewPanel
+            {tab === "day" && <CashOverviewPanel
               summary={summary}
-              movementCount={filteredSales.length}
+              movementCount={fullDayMovements.length}
               pendingCount={pendingSales.length}
-            />
+              closureCut={hasClosedClosureForDay ? formatDateTime(effectiveClosure?.closed_at ?? null) : undefined}
+              returnTotal={fullDayMovements.filter(row=>row.movement_kind==="ADJUSTMENT" && row.status!=="ANULADA" && (!hasClosedClosureForDay || row.closure_id===effectiveClosure?.id)).reduce((sum,row)=>sum+Number(row.display_amount),0)}
+              onReviewPending={()=>{setMovementFilters({...EMPTY_MOVEMENT_FILTERS,status:"PENDIENTE_COMPROBANTE"});setSituationFilter("TODAS");setSalesPage(1);}}
+            />}
             {tab === "day" ? (
-              <div className={readOnly ? "grid min-w-0" : "grid items-start gap-6 xl:grid-cols-[380px_minmax(0,1fr)]"}>
+              <div className="min-w-0">
                 <div className="order-2 min-w-0">
                   <CashSalesTab
                     readOnly={readOnly}
                     filteredSales={salesPagination.pagedItems}
+                    dayCount={fullDayMovements.length}
+                    filteredNet={visibleMovementSummary.net}
+                    filters={movementFilters}
+                    onFiltersChange={setMovementFilters}
                     salesLoading={salesLoading}
                     situationFilter={situationFilter}
                     onSituationFilterChange={setSituationFilter}
@@ -669,7 +677,7 @@ function CashWorkspace({ requestedDate, readOnly, onDateChange }: { requestedDat
                     createBillingDraftPending={createBillingDraftMutation.isPending}
                     page={salesPagination.page}
                     totalPages={salesPagination.totalPages}
-                    totalItems={filteredSales.length}
+                    totalItems={visibleMovements.length}
                     onPageChange={setSalesPage}
                     pageSize={salesPageSize}
                     pageSizeOptions={PAGE_SIZE_OPTIONS}
@@ -677,15 +685,63 @@ function CashWorkspace({ requestedDate, readOnly, onDateChange }: { requestedDat
                   />
                 </div>
 
-                {!readOnly && <Card
-                  ref={saleFormRef}
-                  className="order-1 h-fit border-primary/8 bg-card shadow-[var(--shadow-xs)] xl:sticky xl:top-4"
-                >
-                  <CardHeader>
-                    <CardTitle>{receiptKind === "REMITO_DEVOLUCION" ? "Nueva devolución" : "Nueva venta"}</CardTitle>
-                  </CardHeader>
-                  <CardContent>
+
+              </div>
+            ) : null}
+
+            {tab === "expenses" ? (
+              <CashExpensesTab
+                readOnly={readOnly}
+                showCreateButton={false}
+                expectedCash={summary.efectivoNetoEsperado}
+                cashBeforeExpenses={summary.efectivoAntesGastos}
+                closureCut={hasClosedClosureForDay ? formatDateTime(effectiveClosure?.closed_at ?? null) : undefined}
+                expenses={expenses}
+                expensesLoading={expensesLoading}
+                form={expenseForm}
+                onFormChange={setExpenseForm}
+                open={expenseOpen}
+                onOpenChange={setExpenseOpen}
+                onDiscard={resetExpenseForm}
+                onSubmit={() => { if (!createExpenseMutation.isPending && !operationUnavailable) createExpenseMutation.mutate({ ...expenseForm, businessDate }); }}
+                onCancelExpense={requestCancelExpense}
+                canCreateExpense={canCreateExpense && !operationUnavailable}
+                canCancelExpense={canCancelExpense}
+                createPending={createExpenseMutation.isPending}
+                cancelPending={cancelExpenseMutation.isPending}
+                hasClosedClosureForDay={hasClosedClosureForDay}
+              />
+            ) : null}
+
+            {tab === "closure" && !readOnly ? (
+              <CashClosureTab
+                key={businessDate}
+                effectiveClosure={effectiveClosure}
+                closureLoading={closureLoading}
+                closureError={closureError}
+                closeNotes={closeNotes}
+                onCloseNotesChange={(value) => {
+                  setIsCloseNotesDirty(true);
+                  setCloseNotes(value);
+                }}
+                onRecalculate={() => void refreshCash().catch(() => toast({ title: "No se pudo recalcular Caja", description: "Reintentá antes de cerrar la jornada.", variant: "destructive" }))}
+                onCloseClosure={requestCloseClosure}
+                onOpenSummary={openClosurePreview}
+                pendingCount={pendingSales.length}
+                onReviewPending={()=>{setTab("day");setMovementFilters({...EMPTY_MOVEMENT_FILTERS,status:"PENDIENTE_COMPROBANTE"});setSituationFilter("TODAS");}}
+                closePending={closeClosureMutation.isPending}
+                canCloseCash={canCloseCashAction && !operationUnavailable}
+              />
+            ) : null}
+
+          </div>
+        )}
+        <nav className="flex flex-wrap items-center gap-3 border-t pt-3 text-xs text-muted-foreground" aria-label="Finanzas relacionadas"><span>Caja: operación diaria</span><Link className="font-medium text-info" to="/cash-totals">Totales: analizar períodos →</Link>{canViewSettlements(roles,{companyRoleCodes,companyPermissionCodes})&&<Link className="font-medium text-info" to="/settlements">Rendiciones: registro administrativo →</Link>}</nav>
+      </PageContainer>
+
+      {!readOnly && <EntityDialog open={saleOpen} onOpenChange={next=>{if(!next)saleGuard.requestClose();}} title={receiptKind==="REMITO_DEVOLUCION"?"Registrar devolución":"Registrar venta"} description={`Caja · ${formatBusinessDate(businessDate)}. El importe proviene del comprobante.`} mobileFullScreen focusHeading busy={createSaleMutation.isPending} contentClassName="sm:max-w-2xl" footer={<><Button type="button" variant="outline" onClick={saleGuard.requestClose} disabled={createSaleMutation.isPending}>Cancelar</Button><Button data-ux-control="cash.sale" type="submit" form="cash-sale-form" disabled={!selectedReceiptRemito || createSaleMutation.isPending || !canCreateSale || operationUnavailable}>{createSaleMutation.isPending?"Guardando…":receiptKind==="REMITO_DEVOLUCION"?"Registrar devolución":"Registrar venta"}</Button></>}>
                     <form
+                      id="cash-sale-form"
                       className="space-y-4"
                       onSubmit={(event) => {
                         event.preventDefault();
@@ -702,7 +758,7 @@ function CashWorkspace({ requestedDate, readOnly, onDateChange }: { requestedDat
                       }}
                     >
                       <div className="space-y-2">
-                        <Label>Comprobante</Label>
+                        <Label htmlFor="cash-sale-kind">Comprobante</Label>
                         <Select
                           value={receiptKind}
                           onValueChange={(value) => {
@@ -711,7 +767,7 @@ function CashWorkspace({ requestedDate, readOnly, onDateChange }: { requestedDat
                             setSelectedRemitoId("__none__");
                           }}
                         >
-                          <SelectTrigger>
+                          <SelectTrigger id="cash-sale-kind">
                             <SelectValue />
                           </SelectTrigger>
                           <SelectContent>
@@ -731,13 +787,13 @@ function CashWorkspace({ requestedDate, readOnly, onDateChange }: { requestedDat
                               : "Factura"}
                         </Label>
                         <Select value={selectedRemitoId} onValueChange={setSelectedRemitoId}>
-                          <SelectTrigger className="justify-start">
+                          <SelectTrigger aria-label="Seleccionar comprobante" className="justify-start h-auto min-h-11">
                             {selectedReceiptOption ? (
-                              <div className="grid w-full grid-cols-[132px_minmax(0,1fr)_max-content] items-center gap-2 text-left">
+                              <div className="grid w-full grid-cols-1 sm:grid-cols-[132px_minmax(0,1fr)_max-content] items-center gap-2 text-left">
                                 <span className="min-w-0 whitespace-nowrap font-medium text-left tabular-nums">
                                   {selectedReceiptOption.receiptLabel}
                                 </span>
-                                <span className="min-w-0 truncate text-left text-xs text-muted-foreground">
+                                <span className="min-w-0 break-words text-left text-xs text-muted-foreground">
                                   {selectedReceiptOption.customerLabel}
                                 </span>
                                 <span className="whitespace-nowrap text-right text-xs text-muted-foreground tabular-nums">
@@ -761,7 +817,7 @@ function CashWorkspace({ requestedDate, readOnly, onDateChange }: { requestedDat
                               <Input
                                 value={receiptSearch}
                                 onChange={(event) => setReceiptSearch(event.target.value)}
-                                placeholder="Buscar por remito, factura, cliente o monto"
+                                aria-label="Buscar comprobante" placeholder="Buscar por remito, factura, cliente o monto"
                                 autoComplete="off"
                               />
                             </div>
@@ -787,9 +843,9 @@ function CashWorkspace({ requestedDate, readOnly, onDateChange }: { requestedDat
                               const customerLabel = formatCashOptionCustomer(remito);
                               return (
                                 <SelectItem key={remito.id} value={remito.id}>
-                                  <div className="grid w-full grid-cols-[132px_minmax(0,1fr)_max-content] items-center gap-2 py-0.5 leading-tight text-left">
+                                  <div className="grid w-full grid-cols-1 sm:grid-cols-[132px_minmax(0,1fr)_max-content] items-center gap-2 py-0.5 leading-tight text-left">
                                     <span className="min-w-0 whitespace-nowrap font-medium text-left tabular-nums">{receiptLabel}</span>
-                                    <span className="min-w-0 truncate text-left text-xs text-muted-foreground">
+                                    <span className="min-w-0 break-words text-left text-xs text-muted-foreground">
                                       {receiptKind === "REMITO_DEVOLUCION" && remito.source_document_number_snapshot
                                         ? `${customerLabel} · Origen ${remito.source_document_number_snapshot}`
                                         : customerLabel}
@@ -806,13 +862,13 @@ function CashWorkspace({ requestedDate, readOnly, onDateChange }: { requestedDat
                       </div>
 
                       <div className="space-y-2">
-                        <Label>Medio de pago</Label>
+                        <Label htmlFor="cash-sale-payment">Medio de pago</Label>
                         <Select
                           value={paymentMethod}
                           onValueChange={(value) => setPaymentMethod(value as PaymentMethod)}
                           disabled={receiptKind === "REMITO_DEVOLUCION"}
                         >
-                          <SelectTrigger>
+                          <SelectTrigger id="cash-sale-payment">
                             <SelectValue />
                           </SelectTrigger>
                           <SelectContent>
@@ -847,6 +903,7 @@ function CashWorkspace({ requestedDate, readOnly, onDateChange }: { requestedDat
                         />
                       </div>
 
+                      {!["EFECTIVO_REMITO","EFECTIVO_FACTURABLE","EFECTIVO","SERVICIOS_REMITO"].includes(paymentMethod) && <p className="rounded-md border bg-muted/30 p-3 text-sm">No ingresa al efectivo a rendir. El importe se toma del comprobante seleccionado.</p>}
                       {paymentMethod === "SERVICIOS_REMITO" ? (
                         <p className="rounded-lg border border-warning/25 bg-warning/10 px-3 py-2 text-sm text-warning">
                           {receiptKind === "REMITO_DEVOLUCION"
@@ -855,72 +912,12 @@ function CashWorkspace({ requestedDate, readOnly, onDateChange }: { requestedDat
                         </p>
                       ) : null}
 
-                      <Button
-                        data-ux-control="cash.sale"
-                        type="submit"
-                        className="w-full"
-                        disabled={createSaleMutation.isPending || !canCreateSale || operationUnavailable}
-                      >
-                        {createSaleMutation.isPending
-                          ? "Guardando..."
-                          : receiptKind === "REMITO_DEVOLUCION"
-                            ? "Registrar devolucion"
-                            : "Registrar venta"}
-                      </Button>
 
-                      {!canCreateSale ? (
-                        <p className="text-sm text-muted-foreground">
-                          Tu rol no tiene permiso para registrar ventas.
-                        </p>
-                      ) : null}
+
+
                     </form>
-                  </CardContent>
-                </Card>}
-              </div>
-            ) : null}
-
-            {tab === "expenses" ? (
-              <CashExpensesTab
-                readOnly={readOnly}
-                expenses={expenses}
-                expensesLoading={expensesLoading}
-                form={expenseForm}
-                onFormChange={setExpenseForm}
-                open={expenseOpen}
-                onOpenChange={setExpenseOpen}
-                onDiscard={resetExpenseForm}
-                onSubmit={() => { if (!createExpenseMutation.isPending && !operationUnavailable) createExpenseMutation.mutate({ ...expenseForm, businessDate }); }}
-                onCancelExpense={requestCancelExpense}
-                canCreateExpense={canCreateExpense && !operationUnavailable}
-                canCancelExpense={canCancelExpense}
-                createPending={createExpenseMutation.isPending}
-                cancelPending={cancelExpenseMutation.isPending}
-                hasClosedClosureForDay={hasClosedClosureForDay}
-              />
-            ) : null}
-
-            {tab === "closure" && !readOnly ? (
-              <CashClosureTab
-                key={businessDate}
-                effectiveClosure={effectiveClosure}
-                closureLoading={closureLoading}
-                closureError={closureError}
-                closeNotes={closeNotes}
-                onCloseNotesChange={(value) => {
-                  setIsCloseNotesDirty(true);
-                  setCloseNotes(value);
-                }}
-                onRecalculate={() => void refreshCash().catch(() => toast({ title: "No se pudo recalcular Caja", description: "Reintentá antes de cerrar la jornada.", variant: "destructive" }))}
-                onCloseClosure={requestCloseClosure}
-                onOpenSummary={openClosurePreview}
-                closePending={closeClosureMutation.isPending}
-                canCloseCash={canCloseCashAction && !operationUnavailable}
-              />
-            ) : null}
-
-          </div>
-        )}
-      </PageContainer>
+      </EntityDialog>}
+      <ConfirmDeleteDialog open={saleGuard.confirmOpen} onOpenChange={saleGuard.setConfirmOpen} title="¿Descartar venta sin registrar?" description="Se perderán los datos que ingresaste. No se registrará ningún movimiento." confirmLabel="Descartar" cancelLabel="Seguir editando" onConfirm={saleGuard.discard}/>
 
       <AlertDialog open={confirmation !== null} onOpenChange={(open) => { if (!open) setConfirmation(null); }}>
         <AlertDialogContent>
@@ -932,13 +929,15 @@ function CashWorkspace({ requestedDate, readOnly, onDateChange }: { requestedDat
             <AlertDialogDescription>{confirmation?.kind === "closure" ? "Revisá los importes de la jornada antes de confirmar." : confirmation?.description}</AlertDialogDescription>
           </AlertDialogHeader>
           {confirmation?.kind === "closure" && <div className="space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2 text-sm"><span>{currentCompany?.name ?? companySettings.app_name}</span><StatusBadge tone="success">Caja abierta</StatusBadge></div>
+            <div className="flex flex-wrap items-center justify-between gap-2 text-sm"><span>{currentCompany?.name ?? companySettings.app_name}</span><StatusBadge tone="warning">Caja abierta</StatusBadge></div>
             <dl className="divide-y rounded-lg border px-3 text-sm">
               {([
                 ["Efectivo esperado", confirmation.expectedCash],
                 ["Efectivo contado", confirmation.counts?.countedCashTotal],
                 ["Diferencia de efectivo", confirmation.counts?.countedCashTotal != null && confirmation.expectedCash != null ? confirmation.counts.countedCashTotal - confirmation.expectedCash : null],
-                ["Ventas totales", confirmation.expectedSales],
+                ["Ventas − devoluciones", confirmation.expectedSales],
+                ["Point conciliado", confirmation.counts?.countedPointTotal],
+                ["Transferencias conciliadas", confirmation.counts?.countedTransferTotal],
               ] as const).map(([label, value]) => <div key={String(label)} className="flex flex-wrap justify-between gap-x-3 py-2">
                 <dt className="text-muted-foreground">{label}</dt><dd className="font-semibold tabular-nums">{value == null ? "Sin conteo" : formatMoney(value)}</dd>
               </div>)}
@@ -990,6 +989,10 @@ function CashWorkspace({ requestedDate, readOnly, onDateChange }: { requestedDat
             onAssignReceipt={openReceiptDialog}
             onCancelSale={requestCancelSale}
             cancelPending={cancelSaleMutation.isPending}
+            readOnly={readOnly}
+            loading={linkedDetailLoading}
+            error={linkedDetailError}
+            onRetry={()=>void retryLinkedDetail?.()}
           />
         </Suspense>
       ) : null}
@@ -1004,6 +1007,8 @@ function CashWorkspace({ requestedDate, readOnly, onDateChange }: { requestedDat
             error={previewError}
             loading={previewLoading}
             onPrint={printClosurePreview}
+            onRetry={()=>void retryClosurePreview?.()}
+            onConsultDay={(date)=>{setClosurePreviewOpen(false);navigate("/cash?date="+encodeURIComponent(date)+"&view=1");}}
           />
         </Suspense>
       ) : null}

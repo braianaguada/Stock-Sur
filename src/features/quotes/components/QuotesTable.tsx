@@ -4,7 +4,7 @@ import { Eye, FileDown, Trash2 } from "lucide-react";
 import { StatusBadge, PrimaryCell, MoneyCell } from "@/components/common/VisualSystem";
 import { DataTable } from "@/components/data-table/DataTable";
 import { RowActionButton, RowActions } from "@/components/common/RowActions";
-import { QUOTE_STATUS_LABELS } from "@/features/quotes/constants";
+import { QUOTE_STATUS_LABELS, QUOTE_STATUS_TONE } from "@/features/quotes/constants";
 import { businessDateFromTimestamp, formatBusinessDate } from "@/lib/formatters";
 import type { QuoteListRow } from "@/features/quotes/types";
 
@@ -52,15 +52,7 @@ export function QuotesTable({
       header: () => "Estado",
       cell: ({ row }) => (
         <StatusBadge
-          tone={
-            row.original.status === "ACCEPTED"
-              ? "success"
-              : row.original.status === "REJECTED"
-                ? "danger"
-                : row.original.status === "SENT"
-                  ? "info"
-                  : "muted"
-          }
+          tone={QUOTE_STATUS_TONE[row.original.status] ?? "muted"}
         >
           {QUOTE_STATUS_LABELS[row.original.status] ?? row.original.status}
         </StatusBadge>

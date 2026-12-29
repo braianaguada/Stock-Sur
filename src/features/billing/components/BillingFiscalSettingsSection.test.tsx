@@ -119,20 +119,15 @@ describe("BillingFiscalSettingsSection", () => {
   it("uses canonical badge anatomy and semantic tones", () => {
     renderSection();
 
-    expect(screen.getByText("Interna activa")).toHaveClass(
-      "min-h-6",
-      "text-xs",
-      "font-semibold",
-      "normal-case",
-      "tracking-normal",
-      "text-success",
-    );
+    expect(screen.getByText("Interna activa")).toHaveClass("ui-pill");
+    expect(screen.getByText("Interna activa")).toHaveAttribute("data-ui-pill", "status");
+    expect(screen.getByText("Interna activa")).toHaveAttribute("data-pill-tone", "success");
     expect(
-      screen.getAllByText("Provider AFIPSDK").some((element) => element.classList.contains("text-primary")),
+      screen.getAllByText("Provider AFIPSDK").some(element => element.getAttribute("data-pill-tone") === "info"),
     ).toBe(true);
-    expect(screen.getByText("Edge OK")).toHaveClass("text-success");
+    expect(screen.getByText("Edge OK")).toHaveAttribute("data-pill-tone", "success");
     for (const badge of screen.getAllByText("OK")) {
-      expect(badge).toHaveClass("text-success");
+      expect(badge).toHaveAttribute("data-pill-tone", "success");
     }
   });
 });

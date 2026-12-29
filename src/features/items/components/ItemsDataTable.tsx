@@ -1,13 +1,14 @@
 import { memo, useMemo } from "react";
 import type { ColumnDef, SortingState } from "@tanstack/react-table";
-import { CopyPlus, Eye, Package, PackageX, Pencil, RotateCcw, Trash2 } from "lucide-react";
+import { CopyPlus, Eye, Pencil, RotateCcw, Trash2 } from "lucide-react";
 import { OverflowTooltip } from "@/components/common/OverflowTooltip";
 import { RowActionButton, RowActions } from "@/components/common/RowActions";
 import { DataState } from "@/components/common/DataState";
 import { DataTable } from "@/components/data-table/DataTable";
 import { DataTableColumnHeader } from "@/components/data-table/DataTableColumnHeader";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { StockExistence } from "@/components/common/StockExistence";
+import { isLowCatalogStock } from "@/lib/stock-existence";
 import { CategoryBadge, HealthBadge, MoneyCell, PrimaryCell, StatusBadge } from "@/components/common/VisualSystem";
 import type { Item, ItemOperationalMeta } from "@/features/items/types";
 
@@ -48,46 +49,6 @@ const sortFieldByColumnId: Record<string, ItemSortField> = {
   stock: "stock",
 };
 
-function stockChip(total: number | undefined, demand?: string | null) {
-  if (total === undefined) {
-    return (
-      <HealthBadge tone="muted" className="gap-1">
-        <span className="inline-block h-1.5 w-1.5 rounded-full bg-muted-foreground/50" />
-        S/D
-      </HealthBadge>
-    );
-  }
-
-  if (total < 0) return <HealthBadge tone="danger">{total.toLocaleString("es-AR")} (Negativo)</HealthBadge>;
-  if (total === 0) {
-    return (
-      <HealthBadge tone="danger" className="gap-1">
-        <PackageX className="h-2.5 w-2.5" /> Sin stock
-      </HealthBadge>
-    );
-  }
-
-  // Basic health logic: highlight low stock based on demand
-  const isHighDemand = demand === "HIGH";
-  const isMediumDemand = demand === "MEDIUM";
-  const isCritical = (isHighDemand && total < 15) || (isMediumDemand && total < 5) || total < 2;
-
-  if (isCritical) {
-    return (
-      <HealthBadge tone="warning" className="gap-1">
-        <span className="inline-block h-1.5 w-1.5 rounded-full bg-warning" />
-        {total.toLocaleString("es-AR", { maximumFractionDigits: 1 })} (Bajo)
-      </HealthBadge>
-    );
-  }
-
-  return (
-    <HealthBadge tone="success" className="gap-1">
-      <Package className="h-2.5 w-2.5" /> {total.toLocaleString("es-AR", { maximumFractionDigits: 1 })}
-    </HealthBadge>
-  );
-}
-
 function formatMoney(value: number | null | undefined) {
   if (value === null || value === undefined || !Number.isFinite(value)) return "-";
   return new Intl.NumberFormat("es-AR", {
@@ -119,7 +80,7 @@ function operationalStatus(meta: ItemOperationalMeta | undefined, demand?: strin
   if (stock === null || stock === undefined || stock <= 0) {
     issues.push("stock");
   } else {
-    const isLow = (demand === "HIGH" && stock < 15) || (demand === "MEDIUM" && stock < 5) || stock < 2;
+    const isLow = isLowCatalogStock(stock, demand);
     if (isLow) issues.push("stock bajo");
   }
 
@@ -131,12 +92,13 @@ function operationalStatus(meta: ItemOperationalMeta | undefined, demand?: strin
     };
   }
 
-  const label = issues.length === 1 ? issues[0] : `${issues.length} alertas`;
+  const issueLabels: Record<string, string> = { costo: "Sin costo", precio: "Sin precio", "precio pendiente": "Precio pendiente", "precio sin verificar": "Precio sin verificar", stock: "Revisar stock", "stock bajo": "Stock bajo" };
+  const label = issues.length === 1 ? issueLabels[issues[0]] : `${issues.length} alertas`;
   const hasBlockingIssue = issues.some((issue) => issue !== "stock bajo");
 
   return {
     label,
-    detail: issues.map((issue) => (issue === "stock bajo" ? "Stock bajo" : `Sin ${issue}`)).join(", "),
+    detail: issues.map(issue => issueLabels[issue]).join(", "),
     tone: hasBlockingIssue ? "danger" as const : "warning" as const,
   };
 }
@@ -205,7 +167,7 @@ function ItemsDataTableComponent({
       ),
       cell: ({ row }) => <span className="block break-all font-mono text-[11px]">{row.original.sku}</span>,
       meta: {
-        className: "w-[130px]",
+        className: "min-w-[9.5rem]",
 
       },
     },
@@ -240,16 +202,7 @@ function ItemsDataTableComponent({
       ),
       cell: ({ row }) => {
         const total = stockByItemId.get(row.original.id);
-        return (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <span>{stockChip(total, row.original.demand_profile)}</span>
-            </TooltipTrigger>
-            <TooltipContent side="top" className="text-xs">
-              {total === undefined ? "No se registró stock para este ítem" : `${total} unidades en stock`}
-            </TooltipContent>
-          </Tooltip>
-        );
+        return <StockExistence total={total} unit={row.original.unit} low={total !== undefined && isLowCatalogStock(total, row.original.demand_profile)} />;
       },
       meta: {
         className: "w-[130px]",
@@ -465,17 +418,18 @@ function ItemsDataTableComponent({
               </div>
 
               <div className="mt-3 grid grid-cols-2 gap-2 rounded-lg bg-muted/35 p-2 text-xs">
-                <div>
-                  <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Stock</p>
-                  <div className="mt-1">{stockChip(stockByItemId.get(item.id), item.demand_profile)}</div>
+                <div className="col-span-2 min-w-0">
+                  <p className="text-xs font-medium text-muted-foreground">Existencia</p>
+                  <div className="mt-1"><StockExistence total={stockByItemId.get(item.id)} unit={item.unit} low={isLowCatalogStock(stockByItemId.get(item.id) ?? 0, item.demand_profile)} /></div>
                 </div>
                 <div>
                   <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Estado operativo</p>
                   <span title={status.detail}>
-                    <HealthBadge tone={status.tone} className="mt-1 max-w-full truncate">
+                    <HealthBadge tone={status.tone} className="mt-1">
                       {status.label}
                     </HealthBadge>
                   </span>
+                  {status.detail !== status.label && status.label !== "OK" ? <p className="mt-1 break-words text-xs text-muted-foreground">{status.detail}</p> : null}
                 </div>
                 <div>
                   <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Costo base</p>

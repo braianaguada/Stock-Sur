@@ -22,7 +22,7 @@ describe("CashOverviewPanel", () => {
   it("renders the day total and large values without truncation", () => {
     render(<CashOverviewPanel summary={summary} movementCount={4} />);
 
-    expect(screen.getByText("Total vendido")).toBeInTheDocument();
+    expect(screen.getByText("Ventas − devoluciones")).toBeInTheDocument();
     expect(screen.getByTitle(/1\.380\.000,00/)).toBeInTheDocument();
     expect(screen.getByTitle(/1\.190\.000,00/)).toBeInTheDocument();
     expect(screen.queryByText("Caja abierta")).not.toBeInTheDocument();
@@ -36,7 +36,7 @@ describe("CashOverviewPanel", () => {
 
     expect(screen.getByText("Gastos en efectivo")).toBeInTheDocument();
     expect(screen.getByTitle(/10\.000,00/)).toBeInTheDocument();
-    expect(screen.getByText("Gastos fuera de caja registrados")).toBeInTheDocument();
+    expect(screen.getByText(/Fuera de caja:/)).toBeInTheDocument();
   });
 
   it("does not promote pending receipts as a primary action", () => {
@@ -44,6 +44,12 @@ describe("CashOverviewPanel", () => {
     render(<CashOverviewPanel summary={pendingSummary} pendingCount={2} />);
 
     expect(screen.queryByRole("button", { name: /revisar pendientes/i })).not.toBeInTheDocument();
-    expect(screen.getByText("2 sin comprobante")).toBeInTheDocument();
+    expect(screen.getByText("Sin comprobante")).toBeInTheDocument();
   });
+});
+
+it("clearly labels stored closure figures separately from the day",()=>{
+  render(<CashOverviewPanel summary={summary} closureCut="15/05/2026 17:00" />);
+  expect(screen.getByText("Importes al corte del cierre")).toBeInTheDocument();
+  expect(screen.getByText(/no incluye movimientos posteriores/)).toBeInTheDocument();
 });

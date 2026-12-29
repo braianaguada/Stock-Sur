@@ -1,137 +1,47 @@
+import { useMemo } from "react";
+import type { ColumnDef } from "@tanstack/react-table";
+import { DataTable } from "@/components/data-table/DataTable";
 import { DataTablePagination } from "@/components/data-table/DataTablePagination";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatBusinessDate, formatDateTime } from "@/lib/formatters";
-import { AmountDisplay, CountBadge, StatusBadge } from "@/components/common/VisualSystem";
+import { MoneyCell, StatusBadge } from "@/components/common/VisualSystem";
 import type { CashClosureHistoryRow } from "../types";
+import { HistoryFilterBar } from "./CashViewFilters";
+import type { HistoryFilters } from "../lib/view-filters";
 
 type CashHistoryTabProps = {
   closuresHistory: CashClosureHistoryRow[];
   totalItems: number;
+  dayCount: number;
+  filters: HistoryFilters;
+  onFiltersChange: (value: HistoryFilters)=>void;
+  onConsultDay: (date:string)=>void;
   onOpenSummary: (closureId: string) => void;
   page: number;
   totalPages: number;
   onPageChange: (page: number) => void;
   pageSize: number;
   pageSizeOptions: readonly number[];
-  onPageSizeChange: (pageSize: number) => void;
+  onPageSizeChange: (value:number)=>void;
 };
-
-export function CashHistoryTab({
-  closuresHistory,
-  totalItems,
-  onOpenSummary,
-  page,
-  totalPages,
-  onPageChange,
-  pageSize,
-  pageSizeOptions,
-  onPageSizeChange,
-}: CashHistoryTabProps) {
-  const fillerItems = Math.max(0, pageSize - closuresHistory.length);
-  const historyRowClassName =
-    "min-h-[108px] rounded-2xl border border-border/55 bg-background/72 p-4";
-
-  return (
-    <Card className="shadow-sm">
-      <CardHeader className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-        <div>
-          <CardTitle>Historial de cierres</CardTitle>
-        </div>
-        <CountBadge>
-          {totalItems} registro{totalItems === 1 ? "" : "s"}
-        </CountBadge>
-      </CardHeader>
-      <CardContent>
-        <div className="space-y-3">
-          {closuresHistory.length === 0 ? (
-            <div className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">
-              Todavia no hay cierres guardados.
-            </div>
-          ) : (
-            closuresHistory.map((historyItem) => (
-              <div
-                key={historyItem.id}
-                className={historyRowClassName}
-              >
-                <div className="grid gap-4 xl:grid-cols-[minmax(180px,0.8fr)_minmax(0,1.5fr)_auto] xl:items-center">
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <p className="font-semibold">{formatBusinessDate(historyItem.business_date)}</p>
-                      <StatusBadge tone={historyItem.status === "CERRADO" ? "success" : "warning"}>
-                        {historyItem.status === "CERRADO" ? "Cerrado" : "Abierto"}
-                      </StatusBadge>
-                    </div>
-                    <p className="mt-1 text-sm text-muted-foreground">
-                      {historyItem.status === "CERRADO"
-                        ? `Cerrado el ${formatDateTime(historyItem.closed_at)}`
-                        : "Pendiente de cierre"}
-                    </p>
-                  </div>
-
-                  <div className="grid gap-3 sm:grid-cols-4">
-                    <div>
-                      <p className="text-xs text-muted-foreground">Total ventas</p>
-                      <AmountDisplay value={Number(historyItem.expected_sales_total)} size="sm" className="mt-1" />
-                    </div>
-                    <div>
-                      <p className="text-xs text-muted-foreground">Efectivo</p>
-                      <AmountDisplay value={Number(historyItem.expected_cash_to_render)} size="sm" className="mt-1 text-success" />
-                    </div>
-                    <div>
-                      <p className="text-xs text-muted-foreground">Gastos</p>
-                      <AmountDisplay value={Number(historyItem.expected_cash_expenses_total)} size="sm" className="mt-1 text-destructive" />
-                    </div>
-                    <div>
-                      <p className="text-xs text-muted-foreground">Otros medios</p>
-                      <AmountDisplay
-                        value={
-                          Number(historyItem.expected_point_sales_total) +
-                          Number(historyItem.expected_transfer_sales_total) +
-                          Number(historyItem.expected_services_remito_total)
-                        }
-                        size="sm"
-                        className="mt-1"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="flex xl:justify-end">
-                    <Button variant="outline" onClick={() => onOpenSummary(historyItem.id)}>
-                      Ver resumen
-                    </Button>
-                  </div>
-                </div>
-              </div>
-            ))
-          )}
-          {closuresHistory.length > 0
-            ? Array.from({ length: fillerItems }).map((_, index) => (
-                <div
-                  key={`closure-filler-${index}`}
-                  aria-hidden="true"
-                  className={`${historyRowClassName} invisible`}
-                />
-              ))
-            : null}
-        </div>
-        {closuresHistory.length > 0 ? (
-          <div className="mt-5 border-t border-border/45 pt-4">
-            <DataTablePagination
-              page={page}
-              totalPages={totalPages}
-              totalItems={totalItems}
-              rangeStart={totalItems === 0 ? 0 : (page - 1) * pageSize + 1}
-              rangeEnd={totalItems === 0 ? 0 : Math.min(page * pageSize, totalItems)}
-              pageSize={pageSize}
-              pageSizeOptions={pageSizeOptions}
-              onPageChange={onPageChange}
-              onPageSizeChange={onPageSizeChange}
-              itemLabel="cierres"
-            />
-          </div>
-        ) : null}
-      </CardContent>
-    </Card>
-  );
+export function CashHistoryTab({closuresHistory,totalItems,dayCount,filters,onFiltersChange,onConsultDay,onOpenSummary,page,totalPages,onPageChange,pageSize,pageSizeOptions,onPageSizeChange}:CashHistoryTabProps) {
+  const columns = useMemo<ColumnDef<CashClosureHistoryRow,unknown>[]>(()=>[
+    {accessorKey:"business_date",header:"Jornada",cell:({row})=><strong>{formatBusinessDate(row.original.business_date)}</strong>},
+    {accessorKey:"status",header:"Estado",cell:({row})=><StatusBadge tone={row.original.status==="CERRADO"?"success":"warning"}>{row.original.status==="CERRADO"?"Cerrado":"Abierto"}</StatusBadge>},
+    {accessorKey:"closed_at",header:"Fecha de corte",cell:({row})=>row.original.closed_at?formatDateTime(row.original.closed_at):"Sin cierre"},
+    {accessorKey:"expected_sales_total",header:"Total ventas",cell:({row})=><MoneyCell value={Number(row.original.expected_sales_total)}/>},
+    {accessorKey:"expected_cash_to_render",header:"Efectivo esperado",cell:({row})=><MoneyCell value={Number(row.original.expected_cash_to_render)}/>},
+    {accessorKey:"counted_cash_total",header:"Contado",cell:({row})=>row.original.counted_cash_total==null?"Sin conteo":<MoneyCell value={Number(row.original.counted_cash_total)}/>},
+    {accessorKey:"cash_difference",header:"Diferencia",cell:({row})=>row.original.cash_difference==null?"Sin dato":<MoneyCell value={Number(row.original.cash_difference)} className={Number(row.original.cash_difference)!==0?"text-destructive":""}/>},
+    {id:"actions",header:"Acciones",cell:({row})=><div className="flex flex-wrap justify-end gap-2"><Button variant="outline" size="sm" onClick={()=>onOpenSummary(row.original.id)}>Ver resumen</Button><Button variant="ghost" size="sm" onClick={()=>onConsultDay(row.original.business_date)}>Consultar día</Button></div>},
+  ],[onOpenSummary,onConsultDay]);
+  return <Card className="min-w-0 shadow-none">
+    <CardHeader className="pb-3"><CardTitle>Historial de cierres</CardTitle><p className="text-xs text-muted-foreground">{totalItems} visibles de {dayCount} registros. Los cierres guardados conservan su corte.</p></CardHeader>
+    <HistoryFilterBar filters={filters} onChange={onFiltersChange}/>
+    <CardContent className="p-0">
+      <DataTable tableId="cash-closure-history" pattern="list" columns={columns} data={closuresHistory} mobile={{primary:"business_date",labels:{status:"Estado",closed_at:"Corte",expected_sales_total:"Ventas al cierre",expected_cash_to_render:"Esperado",counted_cash_total:"Contado",cash_difference:"Diferencia"}}} emptyMessage={dayCount?"No hay cierres con estos filtros.":"Todavía no hay cierres guardados."}/>
+      {totalItems>0&&<DataTablePagination page={page} totalPages={totalPages} totalItems={totalItems} rangeStart={(page-1)*pageSize+1} rangeEnd={Math.min(page*pageSize,totalItems)} pageSize={pageSize} pageSizeOptions={pageSizeOptions} onPageChange={onPageChange} onPageSizeChange={onPageSizeChange} itemLabel="cierres"/>}
+    </CardContent>
+  </Card>;
 }

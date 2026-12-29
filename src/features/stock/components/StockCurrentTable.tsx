@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { DataTable } from "@/components/data-table/DataTable";
+import { StockExistence } from "@/components/common/StockExistence";
 import { HealthBadge, PrimaryCell } from "@/components/common/VisualSystem";
 import { buildItemDisplayMeta } from "@/lib/item-display";
 import { Eye, Plus } from "lucide-react";
@@ -62,7 +63,6 @@ export function StockCurrentTable({
   isLoading, errorMessage, onRetry, hasFilters, onView, onCreateMovement,
   pageSize,
   formatCoverage,
-  formatQuantity,
   healthLabel,
   demandProfileLabel,
 }: StockCurrentTableProps) {
@@ -127,19 +127,14 @@ export function StockCurrentTable({
       id: "total",
       header: () => <div className="text-right">Existencia</div>,
       cell: ({ row }) => (
-        <div className={cn(
-          "text-right text-sm font-semibold tabular-nums",
-          row.original.total <= 0 ? "text-destructive" : "text-foreground",
-        )}>
-          {formatQuantity(row.original.total, row.original.item_unit)}
-        </div>
+        <StockExistence total={row.original.total} unit={row.original.item_unit} showState={false} withTooltip={false} />
       ),
       meta: {
         className: "whitespace-nowrap text-right",
       },
     },
     ...(onView || onCreateMovement ? [{ id: "actions", header: "Acciones", cell: ({ row }: { row: { original: StockRow } }) => <RowActions>{onView && <RowActionButton label="Ver existencias" tone="view" onClick={() => onView(row.original)}><Eye className="h-4 w-4" /></RowActionButton>}{onCreateMovement && <RowActionButton label="Nuevo movimiento del producto" tone="edit" onClick={() => onCreateMovement(row.original)}><Plus className="h-4 w-4" /></RowActionButton>}</RowActions> }] : []),
-  ], [demandProfileLabel, formatCoverage, formatQuantity, healthLabel, onView, onCreateMovement]);
+  ], [demandProfileLabel, formatCoverage, healthLabel, onView, onCreateMovement]);
 
   return (
     <DataTable tableId="stock-current" pattern="list" mobile={{primary:"item_name",labels:{item_sku:"SKU",item_unit:"Unidad",health:"Estado / demanda",coverage:"Cobertura",total:"Existencia"},wide:["health"]}}

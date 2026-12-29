@@ -21,6 +21,7 @@ Contrato: list 40px cabecera / 48px fila mínima; ledger mismo estilo, 40px comp
 | purchase-order-detail-lines | src/pages/PurchaseOrders.tsx | editor | Detalle con estilo propio → tabla editor común y montos. |
 | purchase-order-editor-lines | src/pages/PurchaseOrderEditor.tsx | editor | Grilla editable → contrato editor y acciones; no tocar cálculos. |
 | stock-current | src/features/stock/components/StockCurrentTable.tsx | list | SKU repetido/ancho rígido → una vez, cifras tabulares y scroll interno. |
+| stock-summary | src/features/stock/components/StockSummaryWorkspace.tsx | list | Alertas únicas por producto, filtros por prioridad y motivo, cobertura y acciones de consulta. |
 | stock-movements | src/features/stock/components/StockMovementsTable.tsx | list | Densidad y números propios → ledger común y cifras tabulares. |
 | base-price-list | src/features/price-lists/components/BasePricesTable.tsx | ledger | Min-width artificial → ancho por columnas, ledger y scroll local. |
 | price-lists-directory | src/pages/PriceLists.tsx | list | Directorio de listas reemplaza tarjetas profundas por tabla y cards mobile con mismas métricas, estado y acciones. |
@@ -28,6 +29,7 @@ Contrato: list 40px cabecera / 48px fila mínima; ledger mismo estilo, 40px comp
 | price-list-history | src/features/price-lists/components/PriceListDetailDialog.tsx | ledger | Pseudo-tabla uppercase → Table semántica, labels y vacío. |
 | cash-sales-list | src/features/cash/components/CashSalesTab.tsx | list | Tabla desktop → cards móviles sin pérdida, unifica acciones. |
 | cash-expenses-list | src/features/cash/components/CashExpensesTab.tsx | list | Tamaño/texto propio → misma cabecera, botones y cards. |
+| cash-closure-history | src/features/cash/components/CashHistoryTab.tsx | list | Cierres guardados, filtros previos a paginación, fecha de corte y conteos. |
 | cash-closure-sales | src/features/cash/components/CashClosureSalesTable.tsx | ledger | Detalle cierre → compacto G declarado, importes alineados. |
 | cash-totals | src/pages/CashTotals.tsx | ledger | Tabla personal → ledger y montos alineados. |
 | customer-account-ledger | src/pages/CustomerAccount.tsx | ledger | Historial ancho → ledger compacto, scroll local. |

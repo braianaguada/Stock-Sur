@@ -103,7 +103,9 @@ export function usePriceListsData({
       return data;
     },
   });
-  const stockByItemId = useMemo(() => new Map([...baseRows,...selectedListProducts].map(row => [row.item_id,Number(row.stock)])), [baseRows,selectedListProducts]);
+  const stockByItemId = useMemo(() => new Map([...baseRows, ...selectedListProducts].flatMap(row =>
+    row.stock == null || !Number.isFinite(Number(row.stock)) ? [] : [[row.item_id, Number(row.stock)] as const]
+  )), [baseRows, selectedListProducts]);
 
   const priceListsQuery = useQuery({
     queryKey: queryKeys.pricing.lists(currentCompany?.id ?? null),

@@ -138,7 +138,7 @@ export default function PurchaseOrders() {
     {
       accessorKey: "status",
       header: () => "Estado",
-      cell: ({ row }) => <StatusBadge tone={row.original.status === "SENT" ? "success" : row.original.status === "CANCELLED" ? "muted" : "warning"}>{PURCHASE_ORDER_STATUS_LABELS[row.original.status]}</StatusBadge>,
+      cell: ({ row }) => <StatusBadge tone={row.original.status === "SENT" ? "info" : "muted"}>{PURCHASE_ORDER_STATUS_LABELS[row.original.status]}</StatusBadge>,
     },
     {
       id: "actions",
@@ -254,7 +254,7 @@ export default function PurchaseOrders() {
         footer={<><Button variant="outline" disabled={saveMutation.isPending} onClick={() => requestExit(() => setSearchParams({}))}>{selected?.status === "DRAFT" ? "Cancelar" : "Cerrar"}</Button>{selected?.status === "DRAFT" && <Button disabled={!draftIsValid || saveMutation.isPending || linesQuery.isLoading || linesQuery.isError} onClick={() => saveMutation.mutate()}>{saveMutation.isPending ? "Guardando…" : "Guardar cambios"}</Button>}</>}
       >
         {selected ? <div className="grid gap-4"><div className="flex flex-wrap gap-2"><PurchaseOrderOutput key={`${selected.company_id}:${selected.id}:${selected.updated_at}`} order={selected} lines={lines} loading={linesQuery.isLoading || Boolean(linesQuery.error) || hasDraftChanges} />{selected.status === "DRAFT" && !selected.source_catalog_version_id && <Button variant="outline" disabled={saveMutation.isPending} onClick={() => requestExit(() => navigate(`/purchase-orders/${selected.id}/edit`))}>Editar orden completa</Button>}</div>
-          <div className="flex flex-wrap items-center justify-between gap-2"><StatusBadge tone={selected.status === "SENT" ? "success" : selected.status === "CANCELLED" ? "muted" : "warning"}>{PURCHASE_ORDER_STATUS_LABELS[selected.status]}</StatusBadge><span className="text-sm text-muted-foreground">{new Date(selected.created_at).toLocaleString("es-AR")}</span></div>
+          <div className="flex flex-wrap items-center justify-between gap-2"><StatusBadge tone={selected.status === "SENT" ? "info" : "muted"}>{PURCHASE_ORDER_STATUS_LABELS[selected.status]}</StatusBadge><span className="text-sm text-muted-foreground">{new Date(selected.created_at).toLocaleString("es-AR")}</span></div>
           {selected.status === "DRAFT" ? <p className="text-sm text-muted-foreground">Guardá los cambios antes de imprimir o descargar.</p> : null}
           <Input aria-label="Notas de la orden" value={draftNotes} disabled={selected.status !== "DRAFT" || saveMutation.isPending || linesQuery.isLoading || linesQuery.isError} placeholder="Notas de la orden" onChange={(event) => setDraftNotes(event.target.value)} />
           <div className="rounded-xl border">
