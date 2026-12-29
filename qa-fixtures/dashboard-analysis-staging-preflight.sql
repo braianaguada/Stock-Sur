@@ -21,6 +21,8 @@ values(pg_temp.qid('member'),pg_temp.qid('actor'),pg_temp.qid('company'),'ACTIVE
 (pg_temp.qid('limited_member'),pg_temp.qid('limited'),pg_temp.qid('company'),'ACTIVE'),
 (pg_temp.qid('denied_member'),pg_temp.qid('denied'),pg_temp.qid('company'),'ACTIVE'),
 (pg_temp.qid('inactive_member'),pg_temp.qid('actor'),pg_temp.qid('inactive_company'),'ACTIVE');
+-- Temporary synthetic membership solely for seeding the synthetic foreign company.
+insert into public.company_users(id,user_id,company_id,status) values(gen_random_uuid(),pg_temp.qid('actor'),pg_temp.qid('foreign_company'),'ACTIVE');
 insert into public.company_user_permissions(company_user_id,permission_id,effect)
 select pg_temp.qid('member'),id,'ALLOW' from public.permissions where code in ('cash.view','stock.view','documents.view','customers.view');
 insert into public.company_user_permissions(company_user_id,permission_id,effect)
@@ -83,6 +85,7 @@ values
 (pg_temp.qid('missing_catalog2'),null,'QA producto histórico sin vínculo','LEGACY-Y','m',1,60.5,60.5,21,null,pg_temp.qid('actor')),
 (pg_temp.qid('anonymous_sale'),pg_temp.qid('item'),'QA Caño','10001','m',1,72.6,72.6,21,20,pg_temp.qid('actor')),
 (pg_temp.qid('anonymous_return'),pg_temp.qid('item'),'QA Caño','10001','m',1,12.1,12.1,21,20,pg_temp.qid('actor'));
+delete from public.company_users where user_id=pg_temp.qid('actor') and company_id=pg_temp.qid('foreign_company');
 grant select on qa_dashboard_ids to authenticated;
 grant execute on function pg_temp.qid(text) to authenticated;
 -- Capture only synthetic company counts before reads. Never read operational records.
