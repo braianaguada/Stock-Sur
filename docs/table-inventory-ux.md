@@ -20,8 +20,8 @@ Contrato: list 40px cabecera / 48px fila mínima; ledger mismo estilo, 40px comp
 | supplier-order-selection | src/features/suppliers/components/SupplierOrderTable.tsx | editor | Bandeja 360px editable → tarjetas homogéneas, cantidad y acción sin tabla ancha. |
 | supplier-global-cart | src/features/suppliers/components/SupplierCartWorkspace.tsx | editor | Cantidades por proveedor y moneda, IVA/flete separados y creación explícita de borrador. |
 | supplier-extraction-review | src/features/suppliers/components/SupplierExtractionReviewDialog.tsx | import | Grilla editable propia → fila/etiquetas comunes; preserva errores. |
-| purchase-orders-list | src/pages/PurchaseOrders.tsx | list | Proveedor repetido y costos/estado ocultos → todos los datos y acciones, mobile cards. |
-| purchase-order-detail-lines | src/pages/PurchaseOrders.tsx | editor | Detalle con estilo propio → tabla editor común y montos. |
+| purchase-orders-list | src/features/purchase-orders/workspace/PurchaseOrdersWorkspace.tsx | list | Proveedor repetido y costos/estado ocultos → todos los datos y acciones, mobile cards. |
+| purchase-order-detail-lines | src/features/purchase-orders/workspace/PurchaseOrderDetailWorkspace.tsx | editor | Detalle con estilo propio → tabla editor común y montos. |
 | purchase-order-editor-lines | src/pages/PurchaseOrderEditor.tsx | editor | Grilla editable → contrato editor y acciones; no tocar cálculos. |
 | stock-current | src/features/stock/components/StockCurrentTable.tsx | list | SKU repetido/ancho rígido → una vez, cifras tabulares y scroll interno. |
 | stock-cost-lots | src/features/stock/components/StockCostLotsDialog.tsx | ledger | Lotes FIFO de consulta, costos documentados y saldo sin costo/negativo; sin inferir valores contables. |
