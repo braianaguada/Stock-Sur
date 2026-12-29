@@ -764,7 +764,7 @@ export function DocumentsEditorDialog({
                             {item.sku ? `SKU ${item.sku} · ` : ""}
                             Unidad: {item.unit || "un"}
                             {" | "}
-                            Stock disponible: {item.available_stock ?? "Sin consultar"}
+                            Stock disponible: {item.available_stock == null || !Number.isFinite(item.available_stock) ? "Sin consultar" : item.available_stock.toLocaleString("es-AR", { maximumFractionDigits: 3 })}
                             {alreadyAdded ? " | Ya agregado" : ""}
                           </div>
                         </div>
@@ -878,7 +878,7 @@ export function DocumentsEditorDialog({
                         {line.sku_snapshot && <span>SKU {line.sku_snapshot}</span>}
                         <span>Unidad: {line.unit || "un"}</span>
                         <span className="hidden sm:inline">&bull;</span>
-                        <span>Sug: {formatMoney(line.suggested_unit_price)}</span>
+                        <span>Sugerido: {formatMoney(line.suggested_unit_price)}</span>
                         {line.unrounded_suggested_unit_price !== null
                           && line.unrounded_suggested_unit_price !== undefined
                           && line.unrounded_suggested_unit_price !== line.suggested_unit_price ? (

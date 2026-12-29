@@ -121,11 +121,12 @@ function renderDialog(
 describe("DocumentsEditorDialog", () => {
   it("shows the commercial identity once with SKU and stock on a separate line", () => {
     renderDialog({ ...baseForm, price_list_id: "list-1" }, vi.fn(), {
-      availableItems: [{ id: "item", sku: "123", name: "Manguera", brand: "Marca", model: "X3", attributes: "X3 | 2 mm", unit: "m", available_stock: 4 }],
+      availableItems: [{ id: "item", sku: "123", name: "Manguera", brand: "Marca", model: "X3", attributes: "X3 | 2 mm", unit: "m", available_stock: 4.5 }],
     });
     fireEvent.change(screen.getByPlaceholderText(/Buscar por SKU/), { target: { value: "Manguera" } });
     expect(screen.getByText("Manguera - Marca | X3 | 2 mm")).toBeInTheDocument();
     expect(screen.getByText(/SKU 123 · Unidad: m/)).not.toHaveTextContent("Marca");
+    expect(screen.getByText(/Stock disponible: 4,5/)).toBeInTheDocument();
   });
   it("finds a product by a distinct supplier alias", () => {
     renderDialog({ ...baseForm, price_list_id: "list-1" }, vi.fn(), {
