@@ -25,6 +25,10 @@ begin
 end $$;
 
 -- Internal source only. Callers must check membership and capabilities before invocation.
+-- The financial population is identical to v2: every emitted commercial line of
+-- the owning document. Invalid/missing historical origins and catalog joins must
+-- never erase revenue or cost. Missing item associations use only local snapshots;
+-- returns without a valid local commercial origin have no customer attribution.
 create function public._dashboard_analysis_lines(p_company_id uuid,p_from date,p_to date,p_item_id uuid default null)
 returns table(
   document_id uuid, document_type text, issue_date date, number integer, point_of_sale integer,
@@ -54,9 +58,7 @@ returns table(
   where d.company_id=p_company_id and d.issue_date between p_from and p_to
     and d.status='EMITIDO' and d.doc_type in ('REMITO','REMITO_DEVOLUCION')
     and coalesce(d.customer_kind,'GENERAL')<>'INTERNO'
-    and (d.doc_type='REMITO' or o.id is not null)
-    and (p_item_id is null or i.id=p_item_id)
-    and (dl.item_id is null or i.id is not null);
+    and (p_item_id is null or i.id=p_item_id);
 $$;
 
 create function public.get_dashboard_analysis_products(
