@@ -23,9 +23,9 @@ import { uxAnalyticsBuildEnabled } from "@/features/ux-analytics/gate";
 import { UxAnalyticsPanel } from "@/features/ux-analytics/UxAnalyticsPanel";
 
 const SECTION_LABELS = {
-  "company-settings": "Empresa",
+  "company-settings": "Identidad y empresa",
   "operation-settings": "Operación",
-  "contact-settings": "Contacto y documentos",
+
   "service-settings": "Servicios",
   "brand-settings": "Apariencia",
   "fiscal-settings": "Fiscal",
@@ -56,6 +56,7 @@ function SettingsWorkspace() {
     restore,
     logoPreview,
     onLogoChange,
+    removeLogo,
     previewTheme,
     saveMutation,
     setForm,
@@ -145,9 +146,30 @@ function SettingsWorkspace() {
             <CardContent>
               <div className="grid gap-4 md:grid-cols-2">
                 {activeSection === "company-settings" && <>
+                  <section className="grid gap-4 rounded-lg border p-4 md:col-span-2 lg:grid-cols-2">
+                    <div className="min-w-0 space-y-3">
+                      <h3 className="font-semibold">Logo de empresa</h3>
+                      <p className="text-xs text-muted-foreground">Se muestra junto al nombre de la empresa en el sistema, PDF e impresión.</p>
+                      <Label htmlFor="settings-logo">Cambiar logo</Label>
+                      <Input id="settings-logo" type="file" accept=".svg,image/*" onChange={onLogoChange} />
+                      {logoPreview ? <Button type="button" variant="outline" size="sm" onClick={removeLogo}>Quitar logo</Button> : <p className="text-xs text-muted-foreground">Sin logo cargado. El nombre seguirá visible.</p>}
+                    </div>
+                    <div className="min-w-0 space-y-2">
+                      <h3 className="font-semibold">Vista previa de marca</h3>
+                      <div className="flex min-w-0 items-center gap-3 rounded-lg border p-4" style={{ background: previewTheme.primaryColor, color: `hsl(${previewTheme.tokens["primary-foreground"]})` }}>
+                        {logoPreview ? <img key={logoPreview} src={logoPreview} alt="" className="max-h-16 max-w-24 rounded bg-white p-1 object-contain" onError={event => { event.currentTarget.hidden = true; }} /> : null}
+                        <div className="min-w-0"><p className="break-words text-lg font-bold">{form.app_name.trim() || form.legal_name.trim() || "Tu empresa"}</p>{form.document_tagline.trim() ? <p className="mt-1 whitespace-pre-wrap break-words text-sm">{form.document_tagline.trim()}</p> : null}</div>
+                      </div>
+                      <dl className="space-y-1 rounded-lg border p-3 text-sm">
+                        {([["CUIT",form.tax_id],["Dirección",form.address],["Teléfono",form.phone],["WhatsApp",form.whatsapp],["Correo",form.email]] as const).filter(([,v]) => v.trim()).map(([label,value]) => <div className="flex flex-wrap gap-x-2" key={label}><dt className="font-medium">{label}</dt><dd className="min-w-0 break-words">{value.trim()}</dd></div>)}
+                        {![form.tax_id,form.address,form.phone,form.whatsapp,form.email].some(v=>v.trim()) ? <p className="text-muted-foreground">Sin contactos configurados.</p> : null}
+                      </dl>
+                    </div>
+                  </section>
+
                 <div className="space-y-2">
                   <Label htmlFor="settings-app_name">Nombre visible de la app</Label>
-                  <Input id="settings-app_name" value={form.app_name} onChange={(e) => setForm((prev) => ({ ...prev, app_name: e.target.value }))} placeholder="Alpataco Refrigeracion" />
+                  <Input id="settings-app_name" value={form.app_name} onChange={(e) => setForm((prev) => ({ ...prev, app_name: e.target.value }))} placeholder="Nombre de tu empresa" />
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="settings-legal_name">Razón social</Label>
@@ -282,26 +304,28 @@ function SettingsWorkspace() {
                   </div>
                 </div>
                 </>}
-                {activeSection === "contact-settings" && <>
+                {activeSection === "company-settings" && <>
+                <div className="md:col-span-2 border-t pt-4"><h3 className="font-semibold">Contacto y documentos</h3><p className="text-xs text-muted-foreground">Sólo se muestran en documentos los datos cargados. Usá contactos comerciales.</p></div>
                 <div className="space-y-2 md:col-span-2">
-                  <Label htmlFor="settings-address">Dirección</Label>
+                  <Label htmlFor="settings-address">Dirección / ubicación</Label>
                   <Input id="settings-address" value={form.address} onChange={(e) => setForm((prev) => ({ ...prev, address: e.target.value }))} />
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="settings-phone">Teléfono</Label>
+                  <Label htmlFor="settings-phone">Teléfono comercial</Label>
                   <Input id="settings-phone" value={form.phone} onChange={(e) => setForm((prev) => ({ ...prev, phone: e.target.value }))} />
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="settings-whatsapp">WhatsApp</Label>
+                  <Label htmlFor="settings-whatsapp">WhatsApp comercial</Label>
                   <Input id="settings-whatsapp" value={form.whatsapp} onChange={(e) => setForm((prev) => ({ ...prev, whatsapp: e.target.value }))} />
                 </div>
                 <div className="space-y-2 md:col-span-2">
-                  <Label htmlFor="settings-email">Email</Label>
+                  <Label htmlFor="settings-email">Correo electrónico comercial</Label>
                   <Input id="settings-email" value={form.email} onChange={(e) => setForm((prev) => ({ ...prev, email: e.target.value }))} />
                 </div>
                 <div className="space-y-2 md:col-span-2">
-                  <Label htmlFor="settings-document_tagline">Texto de encabezado</Label>
-                  <Input id="settings-document_tagline" value={form.document_tagline} onChange={(e) => setForm((prev) => ({ ...prev, document_tagline: e.target.value }))} placeholder="Documentacion comercial" />
+                  <Label htmlFor="settings-document_tagline">Eslogan / texto de encabezado (opcional)</Label>
+                  <Input id="settings-document_tagline" value={form.document_tagline} onChange={(e) => setForm((prev) => ({ ...prev, document_tagline: e.target.value }))} placeholder="Sin eslogan configurado" />
+                  <p className="text-xs text-muted-foreground">Si lo dejás vacío, no se imprime ningún texto automático.</p>
                 </div>
                 <div className="space-y-2 md:col-span-2">
                   <Label htmlFor="settings-document_footer">Pie de documento</Label>
@@ -347,19 +371,6 @@ function SettingsWorkspace() {
               <CardTitle id="brand-settings-title">Marca visual</CardTitle>
               </CardHeader>
               <CardContent className="space-y-4">
-                <div className="space-y-2">
-                  <Label htmlFor="settings-logo">Logo</Label>
-                  <Input id="settings-logo" type="file" accept=".svg,image/*" onChange={onLogoChange} />
-                </div>
-                <div className="rounded-xl border bg-muted/30 p-4">
-                  {logoPreview ? (
-                    <img src={logoPreview} alt="Preview del logo" className="h-20 w-full object-contain" />
-                  ) : (
-                    <div className="flex h-20 items-center justify-center rounded-lg border border-dashed text-sm text-muted-foreground">
-                      Sin logo cargado
-                    </div>
-                  )}
-                </div>
                 <div className="space-y-3">
                   <Label>Apariencia</Label>
                   <div className="grid gap-3 sm:grid-cols-2">

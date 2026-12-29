@@ -42,7 +42,7 @@ Contrato: list 40px cabecera / 48px fila mínima; ledger mismo estilo, 40px comp
 | quote-editor-lines | src/features/quotes/components/QuoteEditorDialog.tsx | editor | Inputs estrechos sin labels → grilla editor con campos etiquetados (patch modal). |
 | internal-document-lines | src/components/common/LineItemsTable.tsx | ledger | Zebra, padding 3.5 y mono → tokens y tabular. |
 | documents-editor-lines | src/features/documents/components/DocumentsEditorDialog.tsx | editor | Header sticky custom → contrato editor; manual, IVA y cantidades intactos. |
-| documents-preview-lines | src/features/documents/components/DocumentsPreviewDialog.tsx | preview | Tabla propia → familia documental P, columnas/IVA/total preservados (patch modal). |
+| documents-preview-lines | src/features/documents/components/DocumentsPreviewDialog.tsx | preview | Familia documental P, artículo HTML compartido con PDF/público y registro del contenedor JSX; columnas/IVA/total preservados, lectura responsive. |
 | service-editor-lines | src/pages/ServiceDocuments.tsx | editor | h8/py1 y cards dispares → actions 36/44, labels y inputs. |
 | service-preview-lines | src/features/services/components/ServiceDocumentPreviewDialog.tsx | preview | Cabecera negra → familia documental clara; títulos, subtítulos y precios condicionales intactos (patch modal). |
 | jobs-list | src/pages/ServiceJobs.tsx | list | Tabla/las tarjetas con nombre truncado → cabecera y tarjetas comunes, texto completo. |
