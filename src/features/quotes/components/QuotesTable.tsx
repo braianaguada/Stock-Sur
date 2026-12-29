@@ -5,7 +5,7 @@ import { StatusBadge, PrimaryCell, MoneyCell } from "@/components/common/VisualS
 import { DataTable } from "@/components/data-table/DataTable";
 import { RowActionButton, RowActions } from "@/components/common/RowActions";
 import { QUOTE_STATUS_LABELS } from "@/features/quotes/constants";
-import { businessDateFromTimestamp } from "@/lib/formatters";
+import { businessDateFromTimestamp, formatBusinessDate } from "@/lib/formatters";
 import type { QuoteListRow } from "@/features/quotes/types";
 
 type QuotesTableProps = {
@@ -78,7 +78,7 @@ export function QuotesTable({
       header: () => "Fecha",
       cell: ({ row }) => (
         <span className="text-sm text-muted-foreground">
-          {businessDateFromTimestamp(row.original.created_at)}
+          {formatBusinessDate(businessDateFromTimestamp(row.original.created_at))}
         </span>
       ),
     },
