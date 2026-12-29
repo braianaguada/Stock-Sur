@@ -11,10 +11,16 @@ export function createItemForm(item?: Item) {
     weight: item?.weight?.toString() ?? '', weight_unit: item?.weight_unit ?? 'kg',
     length: item?.length?.toString() ?? '', width: item?.width?.toString() ?? '', height: item?.height?.toString() ?? '',
     dimension_unit: item?.dimension_unit ?? 'cm',
-    initial_operation_id: '', initial_cost: '', initial_stock: '', initial_aliases: '', initial_prices: {} as Record<string, string>,
+    duplicate_source_sku: '', initial_operation_id: '', initial_cost: '', initial_stock: '', initial_aliases: '', initial_prices: {} as Record<string, string>,
   };
 }
 export type ItemFormState = ReturnType<typeof createItemForm>;
+
+export function createDuplicateItemForm(item: Item, operationId: string): ItemFormState {
+  // Copy identity/details only. New SKU, stock, costs, list overrides and aliases
+  // must be entered explicitly for this distinct product.
+  return { ...createItemForm(item), sku: "", duplicate_source_sku: item.sku, initial_operation_id: operationId };
+}
 export function productDetailsPayload(form: ItemFormState) {
   const nonNegative = (value: string, label: string) => {
     if (!value.trim()) return null;
@@ -24,7 +30,7 @@ export function productDetailsPayload(form: ItemFormState) {
   };
   const entries = form.structured_attributes.split('\n').filter(line => line.trim()).map(line => {
     const colon = line.indexOf(':');
-    if (colon < 1 || !line.slice(colon + 1).trim()) throw new Error('Cada caracteristica debe tener nombre: valor');
+    if (colon < 1 || !line.slice(0, colon).trim() || !line.slice(colon + 1).trim()) throw new Error('Cada caracteristica debe tener nombre: valor');
     return [line.slice(0,colon).trim(), line.slice(colon+1).trim()] as const;
   });
   if (new Set(entries.map(([key]) => key.toLocaleLowerCase())).size !== entries.length) throw new Error('Hay caracteristicas con el mismo nombre');

@@ -84,8 +84,32 @@ describe("buildDocumentLineFromItem", () => {
     });
 
     expect(line.quantity).toBe(3);
+    expect(line.description).toBe(currentLine.description);
     expect(line.unit_price).toBe(1500);
     expect(line.pricing_mode).toBe("MANUAL_PRICE");
     expect(line.price_overridden_by).toBe("user-1");
+  });
+  it.each(["LIST_PRICE", "MANUAL_MARGIN", "MANUAL_PRICE"] as const)("preserves saved SKU, description and unit for %s on reload", pricing_mode => {
+    const old = buildDocumentLineFromItem({ item, quantity: 1, priceListRow: priceRow, applyRounding: x => x, forceListPrice: true });
+    const saved = { ...old, pricing_mode, sku_snapshot: "OLD-001", description: "Detalle acordado con el cliente", unit_price: 1520 };
+    const loaded = JSON.parse(JSON.stringify(saved)) as LineDraft;
+    const fresh = buildDocumentLineFromItem({
+      item: { ...item, sku: "NEW-002", name: "Descripción nueva" },
+      quantity: loaded.quantity, currentLine: loaded, priceListRow: priceRow, applyRounding: x => x,
+    });
+    expect(fresh).toMatchObject({ sku_snapshot: "OLD-001", description: "Detalle acordado con el cliente", unit: item.unit });
+  });
+
+  it("does not reinterpret a saved quantity or price after a catalog unit changes", () => {
+    const old = buildDocumentLineFromItem({ item, quantity: 1, priceListRow: priceRow, applyRounding: x => x, forceListPrice: true });
+    expect(buildDocumentLineFromItem({ item: { ...item, unit: "kg" }, quantity: 1, currentLine: old,
+      priceListRow: { ...priceRow, calculated_price: 9999 }, applyRounding: x => x })).toEqual(old);
+  });
+
+  it("uses the newly picked product identity even if another product occupied the row", () => {
+    const old = buildDocumentLineFromItem({ item, quantity: 1, priceListRow: priceRow, applyRounding: x => x, forceListPrice: true });
+    const replacement = { id: "other", sku: "999", name: "Manguera", unit: "m" };
+    expect(buildDocumentLineFromItem({ item: replacement, currentLine: old, quantity: 2, applyRounding: x => x }))
+      .toMatchObject({ item_id: "other", sku_snapshot: "999", description: "Manguera", unit: "m", quantity: 2, unit_price: 0 });
   });
 });

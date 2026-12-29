@@ -15,7 +15,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { splitDocumentIncludedVat } from "../lib/included-vat";
 import { PRICING_MODE_LABEL } from "@/features/documents/constants";
-import { buildItemDisplayMeta, buildItemDisplayName } from "@/lib/item-display";
+import { buildItemDisplayName } from "@/lib/item-display";
 import type {
   DocumentFormState,
   DocumentDraftSubmissionIntent,
@@ -751,7 +751,6 @@ export function DocumentsEditorDialog({
                   {filteredItems.map((item) => {
                     const alreadyAdded = lineCountByItemId.has(item.id);
                     const displayName = buildItemDisplayName(item);
-                    const displayMeta = buildItemDisplayMeta(item);
                     return (
                       <div
                         key={item.id}
@@ -762,10 +761,10 @@ export function DocumentsEditorDialog({
                             {displayName}
                           </div>
                           <div className="text-xs text-muted-foreground break-words">
-                            {displayMeta ? `${displayMeta} - ` : ""}
+                            {item.sku ? `SKU ${item.sku} · ` : ""}
                             Unidad: {item.unit || "un"}
                             {" | "}
-                            Stock disponible: {item.available_stock ?? "Sin consultar"}
+                            Stock disponible: {item.available_stock == null || !Number.isFinite(item.available_stock) ? "Sin consultar" : item.available_stock.toLocaleString("es-AR", { maximumFractionDigits: 3 })}
                             {alreadyAdded ? " | Ya agregado" : ""}
                           </div>
                         </div>
@@ -873,13 +872,13 @@ export function DocumentsEditorDialog({
                         </div>
                       ) : <>
                       <div className="text-sm font-semibold text-foreground leading-5 break-words">
-                        {line.sku_snapshot ? `${line.sku_snapshot} | ` : ""}
                         {line.description}
                       </div>
                       <div className="mt-0.5 text-xs text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1">
-                        <span>{line.unit || "un"}</span>
+                        {line.sku_snapshot && <span>SKU {line.sku_snapshot}</span>}
+                        <span>Unidad: {line.unit || "un"}</span>
                         <span className="hidden sm:inline">&bull;</span>
-                        <span>Sug: {formatMoney(line.suggested_unit_price)}</span>
+                        <span>Sugerido: {formatMoney(line.suggested_unit_price)}</span>
                         {line.unrounded_suggested_unit_price !== null
                           && line.unrounded_suggested_unit_price !== undefined
                           && line.unrounded_suggested_unit_price !== line.suggested_unit_price ? (

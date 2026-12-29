@@ -46,12 +46,5 @@ export function InitialOperationsFields({ companyId, form, onChange, canPrice, r
         </div>
       })}
     </>}
-    <div className="rounded-lg border bg-muted/30 p-3 space-y-2">
-      <h4 className="text-sm font-semibold">Vista previa de la ficha</h4>
-      <p className="break-words font-medium">{form.name.trim() || "Nombre del producto"}</p>
-      <p className="text-xs text-muted-foreground">{form.sku || "Código automático"} · {form.category || "Sin categoría"} · {form.unit}</p>
-      <p className="text-sm">Stock inicial: {form.initial_stock.trim() ? `${form.initial_stock} ${form.unit}` : "Sin entrada inicial"}</p>
-      <p className="text-xs text-muted-foreground">La ficha mostrará los datos técnicos, los códigos, el stock y los precios según tus permisos.</p>
-    </div>
   </section>;
 }

@@ -390,7 +390,7 @@ export default function DocumentsPage() {
       const item = itemsById.get(priceListRow.item_id);
       if (!item) return line;
 
-      const syncedLine = buildDocumentLineFromItem({
+      return buildDocumentLineFromItem({
         item,
         quantity: line.quantity,
         currentLine: line,
@@ -399,8 +399,6 @@ export default function DocumentsPage() {
         applyRounding: (price) => roundPrice(price, priceRoundingConfig),
         forceListPrice,
       });
-      return line.pricing_mode === "MANUAL_PRICE" && !forceListPrice
-        ? { ...syncedLine, description: line.description } : syncedLine;
     },
     [itemsById, priceByItem, priceRoundingConfig],
   );
@@ -517,6 +515,7 @@ export default function DocumentsPage() {
     editingDocId,
     editorOpen: dialogOpen,
     remitoWorkflow: workflowCapability,
+    catalogItems: items,
     priceByItem,
     priceListItemByItemId,
     priceRoundingConfig,

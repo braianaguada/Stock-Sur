@@ -1,3 +1,5 @@
+import { cleanText } from "@/lib/clean";
+
 type ItemDisplayInput = {
   name: string | null | undefined;
   attributes?: string | null | undefined;
@@ -7,16 +9,21 @@ type ItemDisplayInput = {
 };
 
 function cleanPart(value: string | null | undefined) {
-  const normalized = value?.trim();
+  const normalized = cleanText(value);
   return normalized ? normalized : null;
 }
 
 function buildDetailParts(input: ItemDisplayInput) {
-  return [
-    cleanPart(input.brand),
-    cleanPart(input.model),
-    cleanPart(input.attributes),
-  ].filter(Boolean) as string[];
+  // Exact normalized duplicates only; do not guess whether two measurements
+  // or free-text descriptions refer to the same commercial detail.
+  const seen = new Set([cleanPart(input.name)?.toLocaleLowerCase()]);
+  return [input.brand, input.model, ...(input.attributes ?? "").split("|")]
+    .map(cleanPart)
+    .filter((part): part is string => {
+      if (!part || seen.has(part.toLocaleLowerCase())) return false;
+      seen.add(part.toLocaleLowerCase());
+      return true;
+    });
 }
 
 export function buildItemDisplayName(input: ItemDisplayInput) {

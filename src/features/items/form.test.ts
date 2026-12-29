@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { createItemForm, productDetailsPayload } from './form';
+import { createDuplicateItemForm, createItemForm, productDetailsPayload } from './form';
+import type { Item } from './types';
 
 describe('product details', () => {
   it('keeps optional details empty for legacy products', () => {
@@ -16,7 +17,17 @@ describe('product details', () => {
     expect(() => productDetailsPayload({...createItemForm(),weight:value})).toThrow('mayor o igual a cero');
     expect(() => productDetailsPayload({...createItemForm(),width:value})).toThrow('mayor o igual a cero');
   });
-  it.each(['Sin valor','Color:','Color: rojo\ncolor: azul'])('rejects ambiguous characteristics %s', structured_attributes => {
+  it.each(['Sin valor','Color:',' : Sin nombre','Color: rojo\ncolor: azul'])('rejects ambiguous characteristics %s', structured_attributes => {
     expect(() => productDetailsPayload({...createItemForm(),structured_attributes})).toThrow();
+  });
+  it("copies only product detail and restores duplicate identity after a reload", () => {
+    const item: Item = { id: "source", sku: "123", name: "Manguera", supplier: "Proveedor", supplier_id: "supplier",
+      brand: "Marca", model: "Modelo", attributes: "3/4", description: "Solo ficha", technical_notes: "Interno", structured_attributes: { Material: "PVC" },
+      unit: "m", category: "Mangueras", demand_profile: "LOW", demand_monthly_estimate: 8, is_active: true };
+    const form = createDuplicateItemForm(item, "operation");
+    const hydrated = { ...createItemForm(), ...JSON.parse(JSON.stringify(form)) };
+    expect(hydrated).toMatchObject({ sku: "", duplicate_source_sku: "123", initial_operation_id: "operation",
+      name: "Manguera", unit: "m", attributes: "3/4", description: "Solo ficha", initial_stock: "", initial_cost: "", initial_aliases: "", initial_prices: {} });
+    expect(productDetailsPayload(hydrated)).toEqual(productDetailsPayload(createItemForm(item)));
   });
 });

@@ -1711,3 +1711,9 @@ Migración `20261229064000_customer_workspace_alerts.sql`. Validación local: `s
 ### Stock: inventario físico (candidato a staging)
 
 Conteos parciales por SKU/nombre, lector HID, modo ciego, borradores persistentes, revisión y aplicación explícita e idempotente de diferencias. Las cantidades físicas y referencias no modifican stock hasta confirmar; se comprueba el saldo y número de movimientos bajo locks de ítem, se rechazan cambios concurrentes previos y se exige reconteo. Los ajustes conservan FIFO y motivo sin inventar costos ni tocar precios/Caja/CC/fiscal. Migración 20261229068000 requiere remitos seguros y FIFO instalados; no publicar ni habilitar sin preflight de staging y dos sesiones PostgreSQL reales. Ver [contrato y QA](docs/physical-inventory-staging.md).
+
+### Calidad de la ficha y selección comercial (candidato staging)
+
+- Nombre, marca, modelo y detalle comercial componen el texto de presupuestos y remitos nuevos, con vista previa en la ficha. La descripción interna, las observaciones técnicas, demanda y medidas de logística no se trasladan a comprobantes. Los datos históricos no se reescriben.
+- Al duplicar, se copia la ficha, no el código, costo/stock inicial, precios particulares ni alias; el origen del duplicado se conserva al recargar. Las líneas ya seleccionadas mantienen la descripción y SKU guardados al sincronizar precios. Si la unidad actual difiere, el cliente de la app solicita volver a agregar la línea y comprobar cantidad/precio.
+- No requiere una migración de base de datos. La protección de unidades es de la interfaz y no sustituye una futura validación transaccional de cambios simultáneos de la unidad.

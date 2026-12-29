@@ -125,6 +125,35 @@ const basePriceRow: PriceListItemRow = {
 };
 
 describe("document submission intents", () => {
+  it("sends the saved commercial snapshot even after the product was renamed", async () => {
+    vi.mocked(supabase.rpc).mockReset().mockResolvedValueOnce({ data: "doc-1", error: null, count: null, status: 200, statusText: "OK" });
+    const line = { ...baseLine, sku_snapshot: "OLD", description: "Descripción original" };
+    const { result } = renderHook(() => useDocumentsMutations({
+      currentCompanyId: "company-1", userId: "user-1", documents: [], customers: [], technicians: [], serviceOptions: [],
+      lines: [line], draftForm: baseDraftForm, totalDraft: 2512.7, editingDocId: null,
+      catalogItems: [{ id: "item-1", unit: "un" }], priceByItem: new Map([["item-1", 1256.35]]),
+      priceListItemByItemId: new Map([["item-1", basePriceRow]]), resetDraftForm: vi.fn(), setDialogOpen: vi.fn(), toast: vi.fn(),
+    }));
+    await result.current.upsertDraftMutation.mutateAsync("SAVE_DRAFT");
+    expect(supabase.rpc).toHaveBeenCalledExactlyOnceWith("save_document_draft_atomic",
+      expect.objectContaining({ p_lines: [expect.objectContaining({ sku_snapshot: "OLD", description: "Descripción original", unit: "un", quantity: 2 })] }));
+  });
+
+  it("never sends a document whose catalog unit changed or is inaccessible", async () => {
+    vi.mocked(supabase.rpc).mockReset();
+    const options = {
+      currentCompanyId: "company-1", userId: "user-1", documents: [], customers: [], technicians: [], serviceOptions: [],
+      lines: [baseLine], draftForm: baseDraftForm, totalDraft: 2512.7, editingDocId: null,
+      priceByItem: new Map([["item-1", 1256.35]]), priceListItemByItemId: new Map([["item-1", basePriceRow]]),
+      resetDraftForm: vi.fn(), setDialogOpen: vi.fn(), toast: vi.fn(),
+    };
+    const mismatch = renderHook(() => useDocumentsMutations({ ...options, catalogItems: [{ id: "item-1", unit: "kg" }] }));
+    await expect(mismatch.result.current.upsertDraftMutation.mutateAsync("SAVE_DRAFT")).rejects.toThrow(/unidad del catálogo cambió/);
+    const absent = renderHook(() => useDocumentsMutations({ ...options, catalogItems: [] }));
+    await expect(absent.result.current.upsertDraftMutation.mutateAsync("SAVE_DRAFT")).rejects.toThrow(/no está disponible/);
+    expect(supabase.rpc).not.toHaveBeenCalled();
+  });
+
   it.each(["SAVE_DRAFT", "ISSUE_REMITO"] as const)("%s reuses the remito converted from a budget", async (intent) => {
     vi.mocked(supabase.rpc).mockReset().mockResolvedValueOnce({ data: "converted-remito", error: null, count: null, status: 200, statusText: "OK" }).mockResolvedValue({ data: null, error: null, count: null, status: 200, statusText: "OK" });
     const onRemitoIssued = vi.fn();
