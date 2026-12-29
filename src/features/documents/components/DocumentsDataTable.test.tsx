@@ -97,7 +97,7 @@ describe("DocumentsDataTable duplicate action", () => {
 
     expect(screen.getAllByRole("button", { name: "Ver detalle" }).length).toBeGreaterThan(0);
     expect(screen.getAllByRole("button", { name: "Descargar PDF" }).length).toBeGreaterThan(0);
-    expect(screen.getByRole("button", { name: /acciones/i })).toBeInTheDocument();
+    expect(within(screen.getByRole("table")).getByRole("button", { name: /acciones/i })).toBeInTheDocument();
   });
 
   it("shows duplicate for PRESUPUESTO and REMITO and calls the handler", () => {
@@ -106,7 +106,7 @@ describe("DocumentsDataTable duplicate action", () => {
       { ...baseDocument, id: "remito-1", doc_type: "REMITO" },
     ]);
 
-    const actionButtons = screen.getAllByRole("button", { name: /acciones/i });
+    const actionButtons = within(screen.getByRole("table")).getAllByRole("button", { name: /acciones/i });
     expect(actionButtons).toHaveLength(2);
 
     fireEvent.click(actionButtons[0]);
@@ -122,7 +122,7 @@ describe("DocumentsDataTable duplicate action", () => {
   it("does not show duplicate for REMITO_DEVOLUCION", () => {
     renderTable([{ ...baseDocument, id: "return-1", doc_type: "REMITO_DEVOLUCION" }]);
 
-    fireEvent.click(screen.getByRole("button", { name: /acciones/i }));
+    fireEvent.click(within(screen.getByRole("table")).getByRole("button", { name: /acciones/i }));
     expect(screen.queryByRole("button", { name: "Duplicar" })).not.toBeInTheDocument();
   });
 
@@ -131,7 +131,7 @@ describe("DocumentsDataTable duplicate action", () => {
       canDuplicateDocument: false,
     });
 
-    fireEvent.click(screen.getByRole("button", { name: /acciones/i }));
+    fireEvent.click(within(screen.getByRole("table")).getByRole("button", { name: /acciones/i }));
     expect(screen.getByRole("button", { name: "Duplicar" })).toBeDisabled();
   });
 });
@@ -148,7 +148,7 @@ describe("DocumentsDataTable cash registration", () => {
   it("offers Registrar en Caja for an emitted remito and calls the handler", () => {
     const props = renderTable([emittedRemito]);
 
-    fireEvent.click(screen.getByRole("button", { name: /acciones/i }));
+    fireEvent.click(within(screen.getByRole("table")).getByRole("button", { name: /acciones/i }));
     fireEvent.click(screen.getByRole("button", { name: "Registrar en Caja" }));
 
     expect(props.onRegisterInCash).toHaveBeenCalledWith(emittedRemito);
@@ -157,19 +157,19 @@ describe("DocumentsDataTable cash registration", () => {
   it("shows the registered state and prevents another registration", () => {
     renderTable([emittedRemito], { cashRegisteredDocumentIds: new Set([emittedRemito.id]) });
 
-    fireEvent.click(screen.getByRole("button", { name: /acciones/i }));
+    fireEvent.click(within(screen.getByRole("table")).getByRole("button", { name: /acciones/i }));
     expect(within(screen.getByRole("dialog")).getByText("Registrado en Caja")).toBeVisible();
     expect(screen.queryByRole("button", { name: "Registrar en Caja" })).not.toBeInTheDocument();
   });
 
-  it.each([true, false])("keeps only the row highlight and accessible cash state in both layouts (create permission: %s)", (canRegisterInCash) => {
+  it.each([true, false])("shows visible cash state in both layouts (create permission: %s)", (canRegisterInCash) => {
     renderTable([emittedRemito], {
       cashRegisteredDocumentIds: new Set([emittedRemito.id]),
       canRegisterInCash,
     });
     const cashStates = screen.getAllByText("Registrado en Caja");
     expect(cashStates).toHaveLength(2);
-    cashStates.forEach((state) => expect(state).toHaveClass("sr-only"));
+    cashStates.forEach((state) => expect(state).not.toHaveClass("sr-only"));
     expect(screen.queryByRole("img", { name: "Registrado en Caja" })).not.toBeInTheDocument();
     expect(within(screen.getByRole("table")).getByText("Registrado en Caja").closest("tr")).toHaveClass("bg-emerald-500/5");
     expect(cashStates.find((state) => !state.closest("table"))?.parentElement).toHaveClass("bg-emerald-500/5");
@@ -199,7 +199,7 @@ describe("DocumentsDataTable cash registration", () => {
 describe("budget simplified workflow", () => {
   it("offers approval with a draft remito and removes the separate rejected state action", () => {
     const props = renderTable([{ ...baseDocument, status: "ENVIADO" }]);
-    fireEvent.click(screen.getByRole("button", { name: /acciones/i }));
+    fireEvent.click(within(screen.getByRole("table")).getByRole("button", { name: /acciones/i }));
     expect(screen.queryByRole("button", { name: "Rechazar" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Aprobar" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Aprobar y crear remito" }));
@@ -233,5 +233,37 @@ describe("DocumentsDataTable cancelled and rejected highlights", () => {
     renderTable([baseDocument]);
     const row = within(screen.getByRole("table")).getByText("Borrador").closest("tr");
     expect(row).not.toHaveClass("bg-destructive/5", "bg-emerald-500/5");
+  });
+});
+
+describe("responsive document action parity", () => {
+  it.each([
+    [{ ...baseDocument }, "Editar borrador", "onEditDraft", ["doc-1"]],
+    [{ ...baseDocument }, "Marcar enviado", "onTransition", ["doc-1", "ENVIADO"]],
+    [{ ...baseDocument, status: "ENVIADO" }, "Aprobar y crear remito", "onCloneAsRemito", ["doc-1"]],
+    [{ ...baseDocument, doc_type: "REMITO" }, "Emitir remito", "onIssueRemito", ["doc-1"]],
+    [{ ...baseDocument, doc_type: "REMITO", status: "EMITIDO" }, "Generar devolución", "onGenerateReturn", ["doc-1"]],
+    [{ ...baseDocument, doc_type: "REMITO_DEVOLUCION", status: "EMITIDO" }, "Anular devolución", "onTransition", ["doc-1", "ANULADO"]],
+  ] as const)("offers the same action in mobile: %s / %s", (document, action, handler, args) => {
+    const props = renderTable([document]);
+    fireEvent.click(within(screen.getByTestId("documents-mobile-list")).getByRole("button", { name: "Más acciones" }));
+    const dialog = within(screen.getByRole("dialog"));
+    fireEvent.click(dialog.getByRole("button", { name: action }));
+    expect(props[handler]).toHaveBeenCalledExactlyOnceWith(...args);
+  });
+
+  it("preserves disabled actions and permissions in the mobile menu", () => {
+    renderTable([{ ...baseDocument, doc_type: "REMITO" }], {
+      canIssueRemito: false,
+      canEditDocumentDraft: false,
+      canDuplicateDocument: false,
+      canTransitionDocumentTo: () => false,
+    });
+    fireEvent.click(within(screen.getByTestId("documents-mobile-list")).getByRole("button", { name: "Más acciones" }));
+    const dialog = within(screen.getByRole("dialog"));
+    expect(dialog.getByRole("button", { name: "Emitir remito" })).toBeDisabled();
+    expect(dialog.getByRole("button", { name: "Anular borrador" })).toBeDisabled();
+    expect(dialog.getByRole("button", { name: "Duplicar" })).toBeDisabled();
+    expect(dialog.queryByRole("button", { name: "Editar borrador" })).not.toBeInTheDocument();
   });
 });
