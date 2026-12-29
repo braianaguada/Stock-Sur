@@ -881,9 +881,9 @@ export default function DocumentsPage() {
       if (technicianError) throw technicianError;
       technicianName = technicianData?.name ?? null;
     }
-    const internalContext=printableDocument.internal_remito_type==="MATERIALES_TRABAJO"&&internalCapability.isSuccess
+    const internalContext=printableDocument.internal_remito_type==="MATERIALES_TRABAJO"
       ?await fetchInternalMaterialContext(companyId,document.id):null;
-    if(printableDocument.internal_remito_type==="MATERIALES_TRABAJO"&&internalCapability.isSuccess&&!internalContext)throw Error("No se pudo verificar el destino del retiro.");
+    if(printableDocument.internal_remito_type==="MATERIALES_TRABAJO"&&!internalContext)throw Error("No se pudo verificar el destino del retiro.");
     return { document: printableDocument, lines: lineRows, technicianName,internalContext };
   };
 
@@ -1227,7 +1227,7 @@ export default function DocumentsPage() {
                 ? allTechnicians.find((technician) => technician.id === selectedDocument.technician_id)?.name ?? "Tecnico eliminado"
                 : null
             }
-            {...{internalContext,internalContextLoading:internalContextQuery.isLoading,internalContextError:internalContextQuery.isError?getErrorMessage(internalContextQuery.error):null}}
+            {...{internalContext,internalContextLoading:Boolean(needsInternalContext&&(internalCapability.isLoading||internalContextQuery.isLoading)),internalContextError:internalContextQuery.isError?getErrorMessage(internalContextQuery.error):null}}
             serviceLinkLabel={
               internalContext?.service_id ? [internalContext.job_title,internalContext.service_title].filter(Boolean).join(" / ") : selectedServiceOption
                 ? `${selectedServiceOption.jobTitle} / ${selectedServiceOption.title}`
@@ -1276,7 +1276,7 @@ export default function DocumentsPage() {
         documentId={internalDocId} pointOfSale={defaultPointOfSale} canEdit={internalDocId?internalEdit:internalCreate} canIssue={internalIssue}
         isCurrentScope={isCurrentWorkflow} onClose={closeInternalWithdrawal} onSaved={result=>{
           if(!isCurrentWorkflow())return;
-          void Promise.all([invalidateDocumentQueries(queryClient),invalidateStockQueries(queryClient),queryClient.invalidateQueries({queryKey:["service-jobs","work-materials",workflowCompany]}),queryClient.invalidateQueries({queryKey:["internal-material-context",workflowCompany]})]);
+          void Promise.all([invalidateDocumentQueries(queryClient),invalidateStockQueries(queryClient),queryClient.invalidateQueries({queryKey:["service-jobs","work-materials",workflowCompany]}),queryClient.invalidateQueries({queryKey:["internal-material-context",workflowCompany]}),queryClient.invalidateQueries({queryKey:["internal-material-draft",workflowCompany]})]);
           openDocumentDetail(result.documentId,true);
         }}/>}
       {workflowCompany&&internalNew&&internalCapability.isError&&<Dialog open onOpenChange={open=>{if(!open)closeInternalWithdrawal()}}><DialogContent><DialogHeader><DialogTitle>Retiro interno no disponible</DialogTitle></DialogHeader><p>No se pudo verificar la habilitación del retiro.</p><DialogFooter><Button variant="outline" onClick={closeInternalWithdrawal}>Cerrar</Button><Button onClick={()=>void internalCapability.refetch()}>Reintentar</Button></DialogFooter></DialogContent></Dialog>}
