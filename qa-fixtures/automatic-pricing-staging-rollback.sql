@@ -17,7 +17,7 @@ insert into public.company_users(id,user_id,company_id,status) values
 insert into public.company_user_permissions(company_user_id,permission_id,effect)
  select pg_temp.qprice('member'),id,'ALLOW' from public.permissions;
 insert into public.company_user_permissions(company_user_id,permission_id,effect)
- select pg_temp.qprice('view_member'),id,'ALLOW' from public.permissions where code in ('price_lists.view');
+ select pg_temp.qprice('view_member'),id,'ALLOW' from public.permissions where code in ('price_lists.view','stock.view');
 insert into public.items(id,company_id,name,sku,unit,category,created_by) values
  (pg_temp.qprice('item'),pg_temp.qprice('company'),'QA margen','10011','un','QA',pg_temp.qprice('actor')),
  (pg_temp.qprice('cheap'),pg_temp.qprice('company'),'QA barato','10012','un','QA',pg_temp.qprice('actor')),
