@@ -13,7 +13,7 @@ import {
 const singularLabels: Record<string, string> = {
   registros: "registro", movimientos: "movimiento", cierres: "cierre", productos: "producto",
   clientes: "cliente", documentos: "documento", ítems: "ítem", órdenes: "orden",
-  presupuestos: "presupuesto", egresos: "egreso", ingresos: "ingreso", alertas: "alerta",
+  ofertas: "oferta", presupuestos: "presupuesto", egresos: "egreso", ingresos: "ingreso", alertas: "alerta",
   proveedores: "proveedor", técnicos: "técnico",
 };
 

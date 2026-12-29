@@ -1,12 +1,17 @@
+import { normalizeWhatsappNumber } from "@/lib/whatsapp";
+import { validQuantity } from "../cart";
 import { useEffect, useState,type ReactNode } from "react";
-import { Copy, Mail, MessageCircle, PackagePlus, Search, Upload } from "lucide-react";
+import { Copy, Mail, MessageCircle, PackagePlus, Upload, ArrowLeft, ShoppingCart } from "lucide-react";
 import { DataState } from "@/components/common/DataState";
-import { EntityDialog } from "@/components/common/EntityDialog";
+import { ClearableSearchInput } from "@/components/common/ClearableSearchInput";
+import { DataTablePagination } from "@/components/data-table/DataTablePagination";
+import { usePaginationSlice } from "@/hooks/use-pagination-slice";
+import type { StockRow } from "@/features/stock/types";
 import { CountBadge, InfoBadge, StatusBadge } from "@/components/common/VisualSystem";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { FilterToolbar, PageTabs } from "@/components/ui/page";
+import { FilterToolbar, PageTabs, PageHeader } from "@/components/ui/page";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
@@ -31,8 +36,8 @@ type SupplierCatalogDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   selectedSupplier: Supplier | null;
-  catalogUiTab: "carga" | "historial" | "catalogo";
-  onCatalogUiTabChange: (value: "carga" | "historial" | "catalogo") => void;
+  catalogUiTab: "carga" | "historial" | "catalogo" | "pedidos" | "contacto";
+  onCatalogUiTabChange: (value: "carga" | "historial" | "catalogo" | "pedidos" | "contacto") => void;
   documentTitle: string;
   onDocumentTitleChange: (value: string) => void;
   documentNotes: string;
@@ -62,12 +67,25 @@ type SupplierCatalogDialogProps = {
   activeCatalogLines: CatalogLine[];
   lineQuantities: Record<string, number>;
   onLineQuantityChange: (lineId: string, value: string) => void;
-  onAddToOrder: (line: CatalogLine, quantity?: number) => void;
-  onAddToCart?: (line: CatalogLine) => void;
+  onAddToCart?: (line: CatalogLine, quantity?:number) => void;
+  onOpenCart?:()=>void;
+  selectedIds?:Set<string>;
+  stockRows?:StockRow[];
+  stockAvailable?:boolean;
+  canViewStock?:boolean;
+  reorderError?:boolean;
+  offerHistory?:Map<string,{cost:number;change:number}>;
+  previousVersion?:SupplierCatalogVersion|null;
+  offerHistoryLoading?:boolean;
+  offerHistoryError?:boolean;
+  historyError?:boolean;
+  retryHistory?:()=>void;
+  canEdit?:boolean;
+  onEditSupplier?:()=>void;
+  routeBusy?:boolean;
   cartNotice?: string;
   reorderSuggestions: SupplierReorderSuggestion[];
   isReorderSuggestionsLoading: boolean;
-  onAddReorderSuggestions: (suggestions: SupplierReorderSuggestion[]) => void;
   onViewPurchaseOrder: (orderId: string) => void;
   onGoToPurchaseOrders: () => void;
   orderLines: OrderLine[];
@@ -85,18 +103,11 @@ type SupplierCatalogDialogProps = {
 };
 
 const NAV_ITEMS = [
-  {
-    key: "carga" as const,
-    label: "Fuentes",
-  },
-  {
-    key: "historial" as const,
-    label: "Versiones",
-  },
-  {
-    key: "catalogo" as const,
-    label: "Catalogo y pedido",
-  },
+  {key:"catalogo" as const,label:"Catálogo"},
+  {key:"historial" as const,label:"Listas y versiones"},
+  {key:"carga" as const,label:"Importar lista"},
+  {key:"pedidos" as const,label:"Órdenes"},
+  {key:"contacto" as const,label:"Contacto"},
 ];
 
 export function SupplierCatalogDialog({
@@ -132,12 +143,10 @@ export function SupplierCatalogDialog({
   activeCatalogLines,
   lineQuantities,
   onLineQuantityChange,
-  onAddToOrder,
-  onAddToCart,
+  onAddToCart,onOpenCart,selectedIds,stockRows,stockAvailable,canViewStock,reorderError,offerHistory,previousVersion,offerHistoryLoading,offerHistoryError,historyError,retryHistory,canEdit,onEditSupplier,routeBusy,
   cartNotice,
   reorderSuggestions,
   isReorderSuggestionsLoading,
-  onAddReorderSuggestions,
   onViewPurchaseOrder,
   onGoToPurchaseOrders,
   orderLines,
@@ -168,32 +177,34 @@ export function SupplierCatalogDialog({
     }).catch(error=>{ if(alive) setSheetError(error instanceof Error ? error.message : "No se pudieron leer las hojas."); }).finally(()=>{if(alive) setLoadingSheets(false);});
     return ()=>{alive=false;};
   },[selectedFile,isExcel]);
-  const showOrderPanel = orderLines.length > 0 || Boolean(lastPurchaseOrder) || purchaseOrders.length > 0;
+  const [page,setPage]=useState(1);
+  const [pageSize,setPageSize]=useState(20);
+  const [currency,setCurrency]=useState<"ALL"|"ARS"|"USD">("ALL");
+  const [linked,setLinked]=useState<"ALL"|"LINKED"|"UNLINKED">("ALL");
+  const [reorderOpen,setReorderOpen]=useState(false);
+  const [reviewedQty,setReviewedQty]=useState<Record<string,string>>({});
+  const filtered=activeCatalogLines.filter(line=>(currency==="ALL"||line.currency===currency)&&(linked==="ALL"||(linked==="LINKED"?Boolean(line.matched_item_id):!line.matched_item_id)));
+  const pagination=usePaginationSlice({items:filtered,page,pageSize});
+  useEffect(()=>setPage(1),[activeVersionId,catalogSearch,currency,linked]);
+  useEffect(()=>setReviewedQty({}),[activeVersionId]);
+  const versions=Object.values(versionsByCatalog).flat();
+  const visibleTabs=canEdit ? NAV_ITEMS : NAV_ITEMS.filter(tab=>tab.key!=="carga");
+  const displayTab=!canEdit&&catalogUiTab==="carga"?"catalogo":catalogUiTab;
+  if(!open)return null;
 
   return (
-    <EntityDialog
-      open={open}
-      onOpenChange={onOpenChange}
-      title={selectedSupplier?.name ? `Proveedor: ${selectedSupplier.name}` : "Proveedor"}
-      contentClassName="grid h-[calc(100dvh-1rem)] max-h-[calc(100dvh-1rem)] w-[calc(100vw-1rem)] max-w-[1500px] grid-rows-[auto_minmax(0,1fr)] gap-0 overflow-hidden p-0 sm:h-[calc(100dvh-2rem)] sm:max-h-[calc(100dvh-2rem)]"
-      headerClassName="border-b px-5 py-4 pr-12 text-left"
-      bodyClassName="min-h-0 overflow-hidden"
-    >
-      <div className="flex h-full min-h-0 flex-col bg-muted/10">
-        {pendingImportNotice&&<div className="shrink-0 p-2">{pendingImportNotice}</div>}
-        <div className="shrink-0 border-b bg-background">
-          <div className="px-3 py-2 sm:px-5">
-            <PageTabs
-              tabs={NAV_ITEMS.map((item) => ({ label: item.label, value: item.key }))}
-              value={catalogUiTab}
-              onValueChange={(value) => onCatalogUiTabChange(value as SupplierCatalogDialogProps["catalogUiTab"])}
-            />
-          </div>
-        </div>
-
-        <section className="min-h-0 flex-1 overflow-hidden bg-background">
-          {catalogUiTab === "carga" ? (
-            <div className="grid h-full min-h-0 gap-4 overflow-y-auto p-4 xl:grid-cols-[minmax(0,1fr)_320px]">
+    <section className="min-w-0 space-y-4" aria-label="Ficha de proveedor">
+      <PageHeader eyebrow="Compras / Proveedores" title={selectedSupplier?.name??"Proveedor"} subtitle="Catálogos, versiones, contactos y órdenes del proveedor." actions={<>
+        <Button variant="outline" onClick={()=>onOpenChange(false)} disabled={routeBusy}><ArrowLeft className="mr-1 size-4"/>Volver</Button>
+        {onOpenCart&&<Button variant="outline" onClick={onOpenCart} disabled={routeBusy}><ShoppingCart className="mr-1 size-4"/>Carrito</Button>}
+        {canEdit&&<Button onClick={()=>onCatalogUiTabChange("carga")} disabled={routeBusy}><Upload className="mr-1 size-4"/>Importar lista</Button>}
+      </>}/>
+      {pendingImportNotice}
+      <PageTabs tabs={visibleTabs.map(item=>({label:item.label,value:item.key}))} value={displayTab} onValueChange={value=>{if(!routeBusy)onCatalogUiTabChange(value as SupplierCatalogDialogProps["catalogUiTab"]);}}/>
+      {historyError&&<DataState variant="error" title="No pudimos consultar las listas y versiones" actionLabel="Reintentar" onAction={retryHistory}/>}
+      <section className="min-w-0 space-y-3">
+          {displayTab === "carga" ? (
+            <div className="grid min-w-0 gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">
               <Card className="min-h-0">
                 <CardHeader>
                   <CardTitle className="text-base">Nueva fuente del proveedor</CardTitle>
@@ -204,7 +215,7 @@ export function SupplierCatalogDialog({
                 <CardContent className="grid gap-4">
                   <div className="grid gap-4 md:grid-cols-2">
                     <div className="space-y-2">
-                      <Label>Titulo interno</Label>
+                      <Label>Título de la lista</Label>
                       <Input
                         value={documentTitle}
                         onChange={(event) => onDocumentTitleChange(event.target.value)}
@@ -289,7 +300,7 @@ export function SupplierCatalogDialog({
                 <CardContent className="space-y-4 text-sm">
                   {lastDiagnostics ? (
                     <div className="rounded-lg border p-3">
-                      <div className="font-medium">Ultima importacion tabular</div>
+                      <div className="font-medium">Última importación tabular</div>
                       <div className="mt-2 space-y-1 text-muted-foreground">
                         <div>Filas validas: {lastDiagnostics.keptRows} / {lastDiagnostics.totalRows}</div>
                         <div>Sin descripcion: {lastDiagnostics.dropped_missingDesc}</div>
@@ -304,7 +315,7 @@ export function SupplierCatalogDialog({
                     </div>
                   ) : (
                     <div className="rounded-lg border p-3 text-muted-foreground">
-                      Todavia no hay diagnostico de importacion en esta sesion.
+                      Todavía no hay diagnóstico de importación en esta sesión.
                     </div>
                   )}
                 </CardContent>
@@ -312,8 +323,8 @@ export function SupplierCatalogDialog({
             </div>
           ) : null}
 
-          {catalogUiTab === "historial" ? (
-            <div className="h-full overflow-auto p-4">
+          {displayTab === "historial" ? (
+            <div className="min-w-0">
               <Card>
                 <CardHeader>
                   <CardTitle className="text-base">Fuentes y versiones</CardTitle>
@@ -324,7 +335,7 @@ export function SupplierCatalogDialog({
                 <CardContent className="space-y-4">
                   {isHistoryLoading ? <p className="text-sm text-muted-foreground">Cargando historial...</p> : null}
                   {!isHistoryLoading && catalogs.length === 0 ? (
-                    <p className="text-sm text-muted-foreground">Este proveedor todavia no tiene fuentes cargadas.</p>
+                    <p className="text-sm text-muted-foreground">Este proveedor todavía no tiene listas cargadas.</p>
                   ) : null}
                   {!isHistoryLoading
                     ? catalogs.map((catalog) => (
@@ -342,7 +353,7 @@ export function SupplierCatalogDialog({
                           <div className="mt-4 grid gap-3 lg:grid-cols-2">
                             {(versionsByCatalog[catalog.id] ?? []).length === 0 ? (
                               <div className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">
-                                Esta fuente todavia no tiene versiones visibles.
+                                Esta fuente todavía no tiene versiones visibles.
                               </div>
                             ) : (
                               (versionsByCatalog[catalog.id] ?? []).map((version) => (
@@ -366,12 +377,12 @@ export function SupplierCatalogDialog({
                                         {formatDateTime(version.imported_at)}
                                       </div>
                                     </div>
-                                    {activeVersionId === version.id ? <StatusBadge tone="success">Activa</StatusBadge> : null}
+                                    {activeVersionId === version.id ? <StatusBadge tone="success">Seleccionada</StatusBadge> : null}
                                   </div>
                                   <div className="mt-3 grid gap-1 text-xs text-muted-foreground">
-                                    <div>Archivo: {version.file_name}</div>
+                                    <div>Origen: {version.file_name}</div>
                                     <div>Tipo: {version.file_type.toUpperCase()}</div>
-                                    <div>Items importados: {version.line_count}</div>
+                                    <div>Ofertas importadas: {version.line_count}</div>
                                   </div>
                                 </button>
                               ))
@@ -385,203 +396,42 @@ export function SupplierCatalogDialog({
             </div>
           ) : null}
 
-          {catalogUiTab === "catalogo" ? (
-            <div
-              className={cn(
-                "grid h-full min-h-0 gap-3 overflow-y-auto p-3 sm:p-4 xl:overflow-hidden",
-                showOrderPanel && "xl:grid-cols-[minmax(0,1fr)_360px]",
-              )}
-            >
-              <Card className="min-h-[24rem] min-w-0 flex flex-col xl:min-h-0">
-                <CardHeader className="gap-3">
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div>
-                      <CardTitle className="text-base">Catalogo consolidado</CardTitle>
-                      <CardDescription>
-                        {activeVersion
-                          ? `Version activa: ${activeVersion.title ?? catalogTitleById.get(activeVersion.catalog_id) ?? "Listado"}`
-                          : "Selecciona una version desde la seccion Versiones."}
-                      </CardDescription>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      {orderLines.length > 0 ? <CountBadge>{orderLines.length} en el pedido</CountBadge> : null}
-                      {activeVersion ? (
-                        <span className="text-xs text-muted-foreground">
-                          Importado el {formatDateTime(activeVersion.imported_at)}
-                        </span>
-                      ) : null}
-                    </div>
-                  </div>
-                  {cartNotice && <p role="status" className="text-xs font-medium text-primary">{cartNotice}</p>}
-                  {activeVersionId ? (
-                    <div className="rounded-xl border bg-muted/20 p-3">
-                      <div className="flex flex-wrap items-start justify-between gap-3">
-                        <div>
-                          <div className="flex items-center gap-2 text-sm font-medium">
-                            <PackagePlus className="h-4 w-4" />
-                            Reposicion sugerida
-                          </div>
-                          <p className="mt-1 text-xs text-muted-foreground">
-                            Cobertura objetivo de 30 dias segun salidas reales. Solo usa vinculos confirmados o coincidencias exactas y unicas.
-                          </p>
-                        </div>
-                        {reorderSuggestions.length > 0 ? (
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            onClick={() => onAddReorderSuggestions(reorderSuggestions)}
-                          >
-                            Agregar las {reorderSuggestions.length}
-                          </Button>
-                        ) : null}
-                      </div>
-                      <div className="mt-3 max-h-44 space-y-2 overflow-y-auto">
-                        {isReorderSuggestionsLoading ? (
-                          <div className="text-sm text-muted-foreground">Calculando con movimientos de stock...</div>
-                        ) : reorderSuggestions.length === 0 ? (
-                          <div className="text-sm text-muted-foreground">
-                            No hay faltantes con rotacion comprobada que puedan vincularse de forma segura a esta lista.
-                          </div>
-                        ) : reorderSuggestions.map((suggestion) => (
-                          <div key={suggestion.line.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-background p-2.5">
-                            <div className="min-w-0">
-                              <div className="truncate text-sm font-medium">{suggestion.itemName}</div>
-                              <div className="text-xs text-muted-foreground">
-                                {suggestion.itemSku || "Sin SKU"} · stock {suggestion.stock.toLocaleString("es-AR")} · salida mensual {suggestion.averageMonthlyOut.toLocaleString("es-AR", { maximumFractionDigits: 1 })} · cobertura {suggestion.daysOfCover.toLocaleString("es-AR", { maximumFractionDigits: 0 })} dias
-                              </div>
-                              <div className="mt-1 text-[11px] text-muted-foreground">
-                                Vinculo: {suggestion.matchReason === "CONFIRMED" ? "confirmado" : suggestion.matchReason === "SKU" ? "SKU exacto" : "nombre exacto"}
-                              </div>
-                            </div>
-                            <Button
-                              type="button"
-                              size="sm"
-                              onClick={() => onAddToOrder(suggestion.line, suggestion.suggestedQuantity)}
-                            >
-                              Agregar {suggestion.suggestedQuantity}
-                            </Button>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  ) : null}
-                  <FilterToolbar className="relative">
-                    <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                    <Input
-                      placeholder="Buscar por descripcion o codigo"
-                      value={catalogSearch}
-                      onChange={(event) => onCatalogSearchChange(event.target.value)}
-                      disabled={!activeVersionId}
-                      className="pl-9"
-                    />
-                  </FilterToolbar>
-                </CardHeader>
-                <CardContent className="min-h-0 flex-1">
-                  <div className="h-full min-h-0 overflow-auto rounded-xl border">
-                    {catalogError ? <DataState variant="error" title="No se pudo cargar el catálogo" actionLabel="Reintentar" onAction={retryCatalog} /> : <>
-                    <p className="mb-2 text-xs text-muted-foreground">Se muestran hasta 250 resultados. La búsqueda revisa todo el catálogo seleccionado.</p>
-                    <SupplierCatalogLinesTable
-                      lines={activeCatalogLines}
-                      activeVersionId={activeVersionId}
-                      isLoading={isCatalogLoading}
-                      quantities={lineQuantities}
-                      onQuantityChange={onLineQuantityChange}
-                      onAdd={onAddToOrder}
-                  onAddToCart={onAddToCart}
-                    /></>}
-                  </div>
-                </CardContent>
-              </Card>
-
-              {orderLines.length > 0 ? <Card className="min-h-[24rem] min-w-0 flex flex-col xl:min-h-0">
-                <CardHeader>
-                  <CardTitle className="text-base">Pedido al proveedor</CardTitle>
-                </CardHeader>
-                <CardContent className="flex min-h-0 flex-1 flex-col gap-4 overflow-auto">
-                  {lastPurchaseOrder ? <PurchaseOrderConfirmation order={lastPurchaseOrder} /> : null}
-                  <div className="min-h-[240px] overflow-auto rounded-xl border">
-                    <SupplierOrderTable
-                      rows={orderLines}
-                      onQuantityChange={onOrderQuantityChange}
-                      onRemove={onRemoveOrderItem}
-                    />
-                  </div>
-
-                  <div className="rounded-xl border bg-muted/20 p-4">
-                    <div className="text-sm text-muted-foreground">Importe de lista · antes de normalizar IVA y flete</div>
-                    <div className="mt-3 grid gap-2">
-                      {Object.entries(orderTotalsByCurrency).length > 0 ? (
-                        Object.entries(orderTotalsByCurrency)
-                          .sort(([left], [right]) => left.localeCompare(right))
-                          .map(([currency, total]) => (
-                            <div key={currency} className="flex items-center justify-between gap-3 text-sm">
-                              <span className="font-medium text-muted-foreground">{currency}</span>
-                              <span className="text-lg font-semibold">
-                                {total.toLocaleString("es-AR", { minimumFractionDigits: 2 })}
-                              </span>
-                            </div>
-                          ))
-                      ) : (
-                        <div className="text-lg font-semibold">0.00</div>
-                      )}
-                    </div>
-                  </div>
-
-                  {!selectedSupplier?.whatsapp || !selectedSupplier?.email ? (
-                    <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-700">
-                      {!selectedSupplier?.whatsapp && !selectedSupplier?.email
-                        ? "Este proveedor no tiene WhatsApp ni email configurados. Puedes copiar el mensaje, pero no abrir envio directo."
-                        : !selectedSupplier?.whatsapp
-                          ? "Este proveedor no tiene WhatsApp configurado. Puedes copiar el mensaje o usar email."
-                          : "Este proveedor no tiene email configurado. Puedes copiar el mensaje o usar WhatsApp."}
-                    </div>
-                  ) : null}
-
-                  <div className="grid gap-2">
-                    <Button onClick={onCreatePurchaseOrder} disabled={isCreatingPurchaseOrder || !activeVersionId}>
-                      {isCreatingPurchaseOrder ? "Generando orden..." : "Generar orden de compra"}
-                    </Button>
-                    <Button variant="outline" onClick={onCopyOrderMessage}>
-                      <Copy className="mr-2 h-4 w-4" />
-                      Copiar mensaje
-                    </Button>
-                    <Button variant="outline" onClick={onOpenEmail}>
-                      <Mail className="mr-2 h-4 w-4" />
-                      Enviar por email
-                    </Button>
-                    <Button onClick={onOpenWhatsApp}>
-                      <MessageCircle className="mr-2 h-4 w-4" />
-                      Enviar por WhatsApp
-                    </Button>
-                  </div>
-                </CardContent>
-              </Card> : null}
-              {orderLines.length === 0 && (lastPurchaseOrder || purchaseOrders.length > 0) ? (
-                <Card className="min-h-[20rem] min-w-0 xl:min-h-0 xl:overflow-auto">
-                  <CardHeader>
-                    <CardTitle className="text-base">Órdenes de compra</CardTitle>
-                  </CardHeader>
-                  <CardContent className="space-y-4">
-                    {lastPurchaseOrder ? <PurchaseOrderConfirmation order={lastPurchaseOrder} /> : null}
-                    {lastPurchaseOrder ? (
-                      <div className="flex flex-wrap gap-2">
-                        <Button size="sm" onClick={() => onViewPurchaseOrder(lastPurchaseOrder.id)}>Ver orden generada</Button>
-                        <Button size="sm" variant="outline" onClick={onGoToPurchaseOrders}>Ir a órdenes de compra</Button>
-                      </div>
-                    ) : null}
-                    <PurchaseOrderHistory
-                      orders={purchaseOrders}
-                      isLoading={isPurchaseOrdersLoading}
-                      onOpen={(order) => onViewPurchaseOrder(order.id)}
-                    />
-                  </CardContent>
-                </Card>
-              ) : null}
+          {displayTab==="catalogo"&&<div className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_310px]">
+            <div className="min-w-0 space-y-3">
+              {activeVersion?<div className="rounded-lg border bg-muted/20 p-3"><div className="flex flex-wrap items-center justify-between gap-2"><div><h2 className="font-semibold">{activeVersion.title??catalogTitleById.get(activeVersion.catalog_id)??"Listado"}</h2><p className="text-xs text-muted-foreground">Importado {formatDateTime(activeVersion.imported_at)} · {activeVersion.line_count} ofertas · {activeVersion.file_name}</p></div><StatusBadge tone="info">Versión seleccionada</StatusBadge></div></div>:!isHistoryLoading&&!historyError&&<DataState variant="empty" title="Elegí una lista" description="Seleccioná una versión disponible o importá una nueva lista."/>}
+              {activeVersion&&<FilterToolbar className="flex flex-wrap items-center gap-2">
+                <div className="w-full min-w-0 md:flex-1 md:basis-48"><ClearableSearchInput aria-label="Buscar catálogo" value={catalogSearch} onValueChange={value=>onCatalogSearchChange(value.slice(0,300))} placeholder="Buscar producto, descripción o código…"/></div>
+                <Select value={linked} onValueChange={(value:"ALL"|"LINKED"|"UNLINKED")=>setLinked(value)}><SelectTrigger className="w-full sm:w-44" aria-label="Filtrar vínculo"><SelectValue/></SelectTrigger><SelectContent><SelectItem value="ALL">Todos los vínculos</SelectItem><SelectItem value="LINKED">Vinculados</SelectItem><SelectItem value="UNLINKED">Sin vínculo</SelectItem></SelectContent></Select>
+                <Select value={currency} onValueChange={(value:"ALL"|"ARS"|"USD")=>setCurrency(value)}><SelectTrigger className="w-full sm:w-32" aria-label="Filtrar moneda"><SelectValue/></SelectTrigger><SelectContent><SelectItem value="ALL">Monedas</SelectItem><SelectItem value="ARS">ARS</SelectItem><SelectItem value="USD">USD</SelectItem></SelectContent></Select>
+              </FilterToolbar>}
+              {cartNotice&&<p role="status" className="text-xs text-primary">{cartNotice}</p>}
+              {offerHistoryLoading?<p className="text-xs text-muted-foreground">Consultando versión anterior…</p>:offerHistoryError?<p role="alert" className="text-xs text-destructive">No se pudo consultar el historial anterior. Las variaciones no se muestran.</p>:previousVersion?<p className="text-xs text-muted-foreground">Variación frente a {previousVersion.title??"versión anterior"} · {formatDateTime(previousVersion.imported_at)}. Solo ofertas con código, presentación, moneda y base fiscal equivalentes.</p>:null}
+              {catalogError?<DataState variant="error" title="No se pudo cargar el catálogo" actionLabel="Reintentar" onAction={retryCatalog}/>:<SupplierCatalogLinesTable lines={pagination.pagedItems} footer={<DataTablePagination {...pagination} pageSize={pageSize} pageSizeOptions={[20,50,100]} onPageChange={setPage} onPageSizeChange={value=>{setPageSize(value);setPage(1);}} itemLabel="ofertas"/>} activeVersionId={activeVersionId} isLoading={isCatalogLoading||isHistoryLoading} quantities={lineQuantities} onQuantityChange={onLineQuantityChange} onAdd={onAddToCart} stockRows={stockRows} stockAvailable={stockAvailable} history={offerHistory} selectedIds={selectedIds}/>}
+              {canViewStock&&activeVersion&&<div className="rounded-lg border bg-card p-3">
+                <button type="button" className="flex w-full items-center justify-between gap-2 text-left" aria-expanded={reorderOpen} onClick={()=>setReorderOpen(value=>!value)}><span className="flex items-center gap-2 font-medium"><PackagePlus className="size-4"/>Reposición sugerida</span><span className="text-xs text-muted-foreground">{isReorderSuggestionsLoading?"Consultando…":reorderError?"No disponible":`${reorderSuggestions.length} candidatas`}</span></button>
+                {reorderOpen&&<div className="mt-3 space-y-2"><p className="text-xs text-muted-foreground">Cobertura objetivo basada en salidas reales. Las cantidades sugeridas corresponden al stock, no a la presentación de compra. El saldo negativo requiere revisar movimientos; no genera sugerencias de compra.</p>{reorderError?<p role="alert" className="text-sm text-destructive">No pudimos consultar vínculos y movimientos.</p>:isReorderSuggestionsLoading?<p className="text-sm text-muted-foreground">Calculando…</p>:reorderSuggestions.length===0?<p className="text-sm text-muted-foreground">No hay sugerencias verificadas.</p>:<>
+                  {onAddToCart&&<Button size="sm" variant="outline" disabled={!reorderSuggestions.some(s=>validQuantity(Number(reviewedQty[s.line.id]))&&!selectedIds?.has(s.line.id))} onClick={()=>reorderSuggestions.filter(s=>validQuantity(Number(reviewedQty[s.line.id]))&&!selectedIds?.has(s.line.id)).forEach(s=>onAddToCart(s.line,Number(reviewedQty[s.line.id])))}>Agregar cantidades revisadas</Button>}
+                  {reorderSuggestions.map(suggestion=><div key={suggestion.line.id} className="flex flex-wrap items-center justify-between gap-2 border-t py-2"><div className="min-w-0"><strong className="block break-words text-sm">{suggestion.itemName}</strong><span className="text-xs text-muted-foreground">{suggestion.itemSku} · stock {suggestion.stock.toLocaleString("es-AR")} · salida mensual {suggestion.averageMonthlyOut.toLocaleString("es-AR",{maximumFractionDigits:1})}</span><p className="text-xs font-medium">Sugerencia: {suggestion.suggestedQuantity} {stockRows?.find(row=>row.item_id===suggestion.itemId)?.item_unit||"unidades de stock"}</p><span className="text-xs text-muted-foreground">{suggestion.line.presentation_raw??"Presentación no informada"}</span></div>{onAddToCart&&<div className="flex flex-wrap gap-2"><Input className="w-24" aria-label={`Cantidad de compra ${suggestion.itemName}`} value={reviewedQty[suggestion.line.id]??""} onChange={event=>setReviewedQty(current=>({...current,[suggestion.line.id]:event.target.value}))} placeholder="Cantidad" inputMode="numeric"/><Button size="sm" variant="outline" onClick={()=>onAddToCart(suggestion.line,Number(reviewedQty[suggestion.line.id]))} disabled={!validQuantity(Number(reviewedQty[suggestion.line.id]))||selectedIds?.has(suggestion.line.id)}>Agregar</Button></div>}</div>)}
+                </>}</div>}
+              </div>}
             </div>
-          ) : null}
+            <aside className="space-y-3">
+              <Card><CardHeader className="pb-2"><CardTitle className="text-sm">Listas y versiones</CardTitle><CardDescription>Elegí qué versión consultar.</CardDescription></CardHeader><CardContent className="space-y-3">
+                {isHistoryLoading?<p className="text-sm text-muted-foreground">Cargando…</p>:versions.length===0?<p className="text-sm text-muted-foreground">No hay listas importadas.</p>:versions.slice(0,5).map(version=><button key={version.id} type="button" className={cn("w-full rounded-md border px-3 py-2 text-left",version.id===activeVersionId&&"border-primary/40 bg-primary/5")} onClick={()=>onSelectVersion(version.id)}><div className="break-words text-sm font-medium">{version.title??catalogTitleById.get(version.catalog_id)}</div><div className="text-xs text-muted-foreground">{formatDateTime(version.imported_at)} · {version.line_count} ofertas</div>{version.id===activeVersionId&&<StatusBadge tone="info">Seleccionada</StatusBadge>}</button>)}
+                <Button className="w-full" variant="outline" onClick={()=>onCatalogUiTabChange("historial")}>Ver todas las versiones</Button>
+              </CardContent></Card>
+              {canEdit&&<Card><CardHeader className="pb-2"><CardTitle className="text-sm">Nueva versión</CardTitle><CardDescription>PDF, Excel o CSV</CardDescription></CardHeader><CardContent className="space-y-3"><div className="rounded-lg border border-dashed p-3 text-center"><Upload className="mx-auto mb-2 size-5 text-muted-foreground"/><Button onClick={()=>onCatalogUiTabChange("carga")}>Importar lista</Button></div><ol className="list-decimal space-y-2 pl-4 text-sm text-muted-foreground"><li>Seleccionar archivo y fuente</li><li>Revisar columnas, moneda e IVA</li><li>Confirmar ofertas y publicar versión</li></ol></CardContent></Card>}
+              <Card><CardHeader className="pb-2"><CardTitle className="text-sm">Historial operativo</CardTitle></CardHeader><CardContent className="space-y-2"><p className="text-sm text-muted-foreground">Los precios de listas son ofertas. No son compras ni valorizan el stock por sí mismos.</p><Button className="w-full" variant="outline" onClick={()=>onCatalogUiTabChange("pedidos")}>Órdenes del proveedor</Button></CardContent></Card>
+            </aside>
+          </div>}
+          {displayTab==="contacto"&& selectedSupplier&&<Card><CardHeader><CardTitle className="text-base">Información del proveedor</CardTitle></CardHeader><CardContent className="space-y-3"><dl className="grid gap-4 sm:grid-cols-2">{[["Razón social",selectedSupplier.legal_name],["CUIT",selectedSupplier.tax_id],["Contacto",selectedSupplier.contact_name],["Correo",selectedSupplier.email],["WhatsApp",normalizeWhatsappNumber(selectedSupplier.whatsapp)?`+${normalizeWhatsappNumber(selectedSupplier.whatsapp)}`:null],["Teléfono",selectedSupplier.phone],["Dirección",selectedSupplier.address],["IVA configurado",selectedSupplier.vat_rate!=null?`${selectedSupplier.vat_rate}%`:null],["Flete configurado",selectedSupplier.freight_rate!=null?`${selectedSupplier.freight_rate}%`:null],["Notas",selectedSupplier.notes]].map(([key,value])=><div key={key}><dt className="text-xs text-muted-foreground">{key}</dt><dd className="break-words text-sm">{value||"Sin informar"}</dd></div>)}</dl>{canEdit&&<Button onClick={onEditSupplier}>Editar proveedor</Button>}</CardContent></Card>}
+          {displayTab==="pedidos"&&<Card><CardHeader><CardTitle className="text-base">Órdenes de compra</CardTitle></CardHeader><CardContent className="space-y-4">
+            {lastPurchaseOrder&&<PurchaseOrderConfirmation order={lastPurchaseOrder}/>}
+            {orderLines.length>0&&<><SupplierOrderTable rows={orderLines} onQuantityChange={onOrderQuantityChange} onRemove={onRemoveOrderItem}/><div className="flex flex-wrap gap-3">{Object.entries(orderTotalsByCurrency).map(([key,value])=><span key={key}>{key} {value.toLocaleString("es-AR",{minimumFractionDigits:2})} · precio de lista</span>)}</div><div className="flex flex-wrap gap-2"><Button onClick={onCreatePurchaseOrder} disabled={isCreatingPurchaseOrder||!activeVersionId}>Guardar borrador</Button><Button variant="outline" onClick={onCopyOrderMessage}><Copy className="mr-1 size-4"/>Copiar mensaje</Button><Button variant="outline" onClick={onOpenEmail}><Mail className="mr-1 size-4"/>Abrir correo</Button><Button variant="outline" onClick={onOpenWhatsApp}><MessageCircle className="mr-1 size-4"/>Abrir WhatsApp</Button></div></>}
+            <PurchaseOrderHistory orders={purchaseOrders} isLoading={isPurchaseOrdersLoading} onOpen={order=>onViewPurchaseOrder(order.id)}/>
+            <Button variant="outline" onClick={onGoToPurchaseOrders}>Ir a órdenes de compra</Button>
+          </CardContent></Card>}
         </section>
-      </div>
-    </EntityDialog>
+    </section>
   );
 }
