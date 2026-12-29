@@ -1,3 +1,5 @@
+import { useAuth } from "@/contexts/AuthContext";
+import { isOneOf, tablePreferenceScope, useScopedTablePreference } from "@/hooks/useScopedTablePreference";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { useNavigate, useSearchParams } from "react-router-dom";
@@ -39,6 +41,8 @@ function formatCoverage(value: number | null, unit: "m" | "d") {
 }
 
 export default function StockPage() {
+  const auth = useAuth();
+  const preferences = tablePreferenceScope("stock", auth.currentCompany?.id, auth.user?.id);
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const setupItemId = searchParams.get("setup") === "1" ? searchParams.get("itemId") : null;
@@ -46,12 +50,12 @@ export default function StockPage() {
   const [tab, setTab] = useState("summary");
   const [alertsPage, setAlertsPage] = useState(1);
   const [stockPage, setStockPage] = useState(1);
-  const [alertsPageSize, setAlertsPageSize] = useState<(typeof PAGE_SIZE_OPTIONS)[number]>(10);
-  const [stockPageSize, setStockPageSize] = useState<(typeof PAGE_SIZE_OPTIONS)[number]>(10);
+  const [alertsPageSize, setAlertsPageSize] = useScopedTablePreference(preferences, "alerts-page-size", 10, isOneOf(PAGE_SIZE_OPTIONS));
+  const [stockPageSize, setStockPageSize] = useScopedTablePreference(preferences, "stock-page-size", 10, isOneOf(PAGE_SIZE_OPTIONS));
   const [movementsPage, setMovementsPage] = useState(1);
-  const [movementsPageSize, setMovementsPageSize] = useState<(typeof PAGE_SIZE_OPTIONS)[number]>(10);
-  const [healthFilter, setHealthFilter] = useState<StockHealth | "ALL">("ALL");
-  const [demandFilter, setDemandFilter] = useState<DemandProfile | "ALL">("ALL");
+  const [movementsPageSize, setMovementsPageSize] = useScopedTablePreference(preferences, "movements-page-size", 10, isOneOf(PAGE_SIZE_OPTIONS));
+  const [healthFilter, setHealthFilter] = useScopedTablePreference<StockHealth | "ALL">(preferences, "health", "ALL", isOneOf(["ALL", "GREEN", "YELLOW", "RED", "GRAY"] as const));
+  const [demandFilter, setDemandFilter] = useScopedTablePreference<DemandProfile | "ALL">(preferences, "demand", "ALL", isOneOf(["ALL", "LOW", "MEDIUM", "HIGH"] as const));
   const [aiSummary, setAiSummary] = useState<(StockAiSummaryResult & { signature: string }) | null>(null);
   const {
     currentCompany,

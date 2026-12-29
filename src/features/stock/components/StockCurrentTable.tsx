@@ -63,7 +63,7 @@ export function StockCurrentTable({
     {
       accessorKey: "item_sku",
       header: () => "SKU",
-      cell: ({ row }) => <span className="block truncate font-mono text-xs">{row.original.item_sku}</span>,
+      cell: ({ row }) => <span className="block break-all font-mono text-xs">{row.original.item_sku}</span>,
       meta: {
         className: "w-[140px]",
       },
@@ -142,7 +142,7 @@ export function StockCurrentTable({
       isLoading={isLoading}
       loadingMessage="Cargando..."
       emptyMessage="No hay stock para mostrar"
-      className="table-fixed"
+      className="table-auto"
       density="compact"
       reserveEmptyRows={pageSize}
     />

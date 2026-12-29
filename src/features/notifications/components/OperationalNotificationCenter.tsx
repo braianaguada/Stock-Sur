@@ -51,7 +51,7 @@ export function OperationalNotificationCenter() {
           type="button"
           variant="outline"
           size="icon"
-          className="relative rounded-full bg-background/90"
+          className="relative h-11 w-11 shrink-0 rounded-md bg-background/90 lg:h-9 lg:w-9"
           aria-label={!countAvailable ? "Alertas operativas: estado pendiente de verificar" : isFetching ? "Alertas operativas: actualizando" : pendingCount > 0 ? `Alertas operativas: ${pendingCount} pendientes` : "Alertas operativas: sin pendientes visibles"}
         >
           <Bell className="h-4 w-4" />

@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -13,6 +13,7 @@ import {
 import { CategoryBadge } from "@/components/common/VisualSystem";
 import { Trash2 } from "lucide-react";
 import { EntityDialog } from "@/components/common/EntityDialog";
+import { EntityFormActions } from "@/components/common/EntityFormActions";
 import type { ItemFormState } from "@/features/items/form";
 import { ItemSupplierSelect } from "./ItemSupplierSelect";
 import { ProductPhysicalFields } from "./ProductPhysicalFields";
@@ -32,6 +33,10 @@ type ItemFormDialogProps = {
   newAlias: string;
   isSupplierCode: boolean;
   isSaving: boolean;
+  errorMessage?: string;
+  aliasesError?: boolean;
+  aliasesLoading?: boolean;
+  onRetryAliases?: () => void;
   onOpenChange: (open: boolean) => void;
   onSubmit: () => void;
   onFormChange: (next: ItemFormState) => void;
@@ -53,6 +58,10 @@ export function ItemFormDialog({
   newAlias,
   isSupplierCode,
   isSaving,
+  errorMessage,
+  aliasesError,
+  aliasesLoading,
+  onRetryAliases,
   onOpenChange,
   onSubmit,
   onFormChange,
@@ -62,58 +71,49 @@ export function ItemFormDialog({
   onAddAlias,
   onDeleteAlias,
 }: ItemFormDialogProps) {
+  const formId = useId();
   return (
     <EntityDialog
       open={open}
       onOpenChange={onOpenChange}
       title={editingItem ? "Editar ítem" : isDuplicating ? "Duplicar ítem" : "Nuevo ítem"}
       description={editingItem ? "Información y códigos del producto." : initialOperations ? "Completá la ficha, el stock y los precios en un solo paso." : "Primero guardá la ficha. Luego podrás cargar costo, precios y stock sin salir de Ítems."}
-      contentClassName="sm:max-w-2xl"
+      contentClassName={initialOperations ? "sm:max-w-[1040px]" : "sm:max-w-2xl"}
+      mobileFullScreen
+      busy={isSaving}
+      footer={<EntityFormActions uxControl="items.save" formId={formId} onCancel={() => onOpenChange(false)} isSaving={isSaving} showRequired label={editingItem ? "Guardar cambios" : initialOperations ? "Guardar ítem completo" : "Guardar ficha y continuar"} />}
     >
-      <form
+      <form id={formId}
+        onInvalidCapture={(event) => { const target = event.target as HTMLElement; const details = target.closest("details"); if (details) details.open = true; }}
         onSubmit={(event) => {
           event.preventDefault();
-          onSubmit();
+          if (!isSaving) onSubmit();
         }}
         className="space-y-4"
       >
-        <div className="space-y-2">
-          <div className="flex items-center justify-between">
-            <Label htmlFor="item-sku">Código</Label>
-            {!editingItem && <Button type="button" variant="outline" size="sm" onClick={onGenerateSku}>
-              Autogenerar
-            </Button>}
-          </div>
-          <Input
-            id="item-sku"
-            value={form.sku}
-            onChange={(event) => onFormChange({ ...form, sku: event.target.value })}
-            placeholder="Automatico al guardar"
-            inputMode="numeric"
-          />
-        </div>
-        <div className="space-y-2">
+        {errorMessage && <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{errorMessage}</p>}
+        <fieldset disabled={isSaving} className={initialOperations ? "grid min-w-0 gap-6 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]" : "min-w-0"}>
+        <div className="min-w-0 space-y-3">
+        <h3 className="text-sm font-semibold">Identificación</h3>
+        <div className="grid min-w-0 grid-cols-2 gap-x-3 gap-y-4 sm:gap-4">
+        <div className="col-span-2 min-w-0 space-y-2 sm:col-span-1">
           <Label htmlFor="item-name">Nombre *</Label>
-          <Input
-            id="item-name"
-            value={form.name}
-            onChange={(event) => onFormChange({ ...form, name: event.target.value })}
-            required
-          />
+          <Input id="item-name" value={form.name} onChange={event => onFormChange({ ...form, name: event.target.value })} required />
         </div>
-        <div className="grid gap-4 sm:grid-cols-1">
-          <div className="space-y-2">
-            <Label>Proveedor</Label>
-            <ItemSupplierSelect companyId={companyId} value={form.supplier_id}
-              onChange={(id,name) => onFormChange({ ...form, supplier_id: id, supplier: name })} />
-            {!form.supplier_id && form.supplier && <p className="text-xs text-muted-foreground">Dato anterior: {form.supplier}. Selecciona un proveedor para asociarlo.</p>}
+        <div className="space-y-2 min-w-0">
+          <Label htmlFor="item-sku">Código</Label>
+          <div className="flex min-w-0 gap-2">
+            <Input id="item-sku" className="min-w-0" value={form.sku}
+              onChange={(event) => onFormChange({ ...form, sku: event.target.value })}
+              placeholder="Automático al guardar" inputMode="numeric" />
+            {!editingItem && <Button type="button" variant="outline" className="hidden shrink-0 sm:inline-flex" onClick={onGenerateSku}>Autogenerar</Button>}
           </div>
+          {!editingItem && form.sku && <Button type="button" variant="link" className="h-auto min-h-0 px-0 sm:hidden" onClick={onGenerateSku}>Usar automático</Button>}
         </div>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div className="space-y-2">
-            <Label>Unidad *</Label>
+          <div className="min-w-0 space-y-2">
+            <Label htmlFor="item-unit">Unidad *</Label>
             <Select value={form.unit || "un"} onValueChange={(value) => onFormChange({ ...form, unit: value })}>
-              <SelectTrigger>
+              <SelectTrigger id="item-unit">
                 <SelectValue placeholder="Seleccionar unidad" />
               </SelectTrigger>
               <SelectContent>
@@ -125,7 +125,7 @@ export function ItemFormDialog({
               </SelectContent>
             </Select>
           </div>
-          <div className="space-y-2">
+          <div className="col-span-2 min-w-0 space-y-2 sm:col-span-1">
             <Label htmlFor="item-category">Categoría</Label>
             <Input
               id="item-category"
@@ -134,32 +134,40 @@ export function ItemFormDialog({
             />
           </div>
         </div>
+        <div className="space-y-2 min-w-0">
+          <Label htmlFor="item-supplier">Proveedor</Label>
+          <ItemSupplierSelect inputId="item-supplier" inputLabel="Proveedor" companyId={companyId} value={form.supplier_id}
+              onChange={(id,name) => onFormChange({ ...form, supplier_id: id, supplier: name })} />
+          {!form.supplier_id && form.supplier && <p className="text-xs text-muted-foreground">Dato anterior: {form.supplier}. Seleccioná un proveedor para asociarlo.</p>}
+        </div>
         <div className="space-y-2">
           <Label htmlFor="item-description">Descripción completa</Label>
-          <Textarea id="item-description" value={form.description} onChange={event => onFormChange({ ...form, description: event.target.value })} rows={3} />
+          <Textarea id="item-description" value={form.description} onChange={event => onFormChange({ ...form, description: event.target.value })} rows={2} className="min-h-[64px]" />
+          <p className="text-xs text-muted-foreground">Se muestra en la ficha del producto.</p>
         </div>
         <details className="rounded-md border p-3">
-          <summary className="cursor-pointer text-sm font-semibold">Datos tecnicos y codigos alternativos</summary>
+          <summary className="cursor-pointer text-sm font-semibold">{editingItem ? "Datos técnicos y códigos alternativos" : "Datos técnicos y demanda"}</summary>
+          <p className="mt-1 text-xs text-muted-foreground">Opcional · los datos se muestran en la ficha.</p>
           <div className="mt-4 space-y-4">
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-2">
-            <Label>Marca</Label>
-            <Input
+            <Label htmlFor="item-brand">Marca</Label>
+            <Input id="item-brand"
               value={form.brand}
               onChange={(event) => onFormChange({ ...form, brand: event.target.value })}
             />
           </div>
           <div className="space-y-2">
-            <Label>Modelo</Label>
-            <Input
+            <Label htmlFor="item-model">Modelo</Label>
+            <Input id="item-model"
               value={form.model}
               onChange={(event) => onFormChange({ ...form, model: event.target.value })}
             />
           </div>
         </div>
         <div className="space-y-2">
-          <Label>Atributos anteriores (compatibilidad)</Label>
-          <Textarea
+          <Label htmlFor="item-legacy-attributes">Atributos anteriores (compatibilidad)</Label>
+          <Textarea id="item-legacy-attributes"
             value={form.attributes}
             onChange={(event) => onFormChange({ ...form, attributes: event.target.value })}
             placeholder="Ej: 18 x 21 MM x 2 M | CON ADHESIVO"
@@ -167,12 +175,12 @@ export function ItemFormDialog({
           />
         </div>
         <div className="space-y-2">
-          <Label>Tipo de demanda *</Label>
+          <Label htmlFor="item-demand">Tipo de demanda</Label>
           <Select
             value={form.demand_profile}
             onValueChange={(value) => onFormChange({ ...form, demand_profile: value as Item["demand_profile"] })}
           >
-            <SelectTrigger>
+            <SelectTrigger id="item-demand">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -183,8 +191,8 @@ export function ItemFormDialog({
           </Select>
         </div>
         <div className="space-y-2">
-          <Label>Consumo mensual estimado (opcional)</Label>
-          <Input
+          <Label htmlFor="item-estimate">Consumo mensual estimado ({form.unit}/mes)</Label>
+          <Input id="item-estimate"
             type="number"
             min={0}
             step="any"
@@ -194,12 +202,13 @@ export function ItemFormDialog({
           />
         </div>
         <div className="space-y-2">
-          <Label>Caracteristicas (una por linea, nombre: valor)</Label>
-          <Textarea value={form.structured_attributes} onChange={event => onFormChange({ ...form, structured_attributes: event.target.value })} placeholder="Material: cobre" rows={3} />
+          <Label htmlFor="item-structured">Características</Label>
+          <p className="text-xs text-muted-foreground">Una por línea, nombre: valor. Ej.: Material: cobre.</p>
+          <Textarea id="item-structured" value={form.structured_attributes} onChange={event => onFormChange({ ...form, structured_attributes: event.target.value })} placeholder="Material: cobre" rows={3} />
         </div>
         <div className="space-y-2">
-          <Label>Observaciones tecnicas</Label>
-          <Textarea value={form.technical_notes} onChange={event => onFormChange({ ...form, technical_notes: event.target.value })} rows={2} />
+          <Label htmlFor="item-notes">Observaciones técnicas</Label>
+          <Textarea id="item-notes" value={form.technical_notes} onChange={event => onFormChange({ ...form, technical_notes: event.target.value })} rows={2} />
         </div>
         <ProductPhysicalFields form={form} onChange={onFormChange} />
         {editingItem ? (
@@ -210,7 +219,7 @@ export function ItemFormDialog({
             </div>
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
               <Input
-                placeholder="Nuevo alias..."
+                aria-label="Nuevo código alternativo" placeholder="Nuevo alias…"
                 value={newAlias}
                 onChange={(event) => onNewAliasChange(event.target.value)}
                 className="flex-1"
@@ -228,10 +237,10 @@ export function ItemFormDialog({
                 Agregar
               </Button>
             </div>
-            {isSupplierCode && <ItemSupplierSelect companyId={companyId} value={aliasSupplierId}
+            {isSupplierCode && <ItemSupplierSelect inputLabel="Proveedor del código alternativo" companyId={companyId} value={aliasSupplierId}
               onChange={id => onAliasSupplierChange(id)} />}
             <div className="space-y-1">
-              {aliases.length === 0 ? (
+              {aliasesLoading ? <p role="status" className="text-sm text-muted-foreground">Consultando códigos…</p> : aliasesError ? <div role="alert" className="text-sm text-destructive">No se pudieron consultar los códigos. {onRetryAliases && <Button type="button" variant="outline" onClick={onRetryAliases}>Reintentar</Button>}</div> : aliases.length === 0 ? (
                 <p className="py-2 text-center text-sm text-muted-foreground">Sin alias</p>
               ) : aliases.map((alias) => (
                 <div key={alias.id} className="flex items-center justify-between rounded px-2 py-1.5 hover:bg-muted">
@@ -248,7 +257,7 @@ export function ItemFormDialog({
                     type="button"
                     variant="ghost"
                     size="icon"
-                    className="h-7 w-7"
+                    className="size-11 sm:size-9"
                     onClick={() => onDeleteAlias(alias)}
                     aria-label={`Eliminar alias ${alias.alias}`}
                     title={`Eliminar alias ${alias.alias}`}
@@ -262,12 +271,9 @@ export function ItemFormDialog({
         ) : null}
           </div>
         </details>
-        {!editingItem && initialOperations}
-        <div className="flex justify-end">
-          <Button data-ux-control="items.save" type="submit" disabled={isSaving}>
-            {isSaving ? "Guardando..." : editingItem ? "Guardar cambios" : initialOperations ? "Guardar ítem completo" : "Guardar ficha y continuar"}
-          </Button>
         </div>
+        {!editingItem && initialOperations && <div className="min-w-0 lg:border-l lg:pl-6">{initialOperations}</div>}
+        </fieldset>
       </form>
     </EntityDialog>
   );

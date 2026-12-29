@@ -22,6 +22,8 @@ type DataTableProps<TData> = {
   columns: ColumnDef<TData, unknown>[];
   data: TData[];
   emptyMessage: string;
+  emptyActionLabel?: string;
+  onEmptyAction?: () => void;
   isLoading?: boolean;
   loadingMessage?: string;
   errorMessage?: string;
@@ -42,6 +44,8 @@ export function DataTable<TData>({
   columns,
   data,
   emptyMessage,
+  emptyActionLabel,
+  onEmptyAction,
   isLoading = false,
   loadingMessage = "Cargando...",
   errorMessage,
@@ -55,7 +59,7 @@ export function DataTable<TData>({
   cellClassName,
   reserveEmptyRows = 0,
   density = "comfortable",
-  stickyHeader = false,
+  stickyHeader = true,
 }: DataTableProps<TData>) {
   const table = useReactTable({
     data,
@@ -78,24 +82,27 @@ export function DataTable<TData>({
   const visibleColumnCount = table.getVisibleLeafColumns().length || columns.length;
   const rows = table.getRowModel().rows;
   const emptyRowsToRender =
-    !isLoading && !errorMessage && rows.length > 0 && reserveEmptyRows > rows.length
-      ? reserveEmptyRows - rows.length
+    isLoading && !errorMessage
+      ? Math.min(reserveEmptyRows, 2)
       : 0;
 
   return (
     <Table
       data-density={density}
+      aria-busy={isLoading || undefined}
+      keyboardScroll
+      scrollContainerClassName={cn(stickyHeader && "max-h-[min(70dvh,50rem)]")}
       className={cn(
         density === "compact" && "text-[13px] [&_th]:h-10 [&_th]:px-3 [&_td]:h-[var(--table-row-compact)] [&_td]:px-3 [&_td]:py-2",
-        density === "comfortable" && "[&_td]:min-h-[var(--table-row-comfortable)]",
+        density === "comfortable" && "[&_td]:h-[var(--table-row-comfortable)]",
         className,
       )}
     >
-      <TableHeader className={cn(stickyHeader && "sticky top-0 z-10 bg-card")}>
+      <TableHeader className={cn(stickyHeader && "sticky top-0 z-20 bg-[hsl(var(--panel))]")}>
         {table.getHeaderGroups().map((headerGroup) => (
           <TableRow key={headerGroup.id}>
             {headerGroup.headers.map((header) => (
-              <TableHead key={header.id} className={cn(header.column.columnDef.meta?.className)}>
+              <TableHead key={header.id} scope="col" aria-sort={header.column.getIsSorted() === "asc" ? "ascending" : header.column.getIsSorted() === "desc" ? "descending" : undefined} className={cn(header.column.columnDef.meta?.className, header.column.id === "actions" && "xl:sticky xl:right-0 xl:z-10 xl:bg-[hsl(var(--panel))]")}>
                 {header.isPlaceholder
                   ? null
                   : flexRender(header.column.columnDef.header, header.getContext())}
@@ -116,13 +123,13 @@ export function DataTable<TData>({
         ) : isLoading ? (
           <TableEmptyState colSpan={visibleColumnCount} variant="loading" title={loadingMessage} />
         ) : rows.length === 0 ? (
-          <TableEmptyState colSpan={visibleColumnCount} variant="empty" title={emptyMessage} />
+          <TableEmptyState colSpan={visibleColumnCount} variant="empty" title={emptyMessage} actionLabel={emptyActionLabel} onAction={onEmptyAction} />
         ) : rows.map((row) => (
           <TableRow key={row.id} className={typeof rowClassName === "function" ? rowClassName(row.original) : rowClassName}>
             {row.getVisibleCells().map((cell) => (
               <TableCell
                 key={cell.id}
-                className={cn(cell.column.columnDef.meta?.cellClassName, cellClassName)}
+                className={cn(cell.column.columnDef.meta?.cellClassName, cellClassName, cell.column.id === "actions" && "xl:sticky xl:right-0 xl:z-10 xl:bg-card")}
               >
                 {flexRender(cell.column.columnDef.cell, cell.getContext())}
               </TableCell>

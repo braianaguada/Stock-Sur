@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 import { AppLayout } from "@/components/AppLayout";
 import { appNavGroups, appNavItems } from "@/components/app-navigation";
+import { useNavigationRisk } from "@/hooks/use-navigation-risk";
 
 const baseCompany = { id: "company-1", name: "Empresa Demo", slug: "empresa-demo", status: "ACTIVE" };
 const secondCompany = { id: "company-2", name: "Empresa Asignada", slug: "empresa-asignada", status: "ACTIVE" };
@@ -81,6 +82,67 @@ describe("AppLayout", () => {
     );
   };
 
+  it("keeps an edited workspace until explicit navigation confirmation", async () => {
+    function Draft() { useNavigationRisk({dirty:true}); return <div>Borrador</div>; }
+    renderLayout("/items", <Draft />);
+    const desktop = screen.getByRole("navigation", { name: "Navegación de escritorio" });
+    const item = within(desktop).getByRole("link", { name: "Ítems" });
+    const target = within(desktop).getByRole("link", { name: "Técnicos" });
+    fireEvent.click(target);
+    const confirm = await screen.findByRole("alertdialog");
+    expect(confirm).toHaveTextContent("¿Salir sin guardar?");
+    expect(item).toHaveAttribute("aria-current","page");
+    fireEvent.click(within(confirm).getByRole("button",{name:"Seguir editando"}));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    expect(item).toHaveAttribute("aria-current","page");
+    fireEvent.click(target);
+    fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button",{name:"Salir sin guardar"}));
+    await waitFor(() => expect(target).toHaveAttribute("aria-current","page"));
+  });
+  it("guards same-module links that would discard a query-selected editor", async () => {
+    function Draft() { useNavigationRisk({dirty:true}); return <div>Borrador</div>; }
+    renderLayout("/purchase-orders?order=fixture", <Draft />);
+    const desktop = screen.getByRole("navigation", {name:"Navegación de escritorio"});
+    fireEvent.click(within(desktop).getByRole("link",{name:"Órdenes de compra"}));
+    expect(await screen.findByRole("alertdialog")).toHaveTextContent("¿Salir sin guardar?");
+  });
+  it("does not sign out without confirmation while an edit is active", async () => {
+    function Draft() { useNavigationRisk({dirty:true}); return <div>Borrador</div>; }
+    renderLayout("/items", <Draft />);
+    fireEvent.click(screen.getByRole("button",{name:"Cerrar sesión"}));
+    expect(authState.signOut).not.toHaveBeenCalled();
+    fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button",{name:"Seguir editando"}));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    expect(authState.signOut).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button",{name:"Cerrar sesión"}));
+    fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button",{name:"Salir sin guardar"}));
+    expect(authState.signOut).toHaveBeenCalledOnce();
+  });
+  it("asks before switching companies and only switches when confirmed", async () => {
+    function Draft() { useNavigationRisk({dirty:true}); return <div>Borrador</div>; }
+    authState.switchCompany.mockResolvedValue(secondCompany);
+    renderLayout("/items", <Draft />);
+    const chooseCompany = async () => {
+      fireEvent.keyDown(screen.getByRole("combobox", {name:"Empresa activa"}), {key:"ArrowDown"});
+      fireEvent.click(await screen.findByRole("option", {name:secondCompany.name}));
+      return screen.findByRole("alertdialog");
+    };
+    fireEvent.click(within(await chooseCompany()).getByRole("button",{name:"Seguir editando"}));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    expect(authState.switchCompany).not.toHaveBeenCalled();
+    fireEvent.click(within(await chooseCompany()).getByRole("button",{name:"Salir sin guardar"}));
+    await waitFor(() => expect(authState.switchCompany).toHaveBeenCalledOnce());
+    expect(authState.switchCompany).toHaveBeenCalledWith(secondCompany.id);
+  });
+  it("blocks shell navigation while a save is pending", () => {
+    function Draft() { useNavigationRisk({dirty:true,busy:true}); return <div>Borrador</div>; }
+    renderLayout("/items", <Draft />);
+    const desktop = screen.getByRole("navigation", { name: "Navegación de escritorio" });
+    fireEvent.click(within(desktop).getByRole("link", {name:"Técnicos"}));
+    expect(within(desktop).getByRole("link", {name:"Ítems"})).toHaveAttribute("aria-current","page");
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  });
+
   it("renders the branded shell with navigation, account actions and company selector", () => {
     renderLayout();
 
@@ -108,6 +170,16 @@ describe("AppLayout", () => {
     expect(screen.getByRole("heading", { name: "Comercial" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Inventario" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Finanzas" })).toBeInTheDocument();
+  });
+
+  it("keeps one account menu and logout action reachable on mobile", async () => {
+    renderLayout();
+    fireEvent.click(screen.getByRole("button", { name: "Cuenta y sesión" }));
+    const menu = await screen.findByRole("dialog", { name: "Mi cuenta" });
+    expect(within(menu).getByText("admin@stocksur.test")).toBeInTheDocument();
+    expect(within(menu).getByText("Empresa Demo")).toBeInTheDocument();
+    fireEvent.click(within(menu).getByRole("button", { name: "Cerrar sesión" }));
+    expect(authState.signOut).toHaveBeenCalledOnce();
   });
 
   it("opens module search with Ctrl+K, matches accents and keeps current permissions", async () => {

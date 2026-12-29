@@ -1,4 +1,5 @@
-import { validateSaleQuantity, normalizeSaleUnit } from '@/lib/stock-quantity';
+import { normalizeSaleUnit } from '@/lib/stock-quantity';
+import { validateDraftDocumentLines, quotedLineTotal, quotedLinesTotal, roundQuotedPrice, roundQuotedQuantity } from '../lib/manual-budget-lines';
 import { useEffect, useMemo, useRef } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -223,11 +224,8 @@ export function useDocumentsMutations({
         }
       }
 
-      const valid = lines.filter((line) => line.description.trim() && line.quantity > 0);
-      valid.forEach(line => validateSaleQuantity(line.quantity, line.unit));
-      if (valid.length === 0) throw new Error("Agrega al menos una linea valida");
+      const valid = validateDraftDocumentLines(lines, draftForm);
       if (totalDraft <= 0) throw new Error("El documento no puede guardarse con total cero");
-      if (!draftForm.price_list_id) throw new Error("Selecciona una lista de precios para cargar productos");
       if (draftForm.doc_type === "PRESUPUESTO" && draftForm.customer_kind === "INTERNO") {
         throw new Error("Los presupuestos no aplican a personal interno");
       }
@@ -238,9 +236,6 @@ export function useDocumentsMutations({
         throw new Error("El tipo de remito interno solo aplica a remitos del personal interno");
       }
       validateDocumentRecipientDraft(draftForm, serviceOptions);
-      if (draftForm.price_list_id && valid.some((line) => !line.item_id)) {
-        throw new Error("Con lista de precios activa, todas las lineas deben tener item");
-      }
 
       const nowIso = new Date().toISOString();
       const normalizedLines = valid.map((line) =>
@@ -254,6 +249,11 @@ export function useDocumentsMutations({
             nowIso,
           }),
       );
+
+      const hasManualLines = normalizedLines.some(line => !line.item_id);
+      if (hasManualLines && quotedLinesTotal(normalizedLines) !== roundQuotedPrice(totalDraft)) {
+        throw new Error("Cambió el precio de catálogo. Revisá los importes del presupuesto antes de guardarlo.");
+      }
 
       const pickedCustomer = draftForm.customer_id ? customersById.get(draftForm.customer_id) ?? null : null;
       const customerSnapshot = buildDocumentCustomerSnapshot({
@@ -273,10 +273,10 @@ export function useDocumentsMutations({
         line_order: index + 1,
         item_id: line.item_id,
         sku_snapshot: line.sku_snapshot || null,
-        description: line.description,
+        description: line.item_id ? line.description : line.description.trim(),
         unit: normalizeSaleUnit(line.unit) || null,
-        quantity: line.quantity,
-        unit_price: line.unit_price,
+        quantity: hasManualLines ? roundQuotedQuantity(line.quantity) : line.quantity,
+        unit_price: hasManualLines ? roundQuotedPrice(line.unit_price) : line.unit_price,
         tax_pct: 21,
         pricing_mode: line.pricing_mode,
         suggested_unit_price: line.suggested_unit_price,
@@ -287,7 +287,7 @@ export function useDocumentsMutations({
         manual_margin_pct: line.manual_margin_pct,
         price_overridden_by: line.price_overridden_by,
         price_overridden_at: line.price_overridden_at,
-        line_total: line.quantity * line.unit_price,
+        line_total: hasManualLines ? quotedLineTotal(line) : line.quantity * line.unit_price,
       }));
 
       const args: AtomicDraftArgs = {

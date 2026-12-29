@@ -20,7 +20,7 @@ import { getErrorMessage } from "@/lib/errors";
 import { canCreateBilling } from "@/lib/permissions";
 import { openPrintWindow } from "@/lib/print";
 import { currentTimeInBuenosAires, formatBusinessDate, formatMoney, todayBusinessDateInputValue } from "@/lib/formatters";
-import { ArrowLeft, History, Plus } from "lucide-react";
+import { AlertTriangle, ArrowLeft, History, Plus } from "lucide-react";
 import { CashClosureTab } from "@/features/cash/components/CashClosureTab";
 import { CashExpensesTab } from "@/features/cash/components/CashExpensesTab";
 import { CashHistoryTab } from "@/features/cash/components/CashHistoryTab";
@@ -913,12 +913,29 @@ function CashWorkspace() {
       <AlertDialog open={confirmation !== null} onOpenChange={(open) => { if (!open) setConfirmation(null); }}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>{confirmation?.title}</AlertDialogTitle>
-            <AlertDialogDescription>{confirmation?.description}</AlertDialogDescription>
+            <AlertDialogTitle className="flex items-start gap-3">
+              {confirmation?.kind !== "billing" && <span aria-hidden="true" className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-destructive/20 bg-destructive/10 text-destructive"><AlertTriangle className="size-5" /></span>}
+              <span className="self-center">{confirmation?.title}</span>
+            </AlertDialogTitle>
+            <AlertDialogDescription>{confirmation?.kind === "closure" ? "Revisá los importes de la jornada antes de confirmar." : confirmation?.description}</AlertDialogDescription>
           </AlertDialogHeader>
+          {confirmation?.kind === "closure" && <div className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-sm"><span>{currentCompany?.name ?? companySettings.app_name}</span><StatusBadge tone="success">Caja abierta</StatusBadge></div>
+            <dl className="divide-y rounded-lg border px-3 text-sm">
+              {([
+                ["Efectivo esperado", confirmation.expectedCash],
+                ["Efectivo contado", confirmation.counts?.countedCashTotal],
+                ["Diferencia de efectivo", confirmation.counts?.countedCashTotal != null && confirmation.expectedCash != null ? confirmation.counts.countedCashTotal - confirmation.expectedCash : null],
+                ["Ventas totales", confirmation.expectedSales],
+              ] as const).map(([label, value]) => <div key={String(label)} className="flex flex-wrap justify-between gap-x-3 py-2">
+                <dt className="text-muted-foreground">{label}</dt><dd className="font-semibold tabular-nums">{value == null ? "Sin conteo" : formatMoney(value)}</dd>
+              </div>)}
+            </dl>
+            <p className="rounded-md border border-amber-500/30 bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950/30 dark:text-amber-100">Los movimientos posteriores no se incorporarán a este cierre. Si los importes cambian, deberás revisar y confirmar nuevamente.</p>
+          </div>}
           <AlertDialogFooter>
             <AlertDialogCancel>Cancelar</AlertDialogCancel>
-            <AlertDialogAction className={confirmation?.kind === "sale" || confirmation?.kind === "expense" ? "bg-destructive text-destructive-foreground hover:bg-destructive/90" : undefined} onClick={submitConfirmation} disabled={operationUnavailable}>{confirmation?.label}</AlertDialogAction>
+            <AlertDialogAction className={confirmation?.kind !== "billing" ? "bg-destructive text-destructive-foreground hover:bg-destructive/90" : undefined} onClick={submitConfirmation} disabled={operationUnavailable}>{confirmation?.label}</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

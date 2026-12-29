@@ -1,3 +1,4 @@
+import { isOneOf, tablePreferenceScope, useScopedTablePreference } from "@/hooks/useScopedTablePreference";
 import { ExternalLink, Eye, PackageCheck, Pencil, Plus, Power, Printer, Search, Trash2, UserRound } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -100,11 +101,12 @@ function MaterialRowsTable({ rows }: { rows: MaterialSummaryRow[] }) {
 
 export default function TechniciansPage() {
   const { currentCompany, user } = useAuth();
+  const preferences = tablePreferenceScope("technicians", currentCompany?.id, user?.id);
   const { toast } = useToast();
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState("daily");
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(20);
+  const [pageSize, setPageSize] = useScopedTablePreference<number>(preferences, "page-size", 20, isOneOf([20, 50, 100]));
   const [technicianToDelete, setTechnicianToDelete] = useState<Technician | null>(null);
   const [selectedSummary, setSelectedSummary] = useState<TechnicianMaterialSummary | null>(null);
   const [detailTab, setDetailTab] = useState("documents");

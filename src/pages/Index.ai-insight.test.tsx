@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { EMPTY_DASHBOARD } from "@/features/index/dashboard-insights";
 import { DashboardAiInsight } from "@/pages/Index";
@@ -27,8 +27,11 @@ describe("DashboardAiInsight", () => {
     const card = title.closest("[aria-labelledby='dashboard-ai-title']");
     const action = screen.getByRole("button", { name: "Generar resumen" });
 
-    expect(card).toHaveClass("mt-5");
-    expect(title.parentElement?.parentElement?.parentElement).toHaveClass("lg:p-6");
+    expect(card).toBeInTheDocument();
+    expect(card).toHaveClass("border-border/70");
+    expect(title.parentElement?.parentElement?.parentElement).toHaveClass("p-3", "sm:p-4", "lg:flex-row");
     expect(action).toHaveClass("w-full", "sm:w-auto", "lg:ml-auto", "lg:self-center");
+    fireEvent.click(action);
+    expect(mutate).toHaveBeenCalledWith({ companyName: "Stock Sur", dashboard: EMPTY_DASHBOARD });
   });
 });

@@ -1,9 +1,8 @@
-import { useState, useEffect } from "react";
+import { useId, useState, useEffect } from "react";
 import { ConfirmDeleteDialog } from "@/components/common/ConfirmDeleteDialog";
 import { parsePriceDraft } from "@/features/price-lists/utils";
 import { normalizeSaleUnit } from "@/lib/stock-quantity";
 import { StatusBadge } from "@/components/common/VisualSystem";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -14,10 +13,13 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { EntityDialog } from "@/components/common/EntityDialog";
+import { EntityFormActions } from "@/components/common/EntityFormActions";
+import { UnsavedChangesDialog } from "@/components/common/UnsavedChangesDialog";
+import { useDialogDiscardGuard } from "@/hooks/use-dialog-discard-guard";
 import { buildItemDisplayName } from "@/lib/item-display";
 import { formatStockQuantity } from "@/lib/stock-quantity";
 import { cn } from "@/lib/utils";
-import { Loader2, Package, Search } from "lucide-react";
+import { Package, Search } from "lucide-react";
 import type { MovementType, SearchableItem, StockMovementForm } from "@/features/stock/types";
 
 type StockMovementDialogProps = {
@@ -57,6 +59,8 @@ export function StockMovementDialog({
   onItemSearchChange,
   onSelectedItemChange,
 }: StockMovementDialogProps) {
+  const formId = useId();
+  const guard = useDialogDiscardGuard({ open, snapshot: JSON.stringify(form), busy: isSaving, onClose: () => onOpenChange(false) });
   const selectedStock = selectedItem ? stockByItemId.get(selectedItem.id) : undefined;
   const selectedTone = selectedStock === undefined ? null : stockTone(selectedStock);
   const hasSearch = itemSearch.trim().length > 0;
@@ -71,8 +75,8 @@ export function StockMovementDialog({
 
   return (
     <>
-    <EntityDialog open={open} onOpenChange={(next) => { if (!isSaving) onOpenChange(next); }} title="Nuevo movimiento">
-      <form
+    <EntityDialog open={open} onOpenChange={(next) => { if (next) onOpenChange(true); else guard.requestClose(); }} title="Nuevo movimiento" busy={isSaving} footer={<EntityFormActions uxControl="stock.save" formId={formId} onCancel={guard.requestClose} isSaving={isSaving} disabled={!form.item_id || !validQuantity} label="Registrar" showRequired />}>
+      <form id={formId}
         onSubmit={(event) => {
           event.preventDefault();
           if (isSaving || !validQuantity || !form.item_id) return;
@@ -229,14 +233,9 @@ export function StockMovementDialog({
           {estimatedStock < 0 && <p role="alert" className="text-destructive">El resultado estimado queda negativo. Verificá la cantidad.</p>}
           <p className="text-xs text-muted-foreground">La existencia puede variar si otro operador registra movimientos.</p>
         </div>}
-        <div className="flex justify-end">
-          <Button data-ux-control="stock.save" type="submit" disabled={isSaving || !form.item_id || !validQuantity}>
-            {isSaving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-            {isSaving ? "Guardando..." : "Registrar"}
-          </Button>
-        </div>
       </form>
     </EntityDialog>
+    <UnsavedChangesDialog open={guard.confirmOpen} onOpenChange={guard.setConfirmOpen} onDiscard={guard.discard} />
     <ConfirmDeleteDialog open={confirmRemove} onOpenChange={setConfirmRemove}
       title={form.type === "OUT" ? "Confirmar salida de stock" : "Confirmar ajuste negativo"}
       description={`${selectedItem?.name ?? "Ítem"}: se restarán ${quantity ?? ""} ${selectedItem?.unit ?? ""} de la existencia.${estimatedStock === null ? "" : ` Saldo estimado: ${estimatedStock}.`}`}

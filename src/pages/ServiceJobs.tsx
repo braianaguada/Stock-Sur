@@ -1,3 +1,7 @@
+import { EntityDialog } from "@/components/common/EntityDialog";
+import { useNavigationRisk } from "@/hooks/use-navigation-risk";
+import { DateRangeFields } from "@/components/common/ListFilterDialog";
+import { isDateFilter, isOneOf, tablePreferenceScope, useScopedTablePreference } from "@/hooks/useScopedTablePreference";
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { Archive, CheckCircle2, ClipboardList, Edit, ExternalLink, Eye, FilePlus2, Link2, PackageCheck, Plus, RotateCcw, Search, Trash2, Unlink, Wrench } from "lucide-react";
@@ -79,18 +83,19 @@ function JobStatusBadge({ status }: { status: ServiceJobListItem["status"] }) {
 
 export default function ServiceJobsPage() {
   const { currentCompany, user } = useAuth();
+  const preferences = tablePreferenceScope("service-jobs", currentCompany?.id, user?.id);
   const { toast } = useToast();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { settings: companySettings } = useCompanyBrand();
   const [search, setSearch] = useState("");
   const deferredSearch = useDeferredValue(search);
-  const [status, setStatus] = useState("ALL");
-  const [priority, setPriority] = useState("ALL");
-  const [archivedFilter, setArchivedFilter] = useState<"active" | "archived" | "all">("active");
+  const [status, setStatus] = useScopedTablePreference<string>(preferences, "status", "ALL", isOneOf(["ALL", ...SERVICE_JOB_STATUSES]));
+  const [priority, setPriority] = useScopedTablePreference<string>(preferences, "priority", "ALL", isOneOf(["ALL", ...SERVICE_JOB_PRIORITIES]));
+  const [archivedFilter, setArchivedFilter] = useScopedTablePreference(preferences, "visibility", "active", isOneOf(["active", "archived", "all"] as const));
   const [technicianId, setTechnicianId] = useState("ALL");
-  const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
+  const [from, setFrom] = useScopedTablePreference(preferences, "from", "", isDateFilter);
+  const [to, setTo] = useScopedTablePreference(preferences, "to", "", isDateFilter);
   const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
   const [jobDialogOpen, setJobDialogOpen] = useState(false);
   const [serviceDialogOpen, setServiceDialogOpen] = useState(false);
@@ -138,6 +143,8 @@ export default function ServiceJobsPage() {
     toast,
   });
 
+  useNavigationRisk({ dirty: jobDialogOpen && jobBaseline.current !== JSON.stringify(jobForm), busy: saveJobMutation.isPending, protectReload: true });
+  useNavigationRisk({ dirty: serviceDialogOpen && serviceBaseline.current !== JSON.stringify(serviceForm), busy: saveServiceMutation.isPending, protectReload: true });
   const selectedJob = useMemo(() => isError || isLoading ? null : (jobs.find((job) => job.id === selectedJobId) ?? jobs[0] ?? null), [jobs, selectedJobId, isError, isLoading]);
   const selectedServices = useMemo(
     () => (selectedJob ? servicesByJobId.get(selectedJob.id) ?? [] : []),
@@ -321,8 +328,7 @@ export default function ServiceJobsPage() {
               {SERVICE_JOB_PRIORITIES.map((value) => <SelectItem key={value} value={value}>{PRIORITY_LABEL[value]}</SelectItem>)}
             </SelectContent>
           </Select>
-          <Input aria-label="Desde" className="w-full md:w-40" type="date" value={from} onChange={(event) => setFrom(event.target.value)} />
-          <Input aria-label="Hasta" className="w-full md:w-40" type="date" value={to} onChange={(event) => setTo(event.target.value)} />
+          <DateRangeFields label="Período" className="w-full sm:w-auto sm:min-w-[18rem]" from={from} to={to} onFromChange={setFrom} onToChange={setTo} />
           {hasActiveFilters ? <Button type="button" variant="ghost" onClick={clearFilters}>Limpiar filtros</Button> : null}
         </FilterToolbar>
 
@@ -598,17 +604,15 @@ export default function ServiceJobsPage() {
         </div>
       </PageContainer>
 
-      <Dialog open={jobDialogOpen} onOpenChange={open => { if (!open) requestCloseForm("job"); }}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{editingJob ? "Editar trabajo" : "Nuevo trabajo"}</DialogTitle>
-          </DialogHeader>
-          <div className="grid gap-3">
-            <div className="space-y-1"><Label>Titulo</Label><Input value={jobForm.title} onChange={(event) => setJobForm((current) => ({ ...current, title: event.target.value }))} /></div>
+      <EntityDialog open={jobDialogOpen} onOpenChange={open => { if (!open) requestCloseForm("job"); }} title={editingJob ? "Editar trabajo" : "Nuevo trabajo"} busy={saveJobMutation.isPending}
+        footer={<><Button variant="outline" disabled={saveJobMutation.isPending} onClick={() => requestCloseForm("job")}>Cancelar</Button><Button onClick={() => saveJobMutation.mutate({ form: jobForm, jobId: editingJob?.id }, { onSuccess: () => setJobDialogOpen(false) })} disabled={saveJobMutation.isPending || !jobForm.title.trim()}>{saveJobMutation.isPending ? "Guardando…" : "Guardar"}</Button></>}
+      >
+          <fieldset disabled={saveJobMutation.isPending} className="grid min-w-0 gap-3">
+            <div className="space-y-1"><Label htmlFor="job-title">Título</Label><Input id="job-title" value={jobForm.title} onChange={(event) => setJobForm((current) => ({ ...current, title: event.target.value }))} /></div>
             <div className="space-y-1">
-              <Label>Cliente</Label>
+              <Label htmlFor="job-customer">Cliente</Label>
               <Select value={jobForm.customer_id || "NONE"} onValueChange={(value) => setJobForm((current) => ({ ...current, customer_id: value === "NONE" ? "" : value }))}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectTrigger id="job-customer"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="NONE">Sin cliente</SelectItem>
                   {customers.map((customer) => <SelectItem key={customer.id} value={customer.id}>{customer.name}</SelectItem>)}
@@ -616,32 +620,27 @@ export default function ServiceJobsPage() {
               </Select>
             </div>
             <div className="grid gap-3 md:grid-cols-2">
-              <div className="space-y-1"><Label>Estado</Label><Select value={jobForm.status} onValueChange={(value) => setJobForm((current) => ({ ...current, status: value as ServiceJobForm["status"] }))}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{SERVICE_JOB_STATUSES.map((value) => <SelectItem key={value} value={value}>{JOB_STATUS_LABEL[value]}</SelectItem>)}</SelectContent></Select></div>
-              <div className="space-y-1"><Label>Prioridad</Label><Select value={jobForm.priority} onValueChange={(value) => setJobForm((current) => ({ ...current, priority: value as ServiceJobForm["priority"] }))}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{SERVICE_JOB_PRIORITIES.map((value) => <SelectItem key={value} value={value}>{PRIORITY_LABEL[value]}</SelectItem>)}</SelectContent></Select></div>
+              <div className="space-y-1"><Label htmlFor="job-status">Estado</Label><Select value={jobForm.status} onValueChange={(value) => setJobForm((current) => ({ ...current, status: value as ServiceJobForm["status"] }))}><SelectTrigger id="job-status"><SelectValue /></SelectTrigger><SelectContent>{SERVICE_JOB_STATUSES.map((value) => <SelectItem key={value} value={value}>{JOB_STATUS_LABEL[value]}</SelectItem>)}</SelectContent></Select></div>
+              <div className="space-y-1"><Label htmlFor="job-priority">Prioridad</Label><Select value={jobForm.priority} onValueChange={(value) => setJobForm((current) => ({ ...current, priority: value as ServiceJobForm["priority"] }))}><SelectTrigger id="job-priority"><SelectValue /></SelectTrigger><SelectContent>{SERVICE_JOB_PRIORITIES.map((value) => <SelectItem key={value} value={value}>{PRIORITY_LABEL[value]}</SelectItem>)}</SelectContent></Select></div>
             </div>
-            <div className="space-y-1"><Label>Descripcion</Label><Textarea value={jobForm.description} onChange={(event) => setJobForm((current) => ({ ...current, description: event.target.value }))} /></div>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" disabled={saveJobMutation.isPending} onClick={() => requestCloseForm("job")}>Cancelar</Button>
-            <Button onClick={() => saveJobMutation.mutate({ form: jobForm, jobId: editingJob?.id }, { onSuccess: () => setJobDialogOpen(false) })} disabled={saveJobMutation.isPending || !jobForm.title.trim()}>Guardar</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      <Dialog open={serviceDialogOpen} onOpenChange={open => { if (!open) requestCloseForm("service"); }}>
-        <DialogContent className="max-w-2xl">
-          <DialogHeader>
-            <DialogTitle>{editingService ? "Editar servicio" : "Agregar servicio"}</DialogTitle>
-          </DialogHeader>
-          <div className="grid gap-3">
-            <div className="space-y-1"><Label>Titulo</Label><Input value={serviceForm.title} onChange={(event) => setServiceForm((current) => ({ ...current, title: event.target.value }))} /></div>
+            <div className="space-y-1"><Label htmlFor="job-description">Descripción</Label><Textarea id="job-description" value={jobForm.description} onChange={(event) => setJobForm((current) => ({ ...current, description: event.target.value }))} /></div>
+          </fieldset>
+      </EntityDialog>
+      <EntityDialog open={serviceDialogOpen} onOpenChange={open => { if (!open) requestCloseForm("service"); }} title={editingService ? "Editar servicio" : "Agregar servicio"} contentClassName="sm:max-w-2xl" mobileFullScreen busy={saveServiceMutation.isPending}
+        footer={<><Button variant="outline" disabled={saveServiceMutation.isPending} onClick={() => requestCloseForm("service")}>Cancelar</Button><Button onClick={() => {
+          if (!selectedJob || selectedJobArchived) return;
+          saveServiceMutation.mutate({ form: serviceForm, serviceId: editingService?.id, jobId: selectedJob.id }, { onSuccess: () => setServiceDialogOpen(false) });
+        }} disabled={saveServiceMutation.isPending || !serviceForm.title.trim() || !selectedJob || selectedJobArchived}>{saveServiceMutation.isPending ? "Guardando…" : "Guardar"}</Button></>}
+      >
+          <fieldset disabled={saveServiceMutation.isPending} className="grid min-w-0 gap-3">
+            <div className="space-y-1"><Label htmlFor="service-title">Título</Label><Input id="service-title" value={serviceForm.title} onChange={(event) => setServiceForm((current) => ({ ...current, title: event.target.value }))} /></div>
             <div className="grid gap-3 md:grid-cols-2">
-              <div className="space-y-1"><Label>Fecha/hora programada</Label><Input type="datetime-local" value={serviceForm.scheduled_at} onChange={(event) => setServiceForm((current) => ({ ...current, scheduled_at: event.target.value }))} /></div>
-              <div className="space-y-1"><Label>Estado</Label><Select value={serviceForm.status} onValueChange={(value) => setServiceForm((current) => ({ ...current, status: value as ServiceForm["status"] }))}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{SERVICE_STATUSES.map((value) => <SelectItem key={value} value={value}>{SERVICE_STATUS_LABEL[value]}</SelectItem>)}</SelectContent></Select></div>
+              <div className="space-y-1"><Label htmlFor="service-date">Fecha y hora programada</Label><Input id="service-date" type="datetime-local" value={serviceForm.scheduled_at} onChange={(event) => setServiceForm((current) => ({ ...current, scheduled_at: event.target.value }))} /></div>
+              <div className="space-y-1"><Label htmlFor="service-status">Estado</Label><Select value={serviceForm.status} onValueChange={(value) => setServiceForm((current) => ({ ...current, status: value as ServiceForm["status"] }))}><SelectTrigger id="service-status"><SelectValue /></SelectTrigger><SelectContent>{SERVICE_STATUSES.map((value) => <SelectItem key={value} value={value}>{SERVICE_STATUS_LABEL[value]}</SelectItem>)}</SelectContent></Select></div>
             </div>
-            <div className="space-y-1"><Label>Descripcion</Label><Textarea value={serviceForm.description} onChange={(event) => setServiceForm((current) => ({ ...current, description: event.target.value }))} /></div>
+            <div className="space-y-1"><Label htmlFor="service-description">Descripción</Label><Textarea id="service-description" value={serviceForm.description} onChange={(event) => setServiceForm((current) => ({ ...current, description: event.target.value }))} /></div>
             <div className="space-y-2">
-              <Label>Tecnicos asignados</Label>
+              <Label>Técnicos asignados</Label>
               <div className="grid max-h-44 gap-2 overflow-y-auto rounded-xl border p-3 md:grid-cols-2">
                 {technicians.length === 0 ? <p className="text-sm text-muted-foreground">No hay tecnicos cargados.</p> : technicians.map((technician) => (
                   <label key={technician.id} className="flex items-center gap-2 text-sm">
@@ -651,23 +650,10 @@ export default function ServiceJobsPage() {
                 ))}
               </div>
             </div>
-            <div className="space-y-1"><Label>Tareas realizadas</Label><Textarea value={serviceForm.tasks_performed} onChange={(event) => setServiceForm((current) => ({ ...current, tasks_performed: event.target.value }))} /></div>
-            <div className="space-y-1"><Label>Notas</Label><Textarea value={serviceForm.notes} onChange={(event) => setServiceForm((current) => ({ ...current, notes: event.target.value }))} /></div>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" disabled={saveServiceMutation.isPending} onClick={() => requestCloseForm("service")}>Cancelar</Button>
-            <Button
-              onClick={() => {
-                if (!selectedJob || selectedJobArchived) return;
-                saveServiceMutation.mutate({ form: serviceForm, serviceId: editingService?.id, jobId: selectedJob.id }, { onSuccess: () => setServiceDialogOpen(false) });
-              }}
-              disabled={saveServiceMutation.isPending || !serviceForm.title.trim() || !selectedJob || selectedJobArchived}
-            >
-              Guardar
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+            <div className="space-y-1"><Label htmlFor="service-tasks">Tareas realizadas</Label><Textarea id="service-tasks" value={serviceForm.tasks_performed} onChange={(event) => setServiceForm((current) => ({ ...current, tasks_performed: event.target.value }))} /></div>
+            <div className="space-y-1"><Label htmlFor="service-notes">Notas</Label><Textarea id="service-notes" value={serviceForm.notes} onChange={(event) => setServiceForm((current) => ({ ...current, notes: event.target.value }))} /></div>
+          </fieldset>
+      </EntityDialog>
 
       <ConfirmDeleteDialog
         open={Boolean(jobToArchive)}

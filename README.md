@@ -1651,3 +1651,7 @@ git pull origin staging
 - Documentos, servicios y ordenes de compra vuelven a abrir el selector de destino antes de generar el PDF cuando el navegador lo permite. Cancelar no inicia ninguna descarga.
 - En navegadores sin selector se conserva la descarga convencional. El guardado directo no aparece en el historial ni muestra porcentaje en Chrome.
 - Sin migraciones ni cambios en produccion. Regresion automatizada: selector, cancelacion, permisos, escritura y alternativa sin soporte. QA visual pendiente: elegir carpeta y cancelar desde documentos y servicios en staging.
+
+### Editor de documentos (staging)
+
+El flujo de presupuesto rápido, mixto, catálogo y remito usa los datos esenciales visibles, opciones avanzadas plegables, renglones compactos y resumen/acciones fijos. En móvil el editor ocupa la pantalla y las líneas se presentan como controles agrupados. La vista previa interna mantiene IVA detallado/compacto y los importes históricos; no cambia el PDF A4 ni las reglas de emisión.

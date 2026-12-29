@@ -1,8 +1,9 @@
 import { memo, useMemo } from "react";
 import type { ColumnDef, SortingState } from "@tanstack/react-table";
-import { CopyPlus, SlidersHorizontal, Package, PackageX, Pencil, RotateCcw, Trash2 } from "lucide-react";
+import { CopyPlus, Eye, Package, PackageX, Pencil, RotateCcw, Trash2 } from "lucide-react";
 import { OverflowTooltip } from "@/components/common/OverflowTooltip";
 import { RowActionButton, RowActions } from "@/components/common/RowActions";
+import { DataState } from "@/components/common/DataState";
 import { DataTable } from "@/components/data-table/DataTable";
 import { DataTableColumnHeader } from "@/components/data-table/DataTableColumnHeader";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -16,6 +17,7 @@ export type SortDirection = "asc" | "desc";
 type ItemsDataTableProps = {
   items: Item[];
   isLoading: boolean;
+  onClearFilters?: () => void;
   pageSize: number;
   selectedItemIds: string[];
   columnVisibility: Record<string, boolean>;
@@ -141,6 +143,7 @@ function operationalStatus(meta: ItemOperationalMeta | undefined, demand?: strin
 function ItemsDataTableComponent({
   items,
   isLoading,
+  onClearFilters,
   pageSize,
   selectedItemIds,
   columnVisibility,
@@ -168,7 +171,7 @@ function ItemsDataTableComponent({
       id: "select",
       header: () => (
         <Checkbox
-          checked={allVisibleSelected}
+          checked={allVisibleSelected || (items.some((item) => selectedItemIds.includes(item.id)) ? "indeterminate" : false)}
           onCheckedChange={(checked) => onSelectionChange(checked === true ? items.map((item) => item.id) : [])}
           aria-label="Seleccionar todos"
         />
@@ -198,7 +201,7 @@ function ItemsDataTableComponent({
           onToggleSort={() => onSort("sku")}
         />
       ),
-      cell: ({ row }) => <span className="block truncate font-mono text-[11px]">{row.original.sku}</span>,
+      cell: ({ row }) => <span className="block break-all font-mono text-[11px]">{row.original.sku}</span>,
       meta: {
         className: "w-[130px]",
         cellClassName: "py-1.5",
@@ -215,7 +218,7 @@ function ItemsDataTableComponent({
       ),
       cell: ({ row }) => (
         <PrimaryCell
-          title={<OverflowTooltip text={row.original.name} className="block truncate" />}
+          title={<OverflowTooltip text={row.original.name} className="block break-words" />}
           metadata={row.original.attributes ? <OverflowTooltip text={row.original.attributes} className="block truncate" /> : undefined}
         />
       ),
@@ -391,7 +394,7 @@ function ItemsDataTableComponent({
       header: () => "Acciones",
       cell: ({ row }) => (
         <RowActions align="start">
-          {onOperations && <RowActionButton label="Stock y precios" onClick={() => onOperations(row.original)}><SlidersHorizontal className="h-3.5 w-3.5" /></RowActionButton>}
+          {onOperations && <RowActionButton label="Ver ficha del ítem" onClick={() => onOperations(row.original)}><Eye className="h-3.5 w-3.5" /></RowActionButton>}
           <RowActionButton label="Duplicar ítem" onClick={() => onDuplicate(row.original)}>
             <CopyPlus className="h-3.5 w-3.5" />
           </RowActionButton>
@@ -420,13 +423,9 @@ function ItemsDataTableComponent({
     <>
       <div data-testid="items-mobile-list" className="grid gap-3 lg:hidden">
         {isLoading ? (
-          <div className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground" role="status">
-            Cargando ítems...
-          </div>
+          <DataState variant="loading" title="Cargando ítems…" />
         ) : items.length === 0 ? (
-          <div className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">
-            No se encontraron ítems
-          </div>
+          <DataState variant="empty" title="No se encontraron ítems" actionLabel={onClearFilters ? "Limpiar filtros" : undefined} onAction={onClearFilters} />
         ) : items.map((item) => {
           const meta = operationalMetaByItemId.get(item.id);
           const status = operationalStatus(meta, item.demand_profile);
@@ -448,8 +447,8 @@ function ItemsDataTableComponent({
                 <div className="min-w-0 flex-1">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <p className="truncate text-sm font-semibold">{item.name}</p>
-                      <p className="truncate font-mono text-[11px] text-muted-foreground">{item.sku}</p>
+                      <p className="break-words text-sm font-semibold">{item.name}</p>
+                      <p className="break-all font-mono text-[11px] text-muted-foreground">{item.sku}</p>
                     </div>
                     <StatusBadge tone={item.is_active ? "success" : "muted"} className="shrink-0">
                       {item.is_active ? "Activo" : "Inactivo"}
@@ -489,7 +488,7 @@ function ItemsDataTableComponent({
 
               <div className="mt-3 flex justify-end border-t pt-2">
                 <RowActions align="end">
-                  {onOperations && <RowActionButton label="Stock y precios" onClick={() => onOperations(item)}><SlidersHorizontal className="h-3.5 w-3.5" /></RowActionButton>}
+                  {onOperations && <RowActionButton label="Ver ficha del ítem" onClick={() => onOperations(item)}><Eye className="h-3.5 w-3.5" /></RowActionButton>}
                   <RowActionButton label="Duplicar ítem" onClick={() => onDuplicate(item)}>
                     <CopyPlus className="h-3.5 w-3.5" />
                   </RowActionButton>
@@ -517,9 +516,11 @@ function ItemsDataTableComponent({
           columns={columns}
           data={items}
           isLoading={isLoading}
+          emptyActionLabel={onClearFilters ? "Limpiar filtros" : undefined}
+          onEmptyAction={onClearFilters}
           loadingMessage="Cargando..."
           emptyMessage="No se encontraron ítems"
-          className="min-w-[1180px] table-fixed"
+          className="min-w-[1180px] table-auto"
           sorting={sorting}
           columnVisibility={columnVisibility}
           rowClassName="h-11"
@@ -533,7 +534,7 @@ function ItemsDataTableComponent({
 
 export const ItemsDataTable = memo(ItemsDataTableComponent, (prev, next) => (
   prev.items === next.items
-  && prev.isLoading === next.isLoading
+  && prev.isLoading === next.isLoading && prev.onClearFilters === next.onClearFilters
   && prev.pageSize === next.pageSize
   && prev.selectedItemIds === next.selectedItemIds
   && prev.columnVisibility === next.columnVisibility

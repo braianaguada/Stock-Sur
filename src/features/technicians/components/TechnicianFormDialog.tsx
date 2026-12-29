@@ -1,11 +1,11 @@
-import { useRef, useState } from "react";
-import { ConfirmDeleteDialog } from "@/components/common/ConfirmDeleteDialog";
+import { useId } from "react";
+import { UnsavedChangesDialog } from "@/components/common/UnsavedChangesDialog";
+import { useDialogDiscardGuard } from "@/hooks/use-dialog-discard-guard";
+import { EntityFormActions } from "@/components/common/EntityFormActions";
 import { EntityDialog } from "@/components/common/EntityDialog";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Loader2 } from "lucide-react";
 import type { Technician } from "../types";
 
 export type TechnicianFormState = {
@@ -26,25 +26,19 @@ type Props = {
 };
 
 export function TechnicianFormDialog({ open, editingTechnician, form, isSaving, onOpenChange, onFormChange, onSubmit }: Props) {
-  const [confirmDiscard, setConfirmDiscard] = useState(false);
-  const baseline = useRef({ open: false, snapshot: "" });
-  if (open && !baseline.current.open) baseline.current.snapshot = JSON.stringify(form);
-  baseline.current.open = open;
-  const requestClose = (next: boolean) => {
-    if (next) { onOpenChange(true); return; }
-    if (isSaving) return;
-    if (baseline.current.snapshot !== JSON.stringify(form)) setConfirmDiscard(true);
-    else onOpenChange(false);
-  };
+  const formId = useId();
+  const guard = useDialogDiscardGuard({ open, snapshot: JSON.stringify(form), busy: isSaving, onClose: () => onOpenChange(false) });
+  const requestClose = (next: boolean) => { if (next) onOpenChange(true); else guard.requestClose(); };
   return (
-    <><EntityDialog open={open} onOpenChange={requestClose} title={editingTechnician ? "Editar tecnico" : "Nuevo tecnico"}>
-      <form onSubmit={(e) => { e.preventDefault(); if (!isSaving && form.name.trim()) onSubmit(); }} className="space-y-4">
+    <><EntityDialog open={open} onOpenChange={requestClose} title={editingTechnician ? "Editar técnico" : "Nuevo técnico"}
+      busy={isSaving} footer={<EntityFormActions formId={formId} onCancel={guard.requestClose} isSaving={isSaving} disabled={!form.name.trim()} showRequired />}>
+      <form id={formId} onSubmit={(e) => { e.preventDefault(); if (!isSaving && form.name.trim()) onSubmit(); }} className="space-y-4">
         <div className="space-y-2">
           <Label htmlFor="tech-1">Nombre *</Label>
           <Input id="tech-1" value={form.name} onChange={(e) => onFormChange({ ...form, name: e.target.value })} required />
         </div>
         <div className="space-y-2">
-          <Label htmlFor="tech-2">Telefono</Label>
+          <Label htmlFor="tech-2">Teléfono</Label>
           <Input id="tech-2" value={form.phone} onChange={(e) => onFormChange({ ...form, phone: e.target.value })} />
         </div>
         <div className="space-y-2">
@@ -63,14 +57,8 @@ export function TechnicianFormDialog({ open, editingTechnician, form, isSaving, 
             </SelectContent>
           </Select>
         </div>
-        <div className="flex justify-end gap-2"><Button type="button" variant="outline" onClick={() => requestClose(false)} disabled={isSaving}>Cancelar</Button>
-          <Button type="submit" disabled={isSaving || !form.name.trim()}>
-            {isSaving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-            {isSaving ? "Guardando..." : "Guardar"}
-          </Button>
-        </div>
-      </form>
-    </EntityDialog><ConfirmDeleteDialog open={open && confirmDiscard} onOpenChange={setConfirmDiscard} title="¿Descartar cambios?" description="Los datos modificados no se guardaron." confirmLabel="Descartar" cancelLabel="Seguir editando" onConfirm={() => { setConfirmDiscard(false); onOpenChange(false); }} /></>
+        </form>
+    </EntityDialog><UnsavedChangesDialog open={guard.confirmOpen} onOpenChange={guard.setConfirmOpen} onDiscard={guard.discard} /></>
   );
 }
 

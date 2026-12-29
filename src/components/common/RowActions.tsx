@@ -12,7 +12,7 @@ export function RowActions({ children, align = "end", className }: RowActionsPro
   return (
     <div
       className={cn(
-        "flex flex-nowrap items-center gap-1",
+        "flex min-w-0 flex-wrap items-center gap-1 md:flex-nowrap",
         align === "end" ? "justify-end" : "justify-start",
         className,
       )}
@@ -51,7 +51,7 @@ export function RowActionButton({
       type={type}
       variant="ghost"
       size="icon"
-      className={cn("h-10 w-10 shrink-0 rounded-lg", toneClass[tone], className)}
+      className={cn("h-11 w-11 shrink-0 rounded-md md:h-9 md:w-9", toneClass[tone], className)}
       title={label}
       aria-label={label}
       {...props}

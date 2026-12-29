@@ -26,7 +26,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
       <main id="contenido-principal" ref={mainRef} tabIndex={-1} className="min-w-0 outline-none lg:pl-56">
         <div
           key={location.pathname}
-          className="route-transition mx-auto max-w-[var(--content-max)] px-4 py-4 sm:px-6 sm:py-5 lg:px-8 lg:py-6"
+          className="route-transition mx-auto max-w-[var(--content-max)] px-4 py-3 sm:px-6 sm:py-4 lg:py-5 [&_.page-shell]:space-y-4"
         >
           {!hasNoActiveCompanyAccess && <UxAnalyticsNotice />}
           {hasNoActiveCompanyAccess ? (
@@ -36,7 +36,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
                 Tu usuario no tiene acceso a ninguna empresa activa.
               </h1>
               <p className="mt-3 text-sm text-muted-foreground">
-                Pedile a un administrador que revise tu membresia o active una empresa antes de operar.
+                Pedile a un administrador que revise tu membresía o active una empresa antes de operar.
               </p>
             </section>
           ) : children}

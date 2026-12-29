@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useNavigationRisk } from "./use-navigation-risk";
 
 type GuardOptions = {
   open: boolean;
@@ -22,12 +23,7 @@ export function useDialogDiscardGuard({ open, snapshot, ready = true, busy = fal
   }, [open, ready, snapshot]);
 
   const isDirty = initial.current !== null && initial.current !== snapshot;
-  useEffect(() => {
-    if (!open || !isDirty) return;
-    const preventUnload = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ""; };
-    window.addEventListener("beforeunload", preventUnload);
-    return () => window.removeEventListener("beforeunload", preventUnload);
-  }, [open, isDirty]);
+  useNavigationRisk({ dirty: open && isDirty, busy: open && busy, protectReload: true });
   return {
     requestClose: () => {
       if (busy) return;

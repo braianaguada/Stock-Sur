@@ -23,23 +23,23 @@ import { Link } from "react-router-dom";
 import { formatBusinessDate, formatMoney } from "@/lib/formatters";
 import { useDashboardStats } from "@/features/index/hooks/useDashboardStats";
 
-const updatedAt = new Intl.DateTimeFormat("es-AR", { hour: "2-digit", minute: "2-digit" });
+const updatedAt = new Intl.DateTimeFormat("es-AR", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 
 export function DashboardAiInsight({ companyName, dashboard }: { companyName: string; dashboard: DashboardInsights }) {
   const summary = useDashboardAiSummary();
 
   return (
-    <Card className="mt-5 border-border/70 shadow-none" aria-labelledby="dashboard-ai-title">
-      <CardContent className="flex flex-col gap-5 p-5 sm:p-6 lg:flex-row lg:items-center lg:p-6">
-        <div className="flex min-w-0 items-start gap-4">
-          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-primary/10 text-primary"><BrainCircuit className="h-5 w-5" aria-hidden="true" /></span>
+    <Card className="border-border/70 shadow-none" aria-labelledby="dashboard-ai-title">
+      <CardContent className="flex flex-col gap-3 p-3 sm:p-4 lg:flex-row lg:items-center">
+        <div className="flex min-w-0 items-start gap-3">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary"><BrainCircuit className="h-5 w-5" aria-hidden="true" /></span>
           <div className="min-w-0 flex-1">
             <h2 id="dashboard-ai-title" className="font-semibold">Resumen automático</h2>
-            <p className="mt-1 text-sm leading-6 text-muted-foreground">{summary.data?.summary ?? "Generá una lectura local de los pendientes visibles."}</p>
+            <p className="mt-1 text-sm leading-5 text-muted-foreground">{summary.data?.summary ?? "Generá una lectura local de los pendientes visibles."}</p>
             <p className="mt-1 text-xs text-muted-foreground">Datos actuales. No se envía información a un servicio de IA externo.</p>
           </div>
         </div>
-        <Button type="button" variant="outline" className="w-full shrink-0 justify-center rounded-full sm:w-auto lg:ml-auto lg:self-center" disabled={summary.isPending} onClick={() => summary.mutate({ companyName, dashboard })}>
+        <Button type="button" variant="outline" className="w-full shrink-0 justify-center sm:w-auto lg:ml-auto lg:self-center" disabled={summary.isPending} onClick={() => summary.mutate({ companyName, dashboard })}>
           {summary.isPending ? <RefreshCw className="mr-2 h-4 w-4 animate-spin" /> : <Sparkles className="mr-2 h-4 w-4" />}
           {summary.data ? "Actualizar resumen" : "Generar resumen"}
         </Button>
@@ -88,12 +88,12 @@ export default function Dashboard() {
               tabs={[{ label: "Operaciones", value: "operations" }, { label: "Análisis", value: "analysis" }]}
               activeTab={view}
               onTabChange={setView}
-              meta={(
+              meta={dataUpdatedAt || (isFetching && !isLoading) ? (
                 <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                   {dataUpdatedAt ? <span>Actualizado {updatedAt.format(dataUpdatedAt)}</span> : null}
                   {isFetching && !isLoading ? <StatusBadge tone="info" announce><RefreshCw className="mr-1 h-3 w-3 animate-spin" />Actualizando</StatusBadge> : null}
                 </div>
-              )}
+              ) : undefined}
               actions={<Button type="button" variant="outline" size="sm" onClick={() => void refetch()} disabled={isFetching || isPeriodFetching}><RefreshCw className="mr-2 h-4 w-4" />Actualizar</Button>}
             />
 
@@ -149,7 +149,7 @@ export default function Dashboard() {
                 {view === "operations" ? <>
                   {shortcuts.length > 0 ? <section aria-label="Accesos rápidos" className="space-y-3">
                     <h2 className="text-base font-semibold">Accesos rápidos</h2>
-                    <div className="flex flex-wrap gap-2">{shortcuts.map(item => <Button asChild variant="outline" key={item.href}><Link to={item.href}><item.icon className="mr-2 h-4 w-4" aria-hidden="true" />{item.title}<ArrowRight className="ml-2 h-4 w-4" aria-hidden="true" /></Link></Button>)}</div>
+                    <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">{shortcuts.map(item => <Button asChild variant="outline" key={item.href} className="h-auto min-h-11 min-w-0 justify-start whitespace-normal px-2 text-left sm:min-h-9 sm:px-3"><Link to={item.href}><item.icon className="h-4 w-4 shrink-0" aria-hidden="true" />{item.title}<ArrowRight className="ml-auto hidden h-4 w-4 sm:block" aria-hidden="true" /></Link></Button>)}</div>
                   </section> : null}
                   <div className="grid gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
                     <OperationalAttention actions={actions} limited={dashboard.capabilities.cash === undefined} stale={Boolean(error)} />

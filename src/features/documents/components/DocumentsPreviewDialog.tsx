@@ -119,7 +119,7 @@ function PreviewField({ label, value }: { label: string; value: ReactNode }) {
   return (
     <div className="min-w-0">
       <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-slate-400">{label}</p>
-      <p className="mt-1 truncate text-sm font-semibold text-slate-900">{value || "-"}</p>
+      <p className="mt-1 break-words text-sm font-semibold text-slate-900">{value || "-"}</p>
     </div>
   );
 }
@@ -160,7 +160,7 @@ export function DocumentsPreviewDialog(props: DocumentsPreviewDialogProps) {
   return (
     <>
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent aria-describedby={undefined} className="flex h-[min(94vh,960px)] max-w-[min(98vw,1560px)] flex-col gap-0 overflow-hidden border-border bg-muted/95 p-0 shadow-2xl backdrop-blur-xl sm:p-0 [&>button]:right-2 [&>button]:top-1.5 [&>button]:z-20 [&>button]:flex [&>button]:h-9 [&>button]:w-9 [&>button]:items-center [&>button]:justify-center [&>button]:rounded-full [&>button]:border [&>button]:border-border [&>button]:bg-card [&>button]:text-muted-foreground [&>button]:opacity-100 [&>button]:shadow-sm [&>button]:transition [&>button]:hover:bg-muted [&>button]:hover:text-foreground [&>button]:focus:ring-ring [&>button]:focus:ring-offset-background [&>button_svg]:h-4 [&>button_svg]:w-4">
+        <DialogContent aria-describedby={undefined} className="flex h-[min(94dvh,960px)] max-w-[min(98vw,1560px)] flex-col gap-0 overflow-hidden border-border bg-muted p-0 shadow-lg sm:p-0 [&>button]:right-2 [&>button]:top-1.5 [&>button]:z-20 [&>button]:flex [&>button]:h-9 [&>button]:w-9 [&>button]:items-center [&>button]:justify-center [&>button]:rounded-full [&>button]:border [&>button]:border-border [&>button]:bg-card [&>button]:text-muted-foreground [&>button]:opacity-100 [&>button]:shadow-sm [&>button]:transition [&>button]:hover:bg-muted [&>button]:hover:text-foreground [&>button]:focus:ring-ring [&>button]:focus:ring-offset-background [&>button_svg]:h-4 [&>button_svg]:w-4">
         <DialogHeader className="shrink-0 border-b border-border bg-card px-3 py-3 pr-14">
           <DialogTitle className="text-left text-sm font-semibold tracking-tight text-foreground">Vista previa del documento</DialogTitle>
         </DialogHeader>
@@ -173,13 +173,13 @@ export function DocumentsPreviewDialog(props: DocumentsPreviewDialogProps) {
         {selectedDocument ? (
           <div className="grid min-h-0 flex-1 gap-2 overflow-hidden p-2 2xl:grid-cols-[minmax(0,1.9fr)_minmax(360px,440px)]">
             <div className={`${mobilePanel === "document" ? "block" : "hidden"} min-h-0 min-w-0 overflow-y-auto [scrollbar-gutter:stable] 2xl:block 2xl:pr-1`}>
-              <div className="mx-auto max-w-[1040px] rounded-[22px] border border-slate-300 bg-white p-3 shadow-sm sm:p-5">
-                <div className="overflow-hidden rounded-[18px] border border-slate-200">
-                  <div className={`h-1.5 w-full bg-gradient-to-r ${DOC_ACCENT_CLASS[selectedDocument.doc_type]}`} />
+              <div className="mx-auto max-w-[1040px] rounded-xl border border-slate-300 bg-white p-3 shadow-sm sm:p-5">
+                <div className="overflow-hidden rounded-lg border border-slate-200">
+                  <div className={`h-1 w-full bg-gradient-to-r ${DOC_ACCENT_CLASS[selectedDocument.doc_type]}`} />
 
-                  <header className="grid gap-5 border-b border-slate-200 p-5 xl:grid-cols-[minmax(0,1fr)_280px]">
+                  <header className="grid gap-3 border-b border-slate-200 p-3 sm:p-5 xl:grid-cols-[minmax(0,1fr)_280px]">
                     <div className="flex min-w-0 flex-col items-start gap-4 sm:flex-row sm:items-center sm:gap-5">
-                      <div className="flex h-20 w-36 shrink-0 items-center justify-center rounded-2xl border border-slate-200 bg-slate-50 p-2 sm:h-24 sm:w-44">
+                      <div className="flex h-14 w-28 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 p-2 sm:h-16 sm:w-36">
                         {companySettings.logo_url ? (
                           <img src={companySettings.logo_url} alt={companySettings.app_name} className="max-h-full w-auto max-w-full object-contain" />
                         ) : (
@@ -199,15 +199,15 @@ export function DocumentsPreviewDialog(props: DocumentsPreviewDialogProps) {
                       </div>
                     </div>
 
-                    <div className="rounded-2xl border border-slate-200 bg-slate-950 p-4 text-white">
+                    <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-slate-950">
                       <div className="flex items-start justify-between gap-3">
                         <CategoryBadge>
                           {DOC_LABEL[selectedDocument.doc_type]}
                         </CategoryBadge>
                         <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-slate-400">Documento</span>
                       </div>
-                      <p className="mt-4 text-2xl font-black tracking-tight">{DOC_LABEL[selectedDocument.doc_type]}</p>
-                      <p className="mt-2 font-mono text-sm text-slate-200">
+                      <p className="mt-2 text-xl font-bold tracking-tight">{DOC_LABEL[selectedDocument.doc_type]}</p>
+                      <p className="mt-2 font-mono text-sm text-slate-700">
                         {selectedDocument.document_number === null ? "Pendiente de numeracion" : formatNumber(selectedDocument.document_number, selectedDocument.point_of_sale)}
                       </p>
                       <div className="mt-4 grid grid-cols-2 gap-3 text-[11px]">
@@ -224,7 +224,7 @@ export function DocumentsPreviewDialog(props: DocumentsPreviewDialogProps) {
                   </header>
 
                   <section className="grid border-b border-slate-200 lg:grid-cols-[minmax(0,1fr)_320px]">
-                    <div className="grid gap-x-5 gap-y-4 border-b border-slate-200 p-5 sm:grid-cols-2 xl:grid-cols-4 lg:border-b-0 lg:border-r">
+                    <div className="grid gap-x-5 gap-y-4 border-b border-slate-200 p-3 sm:grid-cols-2 sm:p-5 xl:grid-cols-4 lg:border-b-0 lg:border-r">
                       <PreviewField label={selectedDocument.customer_kind === "INTERNO" ? "Destinatario" : "Cliente"} value={resolveDocumentRecipient(selectedDocument, { technicianName }).primaryName} />
                       {selectedDocument.customer_kind === "INTERNO" && selectedDocument.internal_remito_type ? <PreviewField label="Tipo / motivo interno" value={INTERNAL_REMITO_LABEL[selectedDocument.internal_remito_type]} /> : null}
                       {selectedDocument.customer_kind !== "INTERNO" && resolveDocumentRecipient(selectedDocument, { technicianName }).secondaryName ? <PreviewField label="Nombre ocasional" value={resolveDocumentRecipient(selectedDocument, { technicianName }).secondaryName} /> : null}
@@ -241,18 +241,18 @@ export function DocumentsPreviewDialog(props: DocumentsPreviewDialogProps) {
                       <PreviewField label="Entrega" value={selectedDocument.delivery_address ?? "-"} />
                       <PreviewField label="Origen" value={sourceDocumentLabel ? <span className="font-mono">{sourceDocumentLabel}</span> : "-"} />
                       {selectedDocument.doc_type === "REMITO_DEVOLUCION" ? (
-                        <div className="rounded-2xl border border-amber-200 bg-amber-50 p-3">
+                        <div className="rounded-lg border border-amber-200 bg-amber-50 p-3">
                           <p className="text-[10px] font-black uppercase tracking-[0.18em] text-amber-600">Devolucion</p>
                           <p className="mt-1 text-sm font-semibold text-slate-900">
                             Ingresa stock contra el remito origen al emitirse.
                           </p>
                         </div>
                       ) : null}
-                      <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3">
+                      <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
                         <div className="flex items-start justify-between gap-3">
                           <div className="min-w-0">
                             <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-slate-400">Factura externa</p>
-                            <p className="mt-1 truncate font-mono text-sm font-black text-slate-950">
+                            <p className="mt-1 break-words font-mono text-sm font-black text-slate-950">
                               {selectedDocument.external_invoice_number ?? "Sin factura asociada"}
                             </p>
                           </div>
@@ -285,12 +285,12 @@ export function DocumentsPreviewDialog(props: DocumentsPreviewDialogProps) {
                       {canShowVat && onVatDisplayChange ? <DocumentVatDisplayButton value={vatDisplay} onChange={onVatDisplayChange} /> : null}
                     </div>
 
-                    <div className="overflow-x-auto rounded-2xl border border-slate-200">
-                      <table className={`w-full ${vat ? "min-w-[900px]" : showPrices ? "min-w-[680px]" : "min-w-[460px]"} table-fixed border-collapse text-sm`}>
-                        <thead className="bg-slate-950 text-[10px] font-black uppercase tracking-[0.18em] text-slate-300">
-                          <tr className="border-slate-800">
+                    <div className="overflow-x-auto rounded-lg border border-slate-200">
+                      <table className="w-full table-fixed border-collapse text-sm max-xl:block">
+                        <thead className="max-xl:sr-only bg-slate-50 text-xs font-semibold text-slate-700">
+                          <tr className="border-slate-200">
                             <th className="w-12 px-3 py-3 text-left">#</th>
-                            <th className="px-3 py-3 text-left">Descripcion</th>
+                            <th className="px-3 py-3 text-left">Descripción</th>
                             <th className="w-20 px-3 py-3 text-right">Cant.</th>
                             <th className="w-20 px-3 py-3 text-left">Unidad</th>
                             {showPrices ? <th className="w-28 px-3 py-3 text-right">{vat ? "Unitario sin IVA" : "P. unit."}</th> : null}
@@ -298,7 +298,7 @@ export function DocumentsPreviewDialog(props: DocumentsPreviewDialogProps) {
                             {showPrices ? <th className="w-28 px-3 py-3 text-right">{vat ? "Total con IVA" : "Importe"}</th> : null}
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-slate-100 bg-white">
+                        <tbody className="max-xl:block divide-y divide-slate-100 bg-white">
                           {selectedLines.length === 0 ? (
                             <tr>
                               <td colSpan={colSpan} className="px-3 py-8 text-center text-sm text-slate-500">
@@ -307,14 +307,14 @@ export function DocumentsPreviewDialog(props: DocumentsPreviewDialogProps) {
                             </tr>
                           ) : (
                             selectedLines.map((line, index) => (
-                              <tr key={line.id} className="hover:bg-emerald-50/40">
-                                <td className="px-3 py-3 text-xs font-bold text-slate-500">{line.line_order}</td>
-                                <td className="px-3 py-3 font-semibold leading-5 text-slate-900">{line.description}</td>
-                                <td className="px-3 py-3 text-right font-semibold text-slate-800">{Number(line.quantity).toLocaleString("es-AR")}</td>
-                                <td className="px-3 py-3 text-slate-600">{line.unit ?? "un"}</td>
-                                {showPrices ? <td className="px-3 py-3 text-right font-mono text-xs text-slate-700">{formatPrintUnitPrice(Number(line.unit_price) / (vat ? 1.21 : 1), "ARS")}</td> : null}
-                                {vat ? <><td className="px-3 py-3 text-right font-mono text-xs text-slate-700">{formatMoney(vat.rows[index].net)}</td><td className="px-3 py-3 text-right font-mono text-xs text-slate-700">{formatMoney(vat.rows[index].vat)}</td></> : null}
-                                {showPrices ? <td className="px-3 py-3 text-right font-mono text-xs font-black text-slate-950">{formatMoney(line.line_total)}</td> : null}
+                              <tr key={line.id} className="hover:bg-muted/30 max-xl:grid max-xl:grid-cols-2 max-xl:gap-2 max-xl:p-3 max-xl:[&>td]:p-0">
+                                <td className="px-3 py-3 text-xs font-bold text-slate-500 max-xl:hidden">{line.line_order}</td>
+                                <td className="max-xl:col-span-2 break-words px-3 py-3 font-medium leading-5 text-slate-900">{line.description}</td>
+                                <td className="px-3 py-3 text-right font-semibold text-slate-800 max-xl:text-left max-xl:before:block max-xl:before:text-xs max-xl:before:font-normal max-xl:before:text-muted-foreground max-xl:before:content-['Cantidad']">{Number(line.quantity).toLocaleString("es-AR")}</td>
+                                <td className="px-3 py-3 text-slate-600 max-xl:before:block max-xl:before:text-xs max-xl:before:content-['Unidad']">{line.unit ?? "un"}</td>
+                                {showPrices ? <td className="px-3 py-3 text-right tabular-nums text-xs text-slate-700 max-xl:text-left max-xl:before:block max-xl:before:content-['Unitario']">{formatPrintUnitPrice(Number(line.unit_price) / (vat ? 1.21 : 1), "ARS")}</td> : null}
+                                {vat ? <><td className="px-3 py-3 text-right tabular-nums text-xs text-slate-700 max-xl:text-left max-xl:before:block max-xl:before:content-['Subtotal_sin_IVA']">{formatMoney(vat.rows[index].net)}</td><td className="px-3 py-3 text-right tabular-nums text-xs text-slate-700 max-xl:text-left max-xl:before:block max-xl:before:content-['IVA_21%']">{formatMoney(vat.rows[index].vat)}</td></> : null}
+                                {showPrices ? <td className="px-3 py-3 text-right tabular-nums text-sm font-semibold text-slate-950 max-xl:before:block max-xl:before:text-xs max-xl:before:font-normal max-xl:before:content-['Importe_final']">{formatMoney(line.line_total)}</td> : null}
                               </tr>
                             ))
                           )}
@@ -326,7 +326,7 @@ export function DocumentsPreviewDialog(props: DocumentsPreviewDialogProps) {
                     </div>
 
                     {showPrices ? <div className="mt-5 ml-auto w-full max-w-[320px]">
-                      <div className="overflow-hidden rounded-2xl border border-slate-200">
+                      <div className="overflow-hidden rounded-lg border border-slate-200">
                         {showVat ? <div className="space-y-2 bg-slate-50 p-4 text-sm">
                           <div className="flex justify-between gap-4 text-slate-600">
                             <span>Subtotal neto</span>
@@ -337,9 +337,9 @@ export function DocumentsPreviewDialog(props: DocumentsPreviewDialogProps) {
                             <span className="font-mono">{formatMoney(selectedDocument.tax_total)}</span>
                           </div>
                         </div> : null}
-                        <div className="bg-slate-950 p-4 text-white">
+                        <div className="border-t border-slate-200 bg-white p-4 text-slate-950">
                           <p className="text-[10px] font-black uppercase tracking-[0.22em] text-slate-400">Total documento</p>
-                          <p className="mt-1 text-3xl font-black tracking-tight">{formatMoney(selectedDocument.total)}</p>
+                          <p className="mt-1 text-2xl font-bold tabular-nums tracking-tight">{formatMoney(selectedDocument.total)}</p>
                         </div>
                       </div>
                     </div> : null}
@@ -349,7 +349,7 @@ export function DocumentsPreviewDialog(props: DocumentsPreviewDialogProps) {
             </div>
 
             <aside className={`${mobilePanel === "history" ? "block" : "hidden"} min-h-0 overflow-y-auto [scrollbar-gutter:stable] 2xl:block 2xl:min-w-[360px] 2xl:pr-1`}>
-              <section className="overflow-hidden rounded-[22px] border border-border bg-card shadow-sm">
+              <section className="overflow-hidden rounded-xl border border-border bg-card shadow-sm">
                 <div className="border-b border-border p-5">
                   <div className="flex items-start justify-between gap-4">
                     <div>
@@ -364,11 +364,11 @@ export function DocumentsPreviewDialog(props: DocumentsPreviewDialogProps) {
 
                 <div className="space-y-3 border-b border-border bg-muted/40 p-5">
                   <div className="grid grid-cols-2 gap-3">
-                    <div className="rounded-2xl border border-border bg-card p-3">
+                    <div className="rounded-lg border border-border bg-card p-3">
                       <p className="text-[10px] font-black uppercase tracking-[0.18em] text-slate-400">Estado actual</p>
                       <p className="mt-2 text-sm font-black text-foreground">{STATUS_LABEL[selectedDocument.status]}</p>
                     </div>
-                    <div className="rounded-2xl border border-border bg-card p-3">
+                    <div className="rounded-lg border border-border bg-card p-3">
                       <p className="text-[10px] font-black uppercase tracking-[0.18em] text-slate-400">Creado</p>
                       <p className="mt-2 text-sm font-black text-foreground">{formatTimestampDate(selectedDocument.created_at)}</p>
                       <p className="mt-1 font-mono text-xs text-slate-500">{formatTimestampTime(selectedDocument.created_at)}</p>
@@ -376,24 +376,24 @@ export function DocumentsPreviewDialog(props: DocumentsPreviewDialogProps) {
                   </div>
 
                 {sourceDocumentLabel ? (
-                    <div className="flex items-start gap-3 rounded-2xl border border-sky-200 bg-sky-50 p-3">
+                    <div className="flex items-start gap-3 rounded-lg border border-sky-200 bg-sky-50 p-3">
                       <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white text-sky-700 shadow-sm">
                         <Link2 className="h-4 w-4" strokeWidth={2.5} />
                       </div>
                       <div className="min-w-0">
                         <p className="text-[10px] font-black uppercase tracking-[0.18em] text-sky-500">Origen</p>
-                        <p className="mt-1 truncate text-sm font-black text-slate-950">{sourceDocumentLabel}</p>
+                        <p className="mt-1 break-words text-sm font-black text-slate-950">{sourceDocumentLabel}</p>
                       </div>
                     </div>
                 ) : null}
                 {serviceLinkLabel ? (
-                  <div className="flex items-start gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-3">
+                  <div className="flex items-start gap-3 rounded-lg border border-emerald-200 bg-emerald-50 p-3">
                     <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white text-emerald-700 shadow-sm">
                       <Link2 className="h-4 w-4" strokeWidth={2.5} />
                     </div>
                     <div className="min-w-0 flex-1">
                       <p className="text-[10px] font-black uppercase tracking-[0.18em] text-emerald-600">Servicio asociado</p>
-                      <p className="mt-1 truncate text-sm font-black text-slate-950">{serviceLinkLabel}</p>
+                      <p className="mt-1 break-words text-sm font-black text-slate-950">{serviceLinkLabel}</p>
                       {onOpenService ? (
                         <Button type="button" size="sm" variant="outline" className="mt-2 h-8 border-emerald-200 bg-white text-emerald-700 hover:bg-emerald-100" onClick={onOpenService}>
                           Abrir trabajo
@@ -405,7 +405,7 @@ export function DocumentsPreviewDialog(props: DocumentsPreviewDialogProps) {
                 </div>
 
                 {selectedEvents.length === 0 ? (
-                  <div className="m-5 rounded-2xl border border-dashed border-slate-300 bg-slate-50 px-4 py-8 text-center">
+                  <div className="m-5 rounded-lg border border-dashed border-slate-300 bg-slate-50 px-4 py-8 text-center">
                     <Clock className="mx-auto h-8 w-8 text-slate-300" />
                     <p className="mt-3 text-sm font-medium text-slate-500">No hay eventos para mostrar</p>
                   </div>
@@ -425,7 +425,7 @@ export function DocumentsPreviewDialog(props: DocumentsPreviewDialogProps) {
                               <Icon className={`h-4 w-4 ${toneColors.text}`} strokeWidth={2.5} />
                             </div>
                           </div>
-                          <div className="min-w-0 rounded-2xl border border-border bg-muted/40 p-4">
+                          <div className="min-w-0 rounded-lg border border-border bg-muted/40 p-4">
                             <div className="flex items-start justify-between gap-3">
                               <div className="min-w-0">
                                 <div className="flex flex-wrap items-center gap-2">

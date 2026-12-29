@@ -114,7 +114,9 @@ describe("visual governance", () => {
     expect(dashboard).toContain("<MetricGrid columns={3}>");
     expect(dashboard, "the dashboard shell must not eagerly load the chart library").not.toContain('from "recharts"');
     expect(dashboardChart, "the deferred chart owns the Recharts dependency").toContain('from "recharts"');
-    expect(editor).toContain(">Opciones</Label>");
+    expect(editor).toContain("mobileFullScreen");
+    expect(editor).toContain("footer={");
+    expect(editor).toContain("Opciones de documento");
     expect(documentTable).toContain("<DialogActionGrid columns={2}>");
     expect(styles).toContain("md:flex-row md:flex-wrap md:items-end");
   });

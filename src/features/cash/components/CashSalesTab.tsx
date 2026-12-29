@@ -107,7 +107,7 @@ export function CashSalesTab({
           <StatusBadge tone={row.original.status === "ANULADA" ? "danger" : "success"} className="mt-1 max-w-full">
             {STATUS_LABEL[row.original.status]}
           </StatusBadge>
-          {row.original.receipt_reference ? <p className="truncate font-mono text-xs text-muted-foreground">{row.original.receipt_reference}</p> : null}
+          {row.original.receipt_reference ? <p className="break-all font-mono text-xs text-muted-foreground">{row.original.receipt_reference}</p> : null}
         </div>
       ),
       meta: { className: "w-[160px]", cellClassName: "py-2.5" },
@@ -255,7 +255,7 @@ export function CashSalesTab({
             isLoading={salesLoading}
             loadingMessage="Cargando ventas..."
             emptyMessage="Todavia no hay ventas registradas para esta fecha."
-            className="table-fixed"
+            className="table-auto"
             rowClassName="h-11"
           />
         </div>

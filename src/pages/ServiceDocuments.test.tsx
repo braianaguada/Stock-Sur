@@ -138,7 +138,7 @@ describe("ServiceDocumentsPage", () => {
 
     renderPage();
 
-    expect(screen.getByText("Documentos")).toBeInTheDocument();
+    expect(screen.getByText("Presupuestos de servicio")).toBeInTheDocument();
     expect(screen.getAllByTitle("Vista previa").length).toBeGreaterThan(0);
     expect(screen.getAllByTitle("Guardar PDF").length).toBeGreaterThan(0);
     expect(screen.queryByTitle("Compartir")).not.toBeInTheDocument();

@@ -1,3 +1,4 @@
+import { isOneOf, tablePreferenceScope, useScopedTablePreference } from "@/hooks/useScopedTablePreference";
 import { Suspense, lazy, useEffect, useState } from "react";
 import { Plus, Search, Scale } from "lucide-react";
 import { AppLayout } from "@/components/AppLayout";
@@ -60,11 +61,12 @@ function SupplierDialogLoader() {
 }
 
 export default function SuppliersPage() {
-  const { currentCompany } = useAuth();
+  const { currentCompany, user } = useAuth();
+  const preferences = tablePreferenceScope("suppliers", currentCompany?.id, user?.id);
   const { toast } = useToast();
   const [comparisonOpen, setComparisonOpen] = useState(false);
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(20);
+  const [pageSize, setPageSize] = useScopedTablePreference<number>(preferences, "page-size", 20, isOneOf([20, 50, 100]));
   const [comparisonSelection, setComparisonSelection] = useState<SupplierComparisonOffer[]>([]);
   useEffect(() => {
     setComparisonSelection([]);

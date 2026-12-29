@@ -1,3 +1,4 @@
+import { isOneOf, tablePreferenceScope, useScopedTablePreference } from "@/hooks/useScopedTablePreference";
 import { useMemo, useState } from "react";
 import { ArrowLeft, ExternalLink, FileText, Printer, ReceiptText, Search } from "lucide-react";
 import type { ColumnDef } from "@tanstack/react-table";
@@ -27,6 +28,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { FilterToolbar, PageHeader } from "@/components/ui/page";
+import { DateRangeFields } from "@/components/common/ListFilterDialog";
 import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
 import { PAYMENT_LABEL } from "@/features/cash/constants";
@@ -106,16 +108,17 @@ function Money({ value }: { value: number }) {
   return <AmountDisplay value={value} size="sm" className="text-right" />;
 }
 export default function OccasionalCustomerPage() {
-  const { roles, currentCompany, companyRoleCodes, companyPermissionCodes } = useAuth();
+  const { roles, currentCompany, companyRoleCodes, companyPermissionCodes, user } = useAuth();
+  const preferences = tablePreferenceScope("occasional", currentCompany?.id, user?.id);
   const { toast } = useToast();
   const navigate = useNavigate();
   const today = todayBusinessDateInputValue();
   const [from, setFrom] = useState(today);
   const [to, setTo] = useState(today);
   const [search, setSearch] = useState("");
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod | "ALL">("ALL");
-  const [fiscalStatus, setFiscalStatus] = useState<OccasionalFiscalStatus | "ALL">("ALL");
-  const [closureStatus, setClosureStatus] = useState<OccasionalClosureStatus | "ALL">("ALL");
+  const [paymentMethod, setPaymentMethod] = useScopedTablePreference(preferences, "payment", "ALL", isOneOf(PAYMENT_FILTERS));
+  const [fiscalStatus, setFiscalStatus] = useScopedTablePreference(preferences, "fiscal", "ALL", isOneOf(FISCAL_FILTERS));
+  const [closureStatus, setClosureStatus] = useScopedTablePreference(preferences, "closure", "ALL", isOneOf(CLOSURE_FILTERS));
   const [draftOperation, setDraftOperation] = useState<OccasionalOperation | null>(null);
 
   const billingAccessContext = { companyRoleCodes, companyPermissionCodes };
@@ -243,7 +246,6 @@ export default function OccasionalCustomerPage() {
             <>
               <CategoryBadge>Sistema</CategoryBadge>
               <StatusBadge tone="muted">No editable</StatusBadge>
-              <InfoBadge>customer_id = null</InfoBadge>
               <InfoBadge>Factura A sin autorización</InfoBadge>
               <InfoBadge>NC A no implementada</InfoBadge>
               <StatusBadge tone={environment === "dev" ? "info" : "warning"}>
@@ -265,29 +267,28 @@ export default function OccasionalCustomerPage() {
         ) : null}
 
         <FilterToolbar>
-          <div className="grid w-full gap-3 md:grid-cols-[150px_150px_minmax(220px,1fr)_190px_190px_190px]">
-            <Input type="date" value={from} onChange={(event) => setFrom(event.target.value)} />
-            <Input type="date" value={to} onChange={(event) => setTo(event.target.value)} />
-            <div className="relative">
+          <div className="flex w-full min-w-0 flex-wrap items-end gap-2">
+            <DateRangeFields label="Período" className="w-full sm:w-auto sm:min-w-[17rem]" from={from} to={to} onFromChange={setFrom} onToChange={setTo} />
+            <div className="relative min-w-[min(100%,12rem)] flex-1">
               <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <Input className="pl-9" placeholder="Buscar remito, cliente, comprobante..." value={search} onChange={(event) => setSearch(event.target.value)} />
+              <Input className="pl-9" aria-label="Buscar operaciones ocasionales" placeholder="Buscar remito, cliente…" value={search} onChange={(event) => setSearch(event.target.value)} />
             </div>
             <Select value={paymentMethod} onValueChange={(value) => setPaymentMethod(value as PaymentMethod | "ALL")}>
-              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectTrigger aria-label="Medio de pago" title={paymentMethod === "ALL" ? "Todos los pagos" : PAYMENT_LABEL[paymentMethod]} className="w-full sm:w-[min(100%,9.25rem)]"><SelectValue /></SelectTrigger>
               <SelectContent>
                 {PAYMENT_FILTERS.map((value) => <SelectItem key={value} value={value}>{value === "ALL" ? "Todos los pagos" : PAYMENT_LABEL[value]}</SelectItem>)}
               </SelectContent>
             </Select>
             <Select value={fiscalStatus} onValueChange={(value) => setFiscalStatus(value as OccasionalFiscalStatus | "ALL")}>
-              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectTrigger aria-label="Estado fiscal" title={fiscalStatus === "ALL" ? "Todos los estados fiscales" : FISCAL_STATUS_LABEL[fiscalStatus]} className="w-full sm:w-[min(100%,9.25rem)]"><SelectValue /></SelectTrigger>
               <SelectContent>
-                {FISCAL_FILTERS.map((value) => <SelectItem key={value} value={value}>{value === "ALL" ? "Todos fiscal" : FISCAL_STATUS_LABEL[value]}</SelectItem>)}
+                {FISCAL_FILTERS.map((value) => <SelectItem key={value} value={value}>{value === "ALL" ? "Fiscal: todos" : FISCAL_STATUS_LABEL[value]}</SelectItem>)}
               </SelectContent>
             </Select>
             <Select value={closureStatus} onValueChange={(value) => setClosureStatus(value as OccasionalClosureStatus | "ALL")}>
-              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectTrigger aria-label="Estado de cierre" title={closureStatus === "ALL" ? "Todos los cierres" : CLOSURE_STATUS_LABEL[closureStatus]} className="w-full sm:w-[min(100%,9.25rem)]"><SelectValue /></SelectTrigger>
               <SelectContent>
-                {CLOSURE_FILTERS.map((value) => <SelectItem key={value} value={value}>{value === "ALL" ? "Todos cierre" : CLOSURE_STATUS_LABEL[value]}</SelectItem>)}
+                {CLOSURE_FILTERS.map((value) => <SelectItem key={value} value={value}>{value === "ALL" ? "Cierre: todos" : CLOSURE_STATUS_LABEL[value]}</SelectItem>)}
               </SelectContent>
             </Select>
           </div>
@@ -329,7 +330,7 @@ export default function OccasionalCustomerPage() {
               isLoading={operationsQuery.isLoading}
               loadingMessage="Cargando operaciones ocasionales..."
               emptyMessage="Sin operaciones ocasionales para el periodo seleccionado."
-              className="table-fixed"
+              className="table-auto"
               />
             </CardContent>
           </Card>

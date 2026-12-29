@@ -63,6 +63,19 @@ describe("item operational sheet", () => {
     expect(payload).toMatchObject({manual_price_enabled:true,final_price_override:21500});
     expect(payload).not.toHaveProperty("manual_price_note");
   });
+  it("makes stored technical details readable and keeps financial permissions separate", async () => {
+    setup({item: {...item, description:"Caño de instalación", technical_notes:"Guardar seco", structured_attributes:{"Diámetro":"1/2 pulgada"}, weight:0, weight_unit:"kg", length:150, dimension_unit:"cm", demand_monthly_estimate:7},canReadAliases:true,canPrice:false,canPriceEdit:false,canStock:false,canStockEdit:false});
+    expect(screen.getByText("Caño de instalación")).toBeInTheDocument();
+    expect(screen.getByText("Guardar seco")).toBeInTheDocument();
+    expect(screen.getByText("1/2 pulgada")).toBeInTheDocument();
+    expect(screen.getByText("0 kg")).toBeInTheDocument();
+    expect(screen.getByText("150 cm")).toBeInTheDocument();
+    expect(screen.getByText("7 m/mes")).toBeInTheDocument();
+    expect(await screen.findByText("Sin códigos registrados.")).toBeInTheDocument();
+    expect(mocks.from).toHaveBeenCalledWith("item_aliases");
+    expect(mocks.from).not.toHaveBeenCalledWith("price_list_items");
+    expect(mocks.from).not.toHaveBeenCalledWith("stock_movements");
+  });
   it("does not request pricing data or enable unauthorized controls", async () => {
     const {user,onClose}=setup({canPrice:false,canPriceEdit:false,canStock:false,canStockEdit:false});
     expect(screen.getByText("Sin permiso para consultar precios.")).toBeInTheDocument();

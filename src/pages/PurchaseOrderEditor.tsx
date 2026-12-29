@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useNavigationRisk } from "@/hooks/use-navigation-risk";
 import { Trash2 } from "lucide-react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -43,12 +44,6 @@ function Editor({ companyId, orderId }: { companyId: string; orderId?: string })
   const initialForm = useRef(JSON.stringify({ supplierId, form, lines }));
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const dirty = initialForm.current !== JSON.stringify({ supplierId, form, lines });
-  useEffect(() => {
-    if (!dirty) return;
-    const beforeUnload = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ""; };
-    window.addEventListener("beforeunload", beforeUnload);
-    return () => window.removeEventListener("beforeunload", beforeUnload);
-  }, [dirty]);
   const requestId = useRef(crypto.randomUUID());
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
@@ -73,6 +68,7 @@ function Editor({ companyId, orderId }: { companyId: string; orderId?: string })
     },
     onError: (error: Error) => { if (mounted.current) toast({ title: "No se pudo guardar la orden", description: error.message, variant: "destructive" }); },
   });
+  useNavigationRisk({ dirty, busy: save.isPending, protectReload: true });
   if (orderId && (orders.isLoading || sourceLines.isLoading)) return <p role="status">Cargando orden...</p>;
   if (orderId && (orders.error || sourceLines.error)) return <div role="alert"><p>No se pudo cargar la orden. Volvé a intentar.</p><Button onClick={() => { void orders.refetch(); void sourceLines.refetch(); }}>Reintentar</Button></div>;
   if (orderId && (!source || source.status !== "DRAFT" || source.source_catalog_version_id)) return <p role="alert">Esta orden no se puede editar desde la carga manual.</p>;
@@ -86,7 +82,7 @@ function Editor({ companyId, orderId }: { companyId: string; orderId?: string })
     <PageHeader eyebrow="Compras" title={source ? `Editar orden #${source.order_number}` : "Nueva orden de compra"} description="Guardá el borrador antes de imprimir o compartir. Esta orden no modifica stock, caja ni cuenta corriente." actions={<Button type="submit" disabled={!valid || !canEdit || save.isPending}>{save.isPending ? "Guardando..." : "Guardar borrador"}</Button>} />
     {!canEdit && <p role="alert">Necesitás permiso para editar proveedores para cargar órdenes.</p>}
     <fieldset disabled={save.isPending || !canEdit} className="space-y-6">
-      <Card><CardContent className="grid gap-4 pt-6 md:grid-cols-2"><div className="space-y-2"><Label>Proveedor registrado *</Label><ItemSupplierSelect companyId={companyId} value={supplierId} onChange={(id, _name, address) => { setSupplierId(id); setForm(current => ({ ...current, address })); }} /></div>{fields.map(([key, label, type]) => <div key={key} className="space-y-2"><Label htmlFor={`po-${key}`}>{label}</Label>{key === "collected_by" ? <PurchaseOrderCollectorSelect companyId={companyId} value={form.collected_by ?? ""} onChange={name => setForm(current => ({ ...current, collected_by: name }))} /> : <Input id={`po-${key}`} type={type} required={key === "date"} maxLength={key === "notes" ? 240 : 120} value={form[key] ?? ""} onChange={event => setForm(current => ({ ...current, [key]: event.target.value }))} />}</div>)}</CardContent></Card>
+      <Card><CardContent className="grid gap-4 pt-6 md:grid-cols-2"><div className="space-y-2"><Label htmlFor="po-supplier">Proveedor registrado *</Label><ItemSupplierSelect inputId="po-supplier" inputLabel="Proveedor registrado" companyId={companyId} value={supplierId} onChange={(id, _name, address) => { setSupplierId(id); setForm(current => ({ ...current, address })); }} /></div>{fields.map(([key, label, type]) => <div key={key} className="space-y-2"><Label htmlFor={`po-${key}`}>{label}</Label>{key === "collected_by" ? <PurchaseOrderCollectorSelect companyId={companyId} value={form.collected_by ?? ""} onChange={name => setForm(current => ({ ...current, collected_by: name }))} /> : <Input id={`po-${key}`} type={type} required={key === "date"} maxLength={key === "notes" ? 240 : 120} value={form[key] ?? ""} onChange={event => setForm(current => ({ ...current, [key]: event.target.value }))} />}</div>)}</CardContent></Card>
       <div className="space-y-3"><h2 className="text-lg font-semibold">Productos solicitados</h2>{lines.map((line, index) => <div key={line.key} role="group" aria-label={`Producto ${index + 1}`} className="grid grid-cols-2 items-end gap-2 border-b pb-3 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)_minmax(0,1fr)_minmax(0,1.5fr)_minmax(0,1fr)_auto]">
         <div className="col-span-2 min-w-0 space-y-1 lg:col-span-1"><Label htmlFor={`description-${line.key}`}>Descripción {index + 1}</Label><Input id={`description-${line.key}`} required maxLength={240} value={line.description} onChange={event => updateLine(line.key, { description: event.target.value })} /></div>
         <div className="min-w-0 space-y-1"><Label htmlFor={`code-${line.key}`}>Código del proveedor</Label><Input id={`code-${line.key}`} maxLength={100} value={line.code} onChange={event => updateLine(line.key, { code: event.target.value })} /></div>

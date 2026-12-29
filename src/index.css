@@ -6,8 +6,8 @@
 
 @layer base {
   :root {
-    --background: 225 57% 97%;
-    --foreground: 221 46% 12%;
+    --background: 220 14% 97%;
+    --foreground: 216 17% 15%;
     --card: 0 0% 100%;
     --card-foreground: 221 46% 12%;
     --popover: 0 0% 100%;
@@ -42,15 +42,15 @@
     --control-height: 2.5rem;
     --surface-radius: 0.625rem;
     --control-radius: 0.5rem;
-    --table-head-height: 2.75rem;
-    --table-row-comfortable: 3.25rem;
-    --table-row-compact: 2.75rem;
+    --table-head-height: 2.5rem;
+    --table-row-comfortable: 3rem;
+    --table-row-compact: 2.5rem;
     --border: 214 18% 88%;
     --input: 214 18% 85%;
     --ring: 215 72% 38%;
-    --hover: 214 25% 93%;
+    --hover: 220 20% 95%;
     --focus-ring: 215 72% 38%;
-    --panel: 214 31% 95%;
+    --panel: 220 14% 96%;
     --radius: 0.625rem;
     --radius-sm: 0.5rem;
     --radius-xs: 0.5rem;
@@ -58,7 +58,7 @@
     --shadow-xs: 0 1px 2px hsl(var(--shadow-color));
     --shadow-sm: 0 3px 10px hsl(var(--shadow-color));
     --shadow-md: 0 12px 40px hsl(215 45% 10% / 0.16);
-    --sidebar-background: 214 23% 97%;
+    --sidebar-background: 220 13% 97%;
     --sidebar-foreground: 221 46% 12%;
     --sidebar-primary: 214 66% 36%;
     --sidebar-primary-foreground: 0 0% 100%;
@@ -241,7 +241,7 @@
   }
 
   .page-hero {
-    @apply relative pb-3;
+    @apply relative pb-2.5;
     background: transparent;
     border-color: hsl(var(--border));
   }
@@ -251,7 +251,7 @@
   }
 
   .page-title {
-    @apply text-[1.75rem] font-bold leading-tight tracking-tight text-foreground lg:text-[2rem];
+    @apply text-[1.55rem] font-bold leading-tight tracking-tight text-foreground lg:text-[1.9rem];
   }
 
   .page-description {
@@ -269,8 +269,19 @@
   }
 
   .filter-strip {
-    @apply flex flex-col gap-2 rounded-[var(--radius)] border border-border px-3 py-2 md:flex-row md:flex-wrap md:items-end;
+    @apply flex min-w-0 flex-col gap-2 rounded-[var(--radius)] border border-border px-3 py-2 md:flex-row md:flex-wrap md:items-end;
     background-color: hsl(var(--card));
+  }
+
+  /* Shared list controls use 36px desktop and 44px touch targets. Dialog
+     form controls keep their own sizing. */
+  .filter-strip :is(input:not([type="checkbox"]), button[role="combobox"], button:not([role="checkbox"])),
+  .page-actions > :is(button, a[role="button"]) { min-height: 2.75rem; }
+  .filter-strip > * { min-width: 0; max-width: 100%; }
+  .filter-chip { border: 1px solid hsl(var(--border)); background: hsl(var(--card)); }
+  @media (min-width: 768px) {
+    .filter-strip :is(input:not([type="checkbox"]), button[role="combobox"], button:not([role="checkbox"])),
+    .page-actions > :is(button, a[role="button"]) { min-height: 2.25rem; height: 2.25rem; }
   }
 
   .cash-signal-surface {

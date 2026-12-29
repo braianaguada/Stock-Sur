@@ -300,3 +300,31 @@ describe("budget approval and conversion", () => {
     expect(onRemitoIssued).toHaveBeenCalledTimes(doc_type === "REMITO" ? 1 : 0);
   });
 });
+
+describe("manual commercial budget persistence", () => {
+  const free = { ...baseLine, item_id: null, sku_snapshot: "", description: "Producto de internet", pricing_mode: "MANUAL_PRICE" as const,
+    quantity: 2, unit_price: 121, suggested_unit_price: 0 };
+  it.each([false, true])("persists quick manual and mixed budget without stock or extra IVA (mixed: %s)", async (mixed) => {
+    vi.mocked(supabase.rpc).mockReset().mockResolvedValueOnce({ data: "saved-budget", error: null, count: null, status: 200, statusText: "OK" }).mockResolvedValue({ data: null, error: null, count: null, status: 200, statusText: "OK" });
+    const total = mixed ? 242 + 2512.7 : 242;
+    const { result } = renderHook(() => useDocumentsMutations({
+      currentCompanyId: "company-1", userId: "user-1", documents: [],
+      customers: [], technicians: [], serviceOptions: [], lines: mixed ? [free, baseLine] : [free],
+      draftForm: { ...baseDraftForm, recipient_type: "OCCASIONAL", customer_name: "Cliente ocasional", price_list_id: mixed ? "list-1" : "" },
+      totalDraft: total, editingDocId: null, priceByItem: new Map(mixed ? [["item-1", 1256.35]] : []),
+      priceListItemByItemId: new Map(mixed ? [["item-1", basePriceRow]] : []), priceRoundingConfig: { enabled: false, increment: null },
+      resetDraftForm: vi.fn(), setDialogOpen: vi.fn(), toast: vi.fn(),
+    }));
+    await act(async () => { await result.current.upsertDraftMutation.mutateAsync("SEND_BUDGET"); });
+    expect(supabase.rpc).toHaveBeenNthCalledWith(1, "save_document_draft_atomic", expect.objectContaining({
+      p_company_id: "company-1",
+      p_header: expect.objectContaining({ total, price_list_id: mixed ? "list-1" : null, subtotal: Math.round(total / 1.21 * 100) / 100 }),
+      p_lines: expect.arrayContaining([expect.objectContaining({
+        item_id: null, description: "Producto de internet", quantity: 2, unit_price: 121, line_total: 242, pricing_mode: "MANUAL_PRICE",
+        suggested_unit_price: 121, base_cost_snapshot: null, tax_pct: 21,
+      })]),
+    }));
+    expect(supabase.rpc).toHaveBeenNthCalledWith(2, "transition_document_status", { p_document_id: "saved-budget", p_target_status: "ENVIADO" });
+    expect(supabase.rpc).toHaveBeenCalledTimes(2);
+  });
+});
