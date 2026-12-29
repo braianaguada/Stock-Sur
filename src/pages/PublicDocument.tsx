@@ -1,15 +1,17 @@
 import { useEffect, useState } from "react";
 import { Download } from "lucide-react";
-import { useParams } from "react-router-dom";
+import { useParams, useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { DEFAULT_COMPANY_SETTINGS } from "@/contexts/company-brand-context";
 import { usePublicDocument } from "@/features/documents/hooks/usePublicDocument";
+import { vatDisplayFromSearch } from "@/features/documents/lib/presentation";
 import { buildDocumentPrintHtml } from "@/features/documents/print";
 import { formatNumber } from "@/features/documents/utils";
 import { savePrintHtmlAsPdf } from "@/lib/pdf-download";
 
 export default function PublicDocumentPage() {
   const { token } = useParams();
+  const [searchParams] = useSearchParams();
   const query = usePublicDocument(token ?? null);
   const payload = query.data;
   const [isSaving, setIsSaving] = useState(false);
@@ -34,6 +36,7 @@ export default function PublicDocumentPage() {
     lines: payload.lines,
     technicianName: payload.technician_name,
     companySettings: { ...DEFAULT_COMPANY_SETTINGS, ...payload.company },
+    vatDisplay: vatDisplayFromSearch(searchParams),
   });
   const label = payload.document.doc_type === "PRESUPUESTO" ? "Presupuesto" : "Remito";
   const documentNumber = formatNumber(payload.document.document_number, payload.document.point_of_sale);

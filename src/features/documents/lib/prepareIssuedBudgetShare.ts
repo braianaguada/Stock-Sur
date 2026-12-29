@@ -16,7 +16,7 @@ export async function createDocumentShareLink(documentId: string) {
 // Reload after emission so the message uses the number assigned by the database.
 export async function prepareIssuedBudgetShare(companyId: string, documentId: string) {
   const { data, error } = await supabase.from("documents")
-    .select("id, doc_type, document_number, point_of_sale, total, customer_id")
+    .select("id, doc_type, document_number, point_of_sale, total, tax_total, customer_id")
     .eq("company_id", companyId)
     .eq("id", documentId)
     .eq("doc_type", "PRESUPUESTO")

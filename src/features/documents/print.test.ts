@@ -50,6 +50,25 @@ const line: Pick<
 };
 
 describe("buildDocumentPrintHtml", () => {
+  it.each(["PRESUPUESTO", "REMITO"] as const)("compact mode keeps the saved price and hides the tax allocation for %s", (doc_type) => {
+    const saved = Object.freeze({ ...document, doc_type });
+    const lines = [Object.freeze({ ...line, unit_price: 60.5, line_total: 121 })];
+    const html = buildDocumentPrintHtml({ document: saved, lines, companySettings: DEFAULT_COMPANY_SETTINGS, vatDisplay: "compact" });
+    expect(html).toContain("60,50");
+    expect(html).toContain("121,00");
+    expect(html).toContain(">Importe</th>");
+    expect(html).not.toContain("IVA incluido (21%)");
+    expect(html).not.toContain("Subtotal neto (sin IVA)");
+    expect(html).not.toContain("IVA<small>21 %</small>");
+    expect(html).not.toContain("Ajuste de redondeo</td>");
+    expect(saved).toMatchObject({ subtotal: 100, tax_total: 21, total: 121 });
+  });
+  it("does not introduce amounts in a non-valued remito in compact mode", () => {
+    const html = buildDocumentPrintHtml({ document: { ...document, subtotal: 0, tax_total: 0, total: 0 }, lines: [{ ...line, unit_price: 0, line_total: 0 }], companySettings: DEFAULT_COMPANY_SETTINGS, vatDisplay: "compact" });
+    expect(html).not.toContain(">Unitario");
+    expect(html).not.toContain(">Total valorizado");
+    expect(html).not.toContain(">IVA incluido");
+  });
   it("muestra el neto e IVA incluidos sin aumentar el total manual", () => {
     const html = buildDocumentPrintHtml({ document: { ...document, subtotal: 223140.50, tax_total: 46859.50, total: 270000 }, lines: [], companySettings: DEFAULT_COMPANY_SETTINGS });
     expect(html).toContain("Subtotal neto");

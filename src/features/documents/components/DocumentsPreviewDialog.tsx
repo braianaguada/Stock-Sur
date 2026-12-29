@@ -27,6 +27,9 @@ import { canDuplicateDocumentType } from "@/features/documents/lib/duplicate";
 import type { DocEventRow, DocLineRow, DocRow } from "@/features/documents/types";
 import { describeDocumentHistoryEvent, formatNumber, resolveDocumentRecipient } from "@/features/documents/utils";
 import { formatBusinessDate, formatTimestampDate, formatTimestampTime } from "@/lib/formatters";
+import { buildPrintVat, formatPrintUnitPrice } from "@/lib/print-vat";
+import { documentHasVat, documentShowsPrices, type DocumentVatDisplay } from "../lib/presentation";
+import { DocumentVatDisplayButton } from "./DocumentVatDisplayButton";
 
 interface DocumentsPreviewDialogProps {
   open: boolean;
@@ -38,6 +41,8 @@ interface DocumentsPreviewDialogProps {
   sourceDocumentLabel: string | null;
   technicianName: string | null;
   companySettings: CompanySettings;
+  vatDisplay?: DocumentVatDisplay;
+  onVatDisplayChange?: (value: DocumentVatDisplay) => void;
   canPrintDocument: boolean;
   onOpenPrint: (document: DocRow) => void;
   onDownloadPdf?: (document: DocRow) => void;
@@ -130,6 +135,8 @@ export function DocumentsPreviewDialog(props: DocumentsPreviewDialogProps) {
     sourceDocumentLabel,
     technicianName,
     companySettings,
+    vatDisplay = "detailed",
+    onVatDisplayChange,
     canPrintDocument,
     onOpenPrint,
     onDownloadPdf,
@@ -141,6 +148,14 @@ export function DocumentsPreviewDialog(props: DocumentsPreviewDialogProps) {
     onOpenService,
   } = props;
   const [mobilePanel, setMobilePanel] = useState<"document" | "history">("document");
+  const showPrices = Boolean(selectedDocument && documentShowsPrices(selectedDocument, selectedLines));
+  const canShowVat = Boolean(selectedDocument && showPrices && documentHasVat(selectedDocument));
+  const showVat = canShowVat && vatDisplay === "detailed";
+  const vat = showVat && selectedDocument
+    ? buildPrintVat(selectedLines.map((line) => Number(line.line_total)), selectedDocument, 21, "gross")
+    : null;
+  const adjustment = vat?.adjustment;
+  const colSpan = vat ? 8 : showPrices ? 6 : 4;
 
   return (
     <>
@@ -260,53 +275,59 @@ export function DocumentsPreviewDialog(props: DocumentsPreviewDialogProps) {
                   </section>
 
                   <section className="p-5">
-                    <div className="mb-3 flex items-end justify-between gap-4">
+                    <div className="mb-3 flex flex-wrap items-end justify-between gap-4">
                       <div>
                         <p className="text-[10px] font-black uppercase tracking-[0.24em] text-slate-400">Productos</p>
                         <p className="mt-1 text-xs text-slate-500">
                           {selectedLines.length} producto{selectedLines.length === 1 ? "" : "s"} cargado{selectedLines.length === 1 ? "" : "s"}
                         </p>
                       </div>
+                      {canShowVat && onVatDisplayChange ? <DocumentVatDisplayButton value={vatDisplay} onChange={onVatDisplayChange} /> : null}
                     </div>
 
                     <div className="overflow-x-auto rounded-2xl border border-slate-200">
-                      <table className="w-full min-w-[680px] table-fixed border-collapse text-sm">
+                      <table className={`w-full ${vat ? "min-w-[900px]" : showPrices ? "min-w-[680px]" : "min-w-[460px]"} table-fixed border-collapse text-sm`}>
                         <thead className="bg-slate-950 text-[10px] font-black uppercase tracking-[0.18em] text-slate-300">
                           <tr className="border-slate-800">
                             <th className="w-12 px-3 py-3 text-left">#</th>
                             <th className="px-3 py-3 text-left">Descripcion</th>
                             <th className="w-20 px-3 py-3 text-right">Cant.</th>
                             <th className="w-20 px-3 py-3 text-left">Unidad</th>
-                            <th className="w-28 px-3 py-3 text-right">P. unit.</th>
-                            <th className="w-28 px-3 py-3 text-right">Importe</th>
+                            {showPrices ? <th className="w-28 px-3 py-3 text-right">{vat ? "Unitario sin IVA" : "P. unit."}</th> : null}
+                            {vat ? <><th className="w-28 px-3 py-3 text-right">Subtotal sin IVA</th><th className="w-28 px-3 py-3 text-right">IVA 21%</th></> : null}
+                            {showPrices ? <th className="w-28 px-3 py-3 text-right">{vat ? "Total con IVA" : "Importe"}</th> : null}
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100 bg-white">
                           {selectedLines.length === 0 ? (
                             <tr>
-                              <td colSpan={6} className="px-3 py-8 text-center text-sm text-slate-500">
+                              <td colSpan={colSpan} className="px-3 py-8 text-center text-sm text-slate-500">
                                 Sin productos para mostrar
                               </td>
                             </tr>
                           ) : (
-                            selectedLines.map((line) => (
+                            selectedLines.map((line, index) => (
                               <tr key={line.id} className="hover:bg-emerald-50/40">
                                 <td className="px-3 py-3 text-xs font-bold text-slate-500">{line.line_order}</td>
                                 <td className="px-3 py-3 font-semibold leading-5 text-slate-900">{line.description}</td>
                                 <td className="px-3 py-3 text-right font-semibold text-slate-800">{Number(line.quantity).toLocaleString("es-AR")}</td>
                                 <td className="px-3 py-3 text-slate-600">{line.unit ?? "un"}</td>
-                                <td className="px-3 py-3 text-right font-mono text-xs text-slate-700">{formatMoney(line.unit_price)}</td>
-                                <td className="px-3 py-3 text-right font-mono text-xs font-black text-slate-950">{formatMoney(line.line_total)}</td>
+                                {showPrices ? <td className="px-3 py-3 text-right font-mono text-xs text-slate-700">{formatPrintUnitPrice(Number(line.unit_price) / (vat ? 1.21 : 1), "ARS")}</td> : null}
+                                {vat ? <><td className="px-3 py-3 text-right font-mono text-xs text-slate-700">{formatMoney(vat.rows[index].net)}</td><td className="px-3 py-3 text-right font-mono text-xs text-slate-700">{formatMoney(vat.rows[index].vat)}</td></> : null}
+                                {showPrices ? <td className="px-3 py-3 text-right font-mono text-xs font-black text-slate-950">{formatMoney(line.line_total)}</td> : null}
                               </tr>
                             ))
                           )}
+                          {adjustment && (adjustment.net !== 0 || adjustment.vat !== 0) ? (
+                            <tr className="bg-muted/40"><td colSpan={5} className="px-3 py-2 text-xs">Ajuste de redondeo</td><td className="px-3 py-2 text-right text-xs">{formatMoney(adjustment.net)}</td><td className="px-3 py-2 text-right text-xs">{formatMoney(adjustment.vat)}</td><td className="px-3 py-2 text-right text-xs">{formatMoney(adjustment.gross)}</td></tr>
+                          ) : null}
                         </tbody>
                       </table>
                     </div>
 
-                    <div className="mt-5 ml-auto w-full max-w-[320px]">
+                    {showPrices ? <div className="mt-5 ml-auto w-full max-w-[320px]">
                       <div className="overflow-hidden rounded-2xl border border-slate-200">
-                        <div className="space-y-2 bg-slate-50 p-4 text-sm">
+                        {showVat ? <div className="space-y-2 bg-slate-50 p-4 text-sm">
                           <div className="flex justify-between gap-4 text-slate-600">
                             <span>Subtotal neto</span>
                             <span className="font-mono">{formatMoney(selectedDocument.subtotal)}</span>
@@ -315,13 +336,13 @@ export function DocumentsPreviewDialog(props: DocumentsPreviewDialogProps) {
                             <span>IVA incluido (21%)</span>
                             <span className="font-mono">{formatMoney(selectedDocument.tax_total)}</span>
                           </div>
-                        </div>
+                        </div> : null}
                         <div className="bg-slate-950 p-4 text-white">
                           <p className="text-[10px] font-black uppercase tracking-[0.22em] text-slate-400">Total documento</p>
                           <p className="mt-1 text-3xl font-black tracking-tight">{formatMoney(selectedDocument.total)}</p>
                         </div>
                       </div>
-                    </div>
+                    </div> : null}
                   </section>
                 </div>
               </div>
