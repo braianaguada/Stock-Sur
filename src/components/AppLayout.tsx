@@ -1,6 +1,7 @@
 import { ReactNode, useEffect, useRef } from "react";
 import { useLocation } from "react-router-dom";
 import { AppSidebar } from "@/components/AppSidebar";
+import { UxAnalyticsNotice } from "@/features/ux-analytics/UxAnalyticsProvider";
 import { useAuth } from "@/contexts/AuthContext";
 
 export function AppLayout({ children }: { children: ReactNode }) {
@@ -27,6 +28,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
           key={location.pathname}
           className="route-transition mx-auto max-w-[var(--content-max)] px-4 py-4 sm:px-6 sm:py-5 lg:px-8 lg:py-6"
         >
+          {!hasNoActiveCompanyAccess && <UxAnalyticsNotice />}
           {hasNoActiveCompanyAccess ? (
             <section className="mx-auto max-w-2xl rounded-3xl border border-destructive/20 bg-card p-8 text-center shadow-sm">
               <p className="text-xs font-semibold uppercase tracking-[0.22em] text-destructive">Empresa activa</p>

@@ -343,7 +343,7 @@ export function PriceListDetailDialog({
                       <Button onClick={onSaveConfig} disabled={isSavingConfig}>
                         Guardar configuracion
                       </Button>
-                      <Button variant="outline" onClick={onRecalculate} disabled={isRecalculating}>
+                      <Button data-ux-control="prices.recalculate" variant="outline" onClick={onRecalculate} disabled={isRecalculating}>
                         <RefreshCcw className="mr-2 h-4 w-4" /> Recalcular pendientes
                       </Button>
                     </div>
@@ -435,6 +435,7 @@ export function PriceListDetailDialog({
                   Cancelar
                 </Button>
                 <Button
+                  data-ux-control="prices.override"
                   type="button"
                   disabled={overrideBusy || (overrideEnabled && parsedOverride === null)}
                   onClick={() => void saveOverride()}

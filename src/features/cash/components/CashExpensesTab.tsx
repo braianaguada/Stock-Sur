@@ -145,7 +145,7 @@ export function CashExpensesTab({
         description={`Fecha operativa: ${formatBusinessDate(form.businessDate)}. Los gastos de efectivo reducen el importe a rendir.`}
         footer={<>
           <Button type="button" variant="outline" disabled={createPending} onClick={requestClose}>Cancelar</Button>
-          <Button type="submit" form="cash-expense-form" disabled={createPending || !canCreateExpense || hasClosedClosureForDay}>
+          <Button data-ux-control="cash.expense" type="submit" form="cash-expense-form" disabled={createPending || !canCreateExpense || hasClosedClosureForDay}>
             {createPending ? "Guardando..." : "Guardar gasto"}
           </Button>
         </>}
@@ -287,7 +287,7 @@ export function CashExpensesTab({
             <StatusBadge tone={hasClosedClosureForDay ? "success" : "warning"}>
             {hasClosedClosureForDay ? "Caja cerrada" : "Caja abierta"}
             </StatusBadge>
-            <Button onClick={() => { setAttempted(false); onOpenChange(true); }} disabled={expensesLoading || !canCreateExpense || hasClosedClosureForDay || createPending}>
+            <Button data-ux-control="cash.new-expense" onClick={() => { setAttempted(false); onOpenChange(true); }} disabled={expensesLoading || !canCreateExpense || hasClosedClosureForDay || createPending}>
               <Plus className="mr-2 h-4 w-4" /> Registrar gasto
             </Button>
           </div>

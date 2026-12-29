@@ -579,6 +579,7 @@ function CashWorkspace() {
             <>
               {currentCompany && <CashDailyExport key={currentCompany.id} companyId={currentCompany.id} date={businessDate} />}
               <Button
+                data-ux-control="cash.new-sale"
                 onClick={() => {
                   setSecondaryView(null);
                   setTab("day");
@@ -844,6 +845,7 @@ function CashWorkspace() {
                       ) : null}
 
                       <Button
+                        data-ux-control="cash.sale"
                         type="submit"
                         className="w-full"
                         disabled={createSaleMutation.isPending || !canCreateSale || operationUnavailable}

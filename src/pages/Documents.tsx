@@ -831,10 +831,10 @@ export default function DocumentsPage() {
           title="Documentos"
           actions={(
             <>
-              <Button variant="outline" onClick={() => openCreateDialog("PRESUPUESTO")} disabled={!canCreateDocumentDraft(roles)}>
+              <Button data-ux-control="documents.new-budget" variant="outline" onClick={() => openCreateDialog("PRESUPUESTO")} disabled={!canCreateDocumentDraft(roles)}>
                 <Plus className="mr-2 h-4 w-4" /> Presupuesto
               </Button>
-              <Button onClick={() => openCreateDialog("REMITO")} disabled={!canCreateDocumentDraft(roles)}>
+              <Button data-ux-control="documents.new-remito" onClick={() => openCreateDialog("REMITO")} disabled={!canCreateDocumentDraft(roles)}>
                 <Plus className="mr-2 h-4 w-4" /> Remito
               </Button>
             </>

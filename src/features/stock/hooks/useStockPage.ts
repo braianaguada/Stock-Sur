@@ -239,6 +239,7 @@ export function useStockPage({ movementsEnabled = false, movementsPage = 1, move
   );
 
   const saveMutation = useMutation({
+    meta: { uxFlow: "stock.save" },
     mutationFn: async () => {
       if (!form.item_id) throw new Error("Selecciona un item");
       if (!currentCompany) throw new Error("Selecciona una empresa para registrar stock");

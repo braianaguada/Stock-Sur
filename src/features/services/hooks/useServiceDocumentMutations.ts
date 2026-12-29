@@ -41,6 +41,7 @@ export function useServiceDocumentMutations(params: {
   }, [companyId, editingDocumentId]);
 
   const upsertMutation = useMutation({
+    meta: { uxFlow: "services.save" },
     mutationFn: async (intent: "DRAFT" | "SENT" = "DRAFT") => {
       if (!companyId) throw new Error("Selecciona una empresa antes de crear presupuestos de servicio");
 

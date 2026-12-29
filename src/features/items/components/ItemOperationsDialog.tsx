@@ -130,7 +130,7 @@ export function ItemOperationsDialog({ item, companyId, userId, canPrice, canPri
           {!canPrice ? <p className="text-sm text-muted-foreground">Sin permiso para consultar precios.</p> : prices.isLoading ? <p role="status" className="text-sm">Cargando precios…</p> : prices.isError ? <div role="alert"><p>No se pudieron consultar los precios.</p><Button variant="outline" onClick={() => void prices.refetch()}>Reintentar</Button></div> : <>
             <div className="flex flex-wrap items-end gap-3 rounded-lg border p-3">
               <div className="mr-auto"><p className="text-sm text-muted-foreground">Costo base vigente</p><p className="font-semibold tabular-nums">{money(currentCost)}</p></div>
-              {canPriceEdit && item.is_active && <><div className="space-y-1"><Label htmlFor="item-new-cost">Nuevo costo</Label><Input id="item-new-cost" type="number" min={0} step="any" value={costDraft} disabled={busy} onChange={e => setCostDraft(e.target.value)} /></div><Button disabled={busy || parsedCost === null} onClick={() => void saveCost()}>Guardar costo</Button></>}
+              {canPriceEdit && item.is_active && <><div className="space-y-1"><Label htmlFor="item-new-cost">Nuevo costo</Label><Input id="item-new-cost" type="number" min={0} step="any" value={costDraft} disabled={busy} onChange={e => setCostDraft(e.target.value)} /></div><Button data-ux-control="items.cost" disabled={busy || parsedCost === null} onClick={() => void saveCost()}>Guardar costo</Button></>}
             </div>
             {parsedCost !== null && <p role="status" className="text-sm text-muted-foreground">Vista previa de fórmulas con el nuevo costo. Los precios particulares se conservan. Las listas pendientes no son precios definitivos.</p>}
             {(prices.data?.lists ?? []).map(row => {
@@ -149,7 +149,7 @@ export function ItemOperationsDialog({ item, companyId, userId, canPrice, canPri
                   <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={priceDraft.manual} disabled={busy} onChange={e => setPriceDraft({...priceDraft, manual: e.target.checked})}/> Precio particular</label>
                   {priceDraft.manual && <div className="space-y-1"><Label htmlFor="item-particular">Importe particular</Label><Input id="item-particular" type="number" min={0} step="any" value={priceDraft.value} disabled={busy} onChange={e => setPriceDraft({...priceDraft, value:e.target.value})}/></div>}
                   {!priceDraft.manual && <span className="text-sm text-muted-foreground">Volver a fórmula de lista</span>}
-                  <Button variant="outline" disabled={busy} onClick={() => setPriceDraft(null)}>Cancelar</Button><Button disabled={busy || (priceDraft.manual && parsedOverride === null)} onClick={() => void saveOverride()}>Guardar precio</Button>
+                  <Button variant="outline" disabled={busy} onClick={() => setPriceDraft(null)}>Cancelar</Button><Button data-ux-control="items.price" disabled={busy || (priceDraft.manual && parsedOverride === null)} onClick={() => void saveOverride()}>Guardar precio</Button>
                 </div>}
               </div>;
             })}
@@ -165,7 +165,7 @@ export function ItemOperationsDialog({ item, companyId, userId, canPrice, canPri
           {!canStock ? <p className="text-sm text-muted-foreground">Sin permiso para consultar stock.</p> : <>
             {canStockEdit && item.is_active && <div className="flex flex-wrap items-end gap-3 rounded-lg border p-3">
               <div className="space-y-1"><Label htmlFor="item-entry-quantity">Cantidad de entrada ({item.unit})</Label><Input id="item-entry-quantity" type="number" min={0} step={normalizeSaleUnit(item.unit) === "un" ? 1 : "any"} value={quantity} disabled={busy || !!attempt} onChange={e => setQuantity(e.target.value)} /></div>
-              <Button disabled={busy || !parsedQuantity || (normalizeSaleUnit(item.unit) === "un" && !Number.isInteger(parsedQuantity))} onClick={() => void saveStock()}>{attempt ? "Verificar / reintentar entrada" : "Registrar entrada"}</Button>
+              <Button data-ux-control="items.stock" disabled={busy || !parsedQuantity || (normalizeSaleUnit(item.unit) === "un" && !Number.isInteger(parsedQuantity))} onClick={() => void saveStock()}>{attempt ? "Verificar / reintentar entrada" : "Registrar entrada"}</Button>
               <p className="w-full text-xs text-muted-foreground">{attempt ? "Hay una operación pendiente de confirmación. Se comprobará el mismo identificador para evitar duplicados." : "La entrada suma unidades; no sustituye la existencia actual ni modifica el costo base."}</p>
             </div>}
             {movements.isLoading ? <p role="status" className="text-sm">Consultando movimientos…</p> : movements.isError ? <div role="alert"><p>No se pudieron consultar los movimientos.</p><Button variant="outline" onClick={() => void movements.refetch()}>Reintentar</Button></div> : <div>

@@ -264,7 +264,7 @@ export function ItemFormDialog({
         </details>
         {!editingItem && initialOperations}
         <div className="flex justify-end">
-          <Button type="submit" disabled={isSaving}>
+          <Button data-ux-control="items.save" type="submit" disabled={isSaving}>
             {isSaving ? "Guardando..." : editingItem ? "Guardar cambios" : initialOperations ? "Guardar ítem completo" : "Guardar ficha y continuar"}
           </Button>
         </div>

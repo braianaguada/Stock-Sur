@@ -149,6 +149,7 @@ export function useSettingsManagement({
   const canManage = roles.includes("superadmin") || roles.includes("admin") || companyPermissionCodes.includes("settings.manage");
 
   const saveMutation = useMutation({
+    meta: { uxFlow: "settings.save" },
     mutationFn: async () => {
       if (!canManage || !ready || !companyId) throw new Error("No se pudo verificar el permiso o la configuración de la empresa.");
       if (conflict) throw new Error("La configuración cambió en el servidor. Revisá los datos más recientes antes de guardar.");

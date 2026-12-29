@@ -66,6 +66,7 @@ export function useCashMutations({
   };
 
   const createSaleMutation = useMutation({
+    meta: { uxFlow: "cash.sale" },
     mutationFn: async (form: CashSaleFormState) => {
       if (!currentCompanyId) throw new Error("Selecciona una empresa para registrar la venta");
 
@@ -226,6 +227,7 @@ export function useCashMutations({
   });
 
   const createExpenseMutation = useMutation({
+    meta: { uxFlow: "cash.expense" },
     mutationFn: async (form: CashExpenseFormState) => {
       if (!currentCompanyId) throw new Error("Selecciona una empresa para registrar el gasto");
       const validationError = validateCashExpenseForm(form);

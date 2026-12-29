@@ -888,18 +888,19 @@ export function DocumentsEditorDialog({
           </div>
           <div className="flex flex-wrap items-center justify-end gap-2">
             <Button type="button" variant="ghost" size="sm" disabled={isSubmitting} onClick={guard.requestClose}>Cancelar</Button>
-            <Button type="submit" disabled={isSubmitting || priceLists.length === 0} variant="outline" size="sm">
+            <Button data-ux-control="documents.save" type="submit" disabled={isSubmitting || priceLists.length === 0} variant="outline" size="sm">
               {isSubmitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
               {isSubmitting ? "Procesando..." : "Guardar borrador"}
             </Button>
             {!editingDocId && documentForm.doc_type === "PRESUPUESTO" && canSendBudget ? (
               <>
-                <Button type="button" size="sm" disabled={isSubmitting || priceLists.length === 0} onClick={() => submitWithIntent("SEND_BUDGET")}>Emitir presupuesto</Button>
-                <Button type="button" variant="outline" size="sm" disabled={isSubmitting || priceLists.length === 0} onClick={() => submitWithIntent("SEND_BUDGET", true)}>Emitir y compartir</Button>
+                <Button data-ux-control="documents.submit" type="button" size="sm" disabled={isSubmitting || priceLists.length === 0} onClick={() => submitWithIntent("SEND_BUDGET")}>Emitir presupuesto</Button>
+                <Button data-ux-control="documents.submit" type="button" variant="outline" size="sm" disabled={isSubmitting || priceLists.length === 0} onClick={() => submitWithIntent("SEND_BUDGET", true)}>Emitir y compartir</Button>
               </>
             ) : null}
             {documentForm.doc_type === "REMITO" && canIssueOnCreate ? (
               <Button
+                data-ux-control="documents.submit"
                 type="button"
                 disabled={isSubmitting || priceLists.length === 0}
                 size="sm"

@@ -235,7 +235,7 @@ export function BasePricesTable({
           {saveError && <p role="alert" className="text-sm text-destructive">No se confirmó el cambio. Conservamos el valor ingresado para que puedas revisarlo.</p>}
           <DialogFooter>
             <Button type="button" variant="outline" disabled={busy} onClick={() => setEditingRow(null)}>Cancelar</Button>
-            <Button type="button" onClick={() => void saveBaseCost()} disabled={busy || parsedCost === null}>{busy ? "Guardando…" : "Guardar"}</Button>
+            <Button data-ux-control="prices.cost" type="button" onClick={() => void saveBaseCost()} disabled={busy || parsedCost === null}>{busy ? "Guardando…" : "Guardar"}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

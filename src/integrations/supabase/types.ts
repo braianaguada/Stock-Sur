@@ -3022,6 +3022,10 @@ export type Database = {
       }
     }
     Functions: {
+      ux_analytics_state: { Args: { p_company_id: string }; Returns: Json };
+      ux_analytics_set_enabled: { Args: { p_company_id: string; p_enabled: boolean }; Returns: Json };
+      ux_analytics_record: { Args: { p_company_id: string; p_generation: number; p_events: Json }; Returns: boolean };
+      ux_analytics_summary: { Args: { p_company_id: string; p_route: string; p_viewport: string; p_days: number }; Returns: Json };
       recalculate_price_list: { Args: { p_price_list_id: string; p_actor?: string | null }; Returns: number }
 
       register_customer_account_credit_manual: {

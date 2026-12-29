@@ -19,6 +19,8 @@ import { BillingFiscalSettingsSection } from "@/features/billing/components/Bill
 import { useBillingActions } from "@/features/billing/hooks/useBillingActions";
 import { useBillingDiagnostics, useBillingPointsOfSale, useBillingSettings } from "@/features/billing/hooks/useBillingData";
 import { billingFeatureEnabled } from "@/lib/features";
+import { uxAnalyticsBuildEnabled } from "@/features/ux-analytics/gate";
+import { UxAnalyticsPanel } from "@/features/ux-analytics/UxAnalyticsPanel";
 
 const SECTION_LABELS = {
   "company-settings": "Empresa",
@@ -451,6 +453,8 @@ function SettingsWorkspace() {
           </fieldset>
         ) : null}
 
+        {activeSection === "operation-settings" && canManage && uxAnalyticsBuildEnabled && <UxAnalyticsPanel companyId={currentCompany.id} />}
+
         {activeSection === "fiscal-settings" && billingFeatureEnabled && canEditBillingSettings ? <section id="billing-fiscal-settings">
           <BillingFiscalSettingsSection
             settings={billingSettingsQuery.settings}
@@ -476,7 +480,7 @@ function SettingsWorkspace() {
             </div>
             <div className="flex flex-wrap gap-2">
               <Button variant="outline" disabled={!dirty || saveMutation.isPending || !ready} onClick={() => setDiscardOpen(true)}>Descartar cambios</Button>
-              <Button disabled={!dirty || saveMutation.isPending || !ready || Boolean(conflict || validationError)} onClick={() => saveMutation.mutate()}>
+              <Button data-ux-control="settings.save" disabled={!dirty || saveMutation.isPending || !ready || Boolean(conflict || validationError)} onClick={() => saveMutation.mutate()}>
                 {saveMutation.isPending ? "Guardando..." : "Guardar configuración"}
               </Button>
             </div>
