@@ -44,6 +44,7 @@ import {
   type DocumentConfirmationTone,
 } from "@/features/documents/components/DocumentConfirmationDialog";
 import { RegisterDocumentInCashDialog } from "@/features/documents/components/RegisterDocumentInCashDialog";
+import { offerIssuedRemitoCash } from "@/features/documents/api/offerIssuedRemitoCash";
 import { registerCashSaleFromRemito } from "@/features/cash/api/registerCashSaleFromRemito";
 import type { PaymentMethod } from "@/features/cash/types";
 import { useDocumentsData } from "@/features/documents/hooks/useDocumentsData";
@@ -134,6 +135,13 @@ export default function DocumentsPage() {
   const { user, roles, currentCompany, companyRoleCodes, companyPermissionCodes, loading: authLoading, switchingCompany } = useAuth();
   const companyContext = useRef(currentCompany?.id);
   companyContext.current = currentCompany?.id;
+  const canRegisterInCash = canCreateCashSale(roles, { companyRoleCodes, companyPermissionCodes });
+  const cashOfferScope = useRef({ companyId: currentCompany?.id, allowed: false });
+  const cashScopeAllowed = canRegisterInCash && !switchingCompany && !authLoading;
+  if (cashOfferScope.current.companyId !== currentCompany?.id || cashOfferScope.current.allowed !== cashScopeAllowed) {
+    cashOfferScope.current = { companyId: currentCompany?.id, allowed: cashScopeAllowed };
+  }
+  const cashOfferContext = cashOfferScope.current;
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -417,6 +425,8 @@ export default function DocumentsPage() {
     }
   };
 
+  const cashRegisteredIdsRef = useRef(cashRegisteredDocumentIds);
+  cashRegisteredIdsRef.current = cashRegisteredDocumentIds;
 
   const {
     upsertDraftMutation,
@@ -448,17 +458,14 @@ export default function DocumentsPage() {
       if (companyContext.current === currentCompany?.id) void openEditDialog(documentId);
     },
     onRemitoIssued: (documentId) => {
-      if (!canRegisterInCash || !currentCompany?.id || companyContext.current !== currentCompany.id) return;
-      void (async () => {
-        const { data, error } = await supabase.from("documents").select("*")
-          .eq("company_id", currentCompany.id).eq("id", documentId).eq("status", "EMITIDO").maybeSingle();
-        if (companyContext.current !== currentCompany.id) return;
-        if (error) {
-          toast({ title: "Remito emitido", description: "No se pudo abrir Caja. Podes registrarlo desde las acciones del remito.", variant: "destructive" });
-          return;
-        }
-        if (data?.doc_type === "REMITO" && data.customer_kind !== "INTERNO") openRegisterInCash(data as DocRow);
-      })();
+      void offerIssuedRemitoCash({
+        companyId: currentCompany?.id ?? null,
+        documentId,
+        isCurrentContext: () => cashOfferContext.allowed && cashOfferScope.current === cashOfferContext,
+        isAlreadyRegistered: (id) => cashRegisteredIdsRef.current.has(id),
+        onOpen: openRegisterInCash,
+        onError: () => toast({ title: "Remito emitido", description: "No se pudo abrir Caja. Podés registrarlo desde las acciones del remito, si corresponde.", variant: "destructive" }),
+      });
     },
   });
 
@@ -487,10 +494,7 @@ export default function DocumentsPage() {
     if (conversionCandidate && conversionCandidate.companyId !== currentCompany?.id) setConversionCandidate(null);
   }, [conversionCandidate, currentCompany?.id]);
 
-  const canRegisterInCash = canCreateCashSale(roles, {
-    companyRoleCodes,
-    companyPermissionCodes,
-  });
+
 
   const registerCashMutation = useMutation({
     mutationFn: ({ document, paymentMethod, externalInvoiceNumber }: { document: DocRow; paymentMethod: PaymentMethod; externalInvoiceNumber: string }) => {

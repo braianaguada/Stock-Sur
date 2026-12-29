@@ -22,6 +22,8 @@ export interface Supplier {
   default_currency: "ARS" | "USD" | null;
   notes: string | null;
   is_active: boolean;
+  vat_rate?: number | null;
+  freight_rate?: number | null;
 }
 
 export interface SupplierFormState {
@@ -34,6 +36,8 @@ export interface SupplierFormState {
   whatsapp: string;
   address: string;
   notes: string;
+  vat_rate?: string;
+  freight_rate?: string;
 }
 
 export interface SupplierCatalog {

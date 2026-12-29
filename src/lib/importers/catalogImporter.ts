@@ -72,6 +72,8 @@ export interface ParsedSheetData {
   previewRows: string[][];
   hasHeaderRow: boolean;
   detectedBlocks: number;
+  hiddenRowsSkipped?: number;
+  availableSheets?: string[];
 }
 
 export interface ColumnHeuristicScore {
@@ -458,17 +460,33 @@ export function detectColumnsHeuristic(headers: string[], rows: string[][]): Col
   };
 }
 
-export async function parseXlsxToRows(file: File): Promise<ParsedSheetData> {
+export async function listSupplierExcelSheets(file: File): Promise<string[]> {
+  if (file.size > 20 * 1024 * 1024) throw new Error("El Excel supera 20 MB. Dividí el archivo antes de cargarlo.");
+  const XLSX = await loadXlsx();
+  const workbook = XLSX.read(await file.arrayBuffer(), { type: "array" });
+  const sheets = workbook.SheetNames.filter((name,index)=>!workbook.Workbook?.Sheets?.[index]?.Hidden && Boolean(workbook.Sheets[name]?.["!ref"]));
+  if (!sheets.length) throw new Error("El Excel no contiene hojas visibles con datos.");
+  return sheets;
+}
+
+export async function parseXlsxToRows(file: File, selectedSheet?: string): Promise<ParsedSheetData> {
+  if (file.size > 20 * 1024 * 1024) throw new Error("El Excel supera 20 MB. Dividí el archivo antes de cargarlo.");
   const XLSX = await loadXlsx();
   const buffer = await file.arrayBuffer();
-  const workbook = XLSX.read(buffer, { type: "array", cellDates: true });
-  const firstSheetName = workbook.SheetNames[0];
+  const workbook = XLSX.read(buffer, { type: "array", cellDates: true, cellStyles: true });
+  const availableSheets = workbook.SheetNames.filter((name,index)=>!workbook.Workbook?.Sheets?.[index]?.Hidden && Boolean(workbook.Sheets[name]?.["!ref"]));
+  const firstSheetName = selectedSheet ?? availableSheets[0];
+  if (selectedSheet && !availableSheets.includes(selectedSheet)) throw new Error("La hoja elegida no está disponible.");
   if (!firstSheetName) throw new Error("El XLSX no contiene hojas");
   const sheet = workbook.Sheets[firstSheetName];
-  const matrix = XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1, raw: true, blankrows: false, defval: "" });
+  const range = XLSX.utils.decode_range(sheet["!ref"]!);
+  if (range.e.r > MAX_IMPORT_ROWS || range.e.c > 255) throw new Error(`La hoja supera ${MAX_IMPORT_ROWS} filas o 256 columnas. Dividí el archivo para importar sin pérdida de datos.`);
+  const matrix = XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1, raw: true, blankrows: true, defval: "", range: { s: { r: 0, c: 0 }, e: range.e } });
+  // Preserve worksheet coordinates until merged values and hidden rows are resolved.
   const normalizedRows = matrix.map((row) => row.map(normalizeCellValue));
   const mergedAwareRows = fillMergedCells(normalizedRows, sheet["!merges"] as MergeRange[] | undefined);
-  const nonEmptyRows = mergedAwareRows.filter((row) => row.some((cell) => cell.trim().length > 0));
+  const hiddenRowsSkipped = mergedAwareRows.filter((_row,index)=>Boolean(sheet["!rows"]?.[index]?.hidden)).length;
+  const nonEmptyRows = mergedAwareRows.filter((row,index) => !sheet["!rows"]?.[index]?.hidden && row.some((cell) => cell.trim().length > 0));
   if (nonEmptyRows.length === 0) throw new Error("Archivo vacio o sin datos");
   const maxColumns = nonEmptyRows.reduce((max, row) => Math.max(max, row.length), 0);
   const paddedRows = nonEmptyRows.map((row) => {
@@ -484,7 +502,7 @@ export async function parseXlsxToRows(file: File): Promise<ParsedSheetData> {
       .filter((row) => row.some((cell) => cell.trim().length > 0))
       .filter((row) => !isSectionLikeRow(row));
     if (rows.length > 0) {
-      return { sheetName: firstSheetName, headers, rows, previewRows: rows.slice(0, 20), hasHeaderRow: true, detectedBlocks: 1 };
+      return { sheetName: firstSheetName, headers, rows, previewRows: rows.slice(0, 20), hasHeaderRow: true, detectedBlocks: 1, hiddenRowsSkipped, availableSheets };
     }
   }
   const blocks = detectBlocks(paddedRows);
@@ -517,6 +535,7 @@ export async function parseXlsxToRows(file: File): Promise<ParsedSheetData> {
     previewRows: flattenedDataRows.slice(0, 20),
     hasHeaderRow,
     detectedBlocks: Math.max(1, blocks.length),
+    hiddenRowsSkipped, availableSheets,
   };
 }
 

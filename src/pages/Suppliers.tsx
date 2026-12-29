@@ -1,3 +1,4 @@
+import { useSupplierCart } from "@/features/suppliers/hooks/useSupplierCart";
 import { ClearableSearchInput } from "@/components/common/ClearableSearchInput";
 import { isOneOf, tablePreferenceScope, useScopedTablePreference } from "@/hooks/useScopedTablePreference";
 import { Suspense, lazy, useEffect, useState } from "react";
@@ -64,7 +65,9 @@ export default function SuppliersPage() {
   const { currentCompany, user } = useAuth();
   const preferences = tablePreferenceScope("suppliers", currentCompany?.id, user?.id);
   const { toast } = useToast();
+  const cart = useSupplierCart();
   const [comparisonOpen, setComparisonOpen] = useState(false);
+  const [cartNotice,setCartNotice] = useState("");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useScopedTablePreference<number>(preferences, "page-size", 20, isOneOf([20, 50, 100]));
   const [comparisonSelection, setComparisonSelection] = useState<SupplierComparisonOffer[]>([]);
@@ -262,7 +265,7 @@ export default function SuppliersPage() {
             onSelectedCatalogIdChange={setSelectedCatalogId}
             selectedFile={selectedFile}
             onSelectedFileChange={setSelectedFile}
-            onUpload={() => uploadCatalogMutation.mutate()}
+            onUpload={(sheet) => uploadCatalogMutation.mutate(sheet)}
             isUploading={uploadCatalogMutation.isPending}
             pdfProgress={pdfProgress}
             lastDiagnostics={lastDiagnostics}
@@ -283,6 +286,16 @@ export default function SuppliersPage() {
             lineQuantities={lineQuantities}
             onLineQuantityChange={onUpdateLineQuantity}
             onAddToOrder={addToOrder}
+            cartNotice={cartNotice}
+            onAddToCart={cart && selectedSupplier && activeVersion && selectedSupplier.is_active ? (line) => {
+              cart.add({
+                id: line.id, versionId: activeVersion.id, supplierId: selectedSupplier.id, supplierName: selectedSupplier.name,
+                listName: activeVersion.title ?? catalogTitleById.get(activeVersion.catalog_id) ?? "Listado",
+                description: line.raw_description, normalizedDescription: null, supplierCode: line.supplier_code,
+                matchedItemId: line.matched_item_id ?? null, cost: Number(line.cost), currency: line.currency, taxTreatment: line.tax_treatment,
+              }, lineQuantities[line.id] ?? 1);
+              setCartNotice(`En el carrito: ${line.raw_description}`);
+            } : undefined}
             reorderSuggestions={reorderSuggestions}
             isReorderSuggestionsLoading={isReorderSuggestionsLoading}
             onAddReorderSuggestions={addSuggestionsToOrder}
@@ -399,12 +412,15 @@ export default function SuppliersPage() {
           <Suspense fallback={<SupplierDialogLoader />}>
             <SupplierComparison
               companyId={currentCompany?.id ?? null}
-              selectedOffers={comparisonSelection}
-              onRemoveOffer={(offerId) => setComparisonSelection((current) => current.filter((offer) => offer.id !== offerId))}
-              onClearSelection={() => setComparisonSelection([])}
+              selectedOffers={cart?.entries ?? comparisonSelection}
+              canAdd={Boolean(cart)}
+              onOpenCart={cart ? () => { setComparisonOpen(false); cart.open(); } : undefined}
+              onRemoveOffer={(offerId) => cart ? cart.remove(offerId) : setComparisonSelection((current) => current.filter((offer) => offer.id !== offerId))}
+              onClearSelection={() => cart ? cart.clear() : setComparisonSelection([])}
               onSelectOffer={(offer) => {
-                setComparisonSelection((current) => current.some((selected) => selected.id === offer.id) ? current : [...current, offer]);
-                toast({ title: `${offer.description} seleccionado`, description: `${offer.supplierName} · ${offer.currency} ${offer.cost.toLocaleString("es-AR")}` });
+                if (!cart) return;
+                cart.add(offer);
+                // Selected button and tray update immediately; avoid a toast covering mobile modal actions.
               }}
             />
           </Suspense>

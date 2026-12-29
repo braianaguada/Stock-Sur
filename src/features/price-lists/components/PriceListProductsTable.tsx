@@ -108,7 +108,7 @@ export function PriceListProductsTable({ rows, isLoading, errorMessage, onRetry,
           config: priceRoundingConfig,
         });
         return (
-          <CategoryBadge
+          <CategoryBadge noWrap
             title={operationalPrice.source === "PRODUCT_OVERRIDE" ? "Usa precio personalizado para esta lista" : "Usa precio calculado por fórmula"}
           >
             {operationalPrice.source === "PRODUCT_OVERRIDE" ? "Personalizado" : "Fórmula"}
@@ -116,7 +116,7 @@ export function PriceListProductsTable({ rows, isLoading, errorMessage, onRetry,
         );
       },
       meta: {
-        className: "whitespace-nowrap",
+        className: "whitespace-nowrap min-w-[112px]",
       },
     },
     {

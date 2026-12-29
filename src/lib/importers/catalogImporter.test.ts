@@ -10,6 +10,7 @@ import {
   normalizeRowsToLines,
   parseFlexibleNumber,
   parseXlsxToRows,
+  listSupplierExcelSheets,
   shouldRetryPdfWithOcr,
 } from "@/lib/importers/catalogImporter";
 
@@ -62,6 +63,20 @@ describe("supplier importer heuristics", () => {
       reference_price_basis: "$ x Kg",
     });
     expect(diagnostics.dropped_invalidPrice).toBe(1);
+  });
+
+  it("reads only the chosen visible sheet and excludes hidden rows", async () => {
+    const workbook = XLSX.utils.book_new();
+    const sheet = XLSX.utils.aoa_to_sheet([["Producto","Precio USD"],["Válvula",100],["Oculto",1],["Caño",200]]);
+    sheet["!rows"] = [{},{},{hidden:true},{}];
+    XLSX.utils.book_append_sheet(workbook,XLSX.utils.aoa_to_sheet([["Producto","Precio"],["Otra",99]]),"Primera");
+    XLSX.utils.book_append_sheet(workbook,sheet,"Lista actual");
+    const bytes=XLSX.write(workbook,{type:"array",bookType:"xlsx"});
+    const file={name:"lista.xlsx",arrayBuffer:async()=>bytes} as File;
+    expect(await listSupplierExcelSheets(file)).toEqual(["Primera","Lista actual"]);
+    const parsed=await parseXlsxToRows(file,"Lista actual");
+    expect(parsed.hiddenRowsSkipped).toBe(1);
+    expect(parsed.rows.map(row=>row[0])).toEqual(["Válvula","Caño"]);
   });
 
   it("detects description and price columns on common headers", () => {

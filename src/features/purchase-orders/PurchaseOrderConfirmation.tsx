@@ -1,3 +1,4 @@
+import { orderAmountBreakdown } from "./amounts";
 import { CheckCircle2 } from "lucide-react";
 import type { PurchaseOrderCurrency, SupplierPurchaseOrder } from "@/features/purchase-orders/types";
 
@@ -12,7 +13,7 @@ export function PurchaseOrderConfirmation({ order }: { order: SupplierPurchaseOr
           <div className="mt-2 flex flex-wrap gap-3 tabular-nums">
             {(Object.entries(order.totals_by_currency) as Array<[PurchaseOrderCurrency, number]>).map(([currency, total]) => (
               <span key={currency} className="whitespace-nowrap text-sm font-medium">
-                {currency} {new Intl.NumberFormat("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(total)}
+                {currency} {new Intl.NumberFormat("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(orderAmountBreakdown(total,order).total)}
               </span>
             ))}
           </div>

@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
-import { Plus } from "lucide-react";
+import { Plus, ShoppingCart } from "lucide-react";
 import { RowActionButton, RowActions } from "@/components/common/RowActions";
 import { CategoryBadge, PrimaryCell } from "@/components/common/VisualSystem";
 import { DataTable } from "@/components/data-table/DataTable";
@@ -9,13 +9,14 @@ import { Label } from "@/components/ui/label";
 import { SupplierOfferPrice } from "@/features/suppliers/components/SupplierOfferPrice";
 import type { CatalogLine } from "@/features/suppliers/types";
 
-export function SupplierCatalogLinesTable({ lines, activeVersionId, isLoading, quantities, onQuantityChange, onAdd }: {
+export function SupplierCatalogLinesTable({ lines, activeVersionId, isLoading, quantities, onQuantityChange, onAdd, onAddToCart }: {
   lines: CatalogLine[];
   activeVersionId: string | null;
   isLoading: boolean;
   quantities: Record<string, number>;
   onQuantityChange: (lineId: string, value: string) => void;
   onAdd: (line: CatalogLine) => void;
+  onAddToCart?: (line: CatalogLine) => void;
 }) {
   const columns = useMemo<ColumnDef<CatalogLine, unknown>[]>(() => [
     {
@@ -70,11 +71,12 @@ export function SupplierCatalogLinesTable({ lines, activeVersionId, isLoading, q
           <RowActionButton label="Agregar al pedido" tone="success" onClick={() => onAdd(row.original)}>
             <Plus className="h-4 w-4" />
           </RowActionButton>
+        {onAddToCart && <RowActionButton label="Agregar al carrito global" onClick={() => onAddToCart(row.original)}><ShoppingCart className="h-4 w-4" /></RowActionButton>}
         </RowActions>
       ),
       meta: { className: "w-[90px]" },
     },
-  ], [onAdd, onQuantityChange, quantities]);
+  ], [onAdd, onAddToCart, onQuantityChange, quantities]);
 
   return (
     <DataTable tableId="supplier-catalog-lines" pattern="editor" mobile={{primary:"product",labels:{"price":"Precio","quantity":"Cantidad"}}}

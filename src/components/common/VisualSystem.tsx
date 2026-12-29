@@ -176,6 +176,6 @@ export function HealthBadge({
   return <StatusBadge tone={resolvedTone} className={className}>{children}</StatusBadge>;
 }
 
-export function CategoryBadge({ children, className }: { children: ReactNode; className?: string }) {
-  return <Badge tone="category" kind="category" className={className}>{children}</Badge>;
+export function CategoryBadge({ children, className, title, noWrap = false }: { children: ReactNode; className?: string; title?: string; noWrap?: boolean }) {
+  return <Badge tone="category" kind="category" className={className} title={title} {...(noWrap ? { "data-pill-wrap": false } : {})}>{children}</Badge>;
 }

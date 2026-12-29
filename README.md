@@ -1,3 +1,11 @@
+### Reconciliación de propuestas anteriores #462–466 (staging)
+
+- Precios (#462): reconciliación del estado real de pendientes, actualización automática existente y recuperación manual explícita con confirmación. Se preservan precios personalizados, importes históricos y nombre comercial Consumidor Final.
+- Proveedores (#463): importación Excel con hoja elegible y filas ocultas omitidas, búsqueda de comparación completa sin recortar antes de ordenar, referencia BNA bajo demanda y carrito por proveedor/moneda/cantidad, limitado a la empresa e identidad activas y conservado en la misma sesión al recargar. Genera solo borradores de compra, con confirmación, neto, IVA y flete congelados; ante respuesta no confirmada bloquea la repetición desde esa sesión y ofrece revisar las órdenes. Mantiene importación PDF/CSV y resultados históricos.
+- Documentos (#464–465): se refuerza la oferta contextual de registro de remitos comerciales elegibles en Caja, sin ofrecer automáticamente retiros internos ni registrar cobros. Se descarta el editor manual antiguo: el presupuesto rápido actual guarda líneas/importe y conversiones seguras, sin snapshots de costo/flete/recargo incompatibles con el contrato vigente.
+- FIFO (#466): consulta de lotes y cobertura de costos desde la ficha de Stock; costo unitario ARS documentado y proveedor opcionales en ingresos positivos. Vacío no equivale a cero, no se inventa costo de apertura ni se modifica costo base/precio de venta. Se reutiliza el SQL de lotes existente, sin reconstruir transferencias inexistentes.
+- Sin nuevas migraciones, sin modificaciones de producción ni facturación. Pruebas de componentes, navegador con fixtures ficticios y casos FIFO SQL aislados; comprobar funciones e historial con roles autenticados de staging, sin emitir comprobantes reales.
+
 ### Rediseños de píldoras, Resumen de Stock y Caja (staging)
 
 - Sistema visual compartido: estados semánticos con tamaño y contraste consistentes; categorías y cantidades separados. Ítems, Stock y Precios conservan saldo con signo y precisión, distinguiendo cero de dato ausente.

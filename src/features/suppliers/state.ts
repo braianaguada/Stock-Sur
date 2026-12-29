@@ -20,6 +20,8 @@ export function createEmptySupplierForm(): SupplierFormState {
     whatsapp: "",
     address: "",
     notes: "",
+    vat_rate: "21",
+    freight_rate: "0",
   };
 }
 
@@ -34,6 +36,8 @@ export function buildSupplierFormState(supplier: Supplier): SupplierFormState {
     whatsapp: supplier.whatsapp ?? "",
     address: supplier.address ?? "",
     notes: supplier.notes ?? "",
+    vat_rate: supplier.vat_rate == null ? undefined : String(supplier.vat_rate),
+    freight_rate: supplier.freight_rate == null ? undefined : String(supplier.freight_rate),
   };
 }
 

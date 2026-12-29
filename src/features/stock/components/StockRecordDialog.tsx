@@ -27,12 +27,13 @@ type DetailProps = {
   attention?: StockSummaryEntry;
   onClose: () => void;
   onViewMovements?: () => void;
+  onViewCostLots?: () => void;
   onViewStock?: () => void;
   onCreateMovement?: () => void;
 };
 
 /** Read-only facts from the already authorized list response. Never infers a historical stock balance from today's balance. */
-export function StockRecordDialog({ stock, movement, attention, onClose, onViewMovements, onViewStock, onCreateMovement }: DetailProps) {
+export function StockRecordDialog({ stock, movement, attention, onClose, onViewMovements, onViewCostLots, onViewStock, onCreateMovement }: DetailProps) {
   if (!stock && !movement) return null;
   const state = stock ? attention ? { label: getStockInsightKindLabel(attention.primary.kind), tone: attentionTones[attention.priority] }
     : stock.total < 0 ? { label: "Stock negativo", tone: "danger" as const }
@@ -46,7 +47,7 @@ export function StockRecordDialog({ stock, movement, attention, onClose, onViewM
         <p className="mt-1 text-xs text-muted-foreground">Saldo consultado en esta pantalla.</p>
       </div>
       {attention ? <div className="mt-3 rounded-md border bg-muted/20 p-3"><h3 className="text-sm font-semibold">Próximo paso sugerido</h3><p className="mt-1 text-sm leading-5">{attention.primary.suggestedAction}</p></div> : stock.total < 0 ? <p className="mt-3 rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm">Verificá movimientos, referencias y conteo físico antes de ajustar. Un saldo negativo no implica por sí solo que haya que comprar.</p> : null}
-      <h3 className="mt-4 text-sm font-semibold">Producto</h3>
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-2"><h3 className="text-sm font-semibold">Producto</h3>{onViewCostLots ? <Button type="button" size="sm" variant="outline" onClick={onViewCostLots}>Ver lotes y costos</Button> : null}</div>
       <dl className="mt-2 grid grid-cols-2 gap-3 rounded-md border p-3">
         <Field title="SKU"><Value value={stock.item_sku}/></Field><Field title="Unidad"><Value value={stock.item_unit}/></Field>
         {stock.item_brand && <Field title="Marca">{stock.item_brand}</Field>}{stock.item_model && <Field title="Modelo">{stock.item_model}</Field>}

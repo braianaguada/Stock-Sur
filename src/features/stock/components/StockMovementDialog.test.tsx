@@ -78,10 +78,21 @@ describe("StockMovementDialog", () => {
     fireEvent.click(screen.getByRole("button", { name: /Filtro de aceite/ }));
 
     expect(onSelectedItemChange).toHaveBeenCalledWith(item);
-    expect(onFormChange).toHaveBeenCalledWith({ ...form, item_id: "item-1" });
+    expect(onFormChange).toHaveBeenCalledWith({ ...form, item_id: "item-1", unit_cost_ars: "", purchase_supplier: "" });
     expect(onItemSearchChange).toHaveBeenCalledWith("");
   });
 
+  it("offers cost snapshots only for positive ingress and blocks invalid values", () => {
+    const props = { open: true, form: {...form,item_id:item.id,quantity:"3",unit_cost_ars:"abc"}, itemSearch:"", availableItems:[],stockByItemId:new Map([[item.id,2]]),selectedItem:item,searchingItems:false,isSaving:false,onOpenChange:vi.fn(),onSubmit:vi.fn(),onFormChange:vi.fn(),onItemSearchChange:vi.fn(),onSelectedItemChange:vi.fn() };
+    const { rerender } = render(<StockMovementDialog {...props} />);
+    expect(screen.getByLabelText("Costo unitario sin IVA (ARS)")).toBeVisible();
+    expect(screen.getByRole("button", {name:"Registrar"})).toBeDisabled();
+    rerender(<StockMovementDialog {...props} form={{...props.form,unit_cost_ars:"0"}} />);
+    expect(screen.getByRole("button", {name:"Registrar"})).toBeEnabled();
+    rerender(<StockMovementDialog {...props} form={{...props.form,type:"OUT"}} />);
+    expect(screen.queryByLabelText("Costo unitario sin IVA (ARS)")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", {name:"Registrar"})).toBeEnabled();
+  });
   it("previews the stock effect and only registers a removal after confirmation", () => {
     const onSubmit = vi.fn();
     render(<StockMovementDialog open form={{...form, item_id: item.id, type: "ADJUSTMENT", adjustment_direction: "REMOVE", quantity: "3"}} itemSearch="" availableItems={[]} stockByItemId={new Map([[item.id, 2]])} selectedItem={item} searchingItems={false} isSaving={false} onOpenChange={vi.fn()} onSubmit={onSubmit} onFormChange={vi.fn()} onItemSearchChange={vi.fn()} onSelectedItemChange={vi.fn()}/>);

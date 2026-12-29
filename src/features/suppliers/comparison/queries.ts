@@ -1,3 +1,4 @@
+import { fetchAllPages, fetchAllPagesByChunks } from "@/lib/supabase-pagination";
 import { supabase } from "@/integrations/supabase/client";
 import { normalizeComparisonSearch, type SupplierComparisonOffer } from "@/features/suppliers/comparison/domain";
 import type { TaxTreatment } from "@/lib/importers/catalogImporter";
@@ -11,15 +12,11 @@ export interface SupplierComparisonVersionOption {
 }
 
 export async function fetchSupplierComparisonVersions(companyId: string): Promise<SupplierComparisonVersionOption[]> {
-  const [{ data: suppliers, error: suppliersError }, { data: catalogs, error: catalogsError }, { data: versions, error: versionsError }] = await Promise.all([
-    supabase.from("suppliers").select("id, name").eq("company_id", companyId).eq("is_active", true),
-    supabase.from("supplier_catalogs").select("id, supplier_id, title").eq("company_id", companyId).eq("status", "ACTIVE"),
-    supabase.from("supplier_catalog_versions").select("id, catalog_id, supplier_id, title, imported_at").eq("company_id", companyId).order("imported_at", { ascending: false }),
+  const [suppliers, catalogs, versions] = await Promise.all([
+    fetchAllPages(() => supabase.from("suppliers").select("id, name").eq("company_id", companyId).eq("is_active", true).order("id")),
+    fetchAllPages(() => supabase.from("supplier_catalogs").select("id, supplier_id, title").eq("company_id", companyId).eq("status", "ACTIVE").order("id")),
+    fetchAllPages(() => supabase.from("supplier_catalog_versions").select("id, catalog_id, supplier_id, title, imported_at").eq("company_id", companyId).order("imported_at", { ascending: false }).order("id")),
   ]);
-  if (suppliersError) throw suppliersError;
-  if (catalogsError) throw catalogsError;
-  if (versionsError) throw versionsError;
-
   const supplierNames = new Map((suppliers ?? []).map((supplier) => [supplier.id, supplier.name]));
   const catalogById = new Map((catalogs ?? []).map((catalog) => [catalog.id, catalog]));
   return (versions ?? []).flatMap((version) => {
@@ -45,11 +42,6 @@ export async function fetchSupplierComparisonOffers(
   if (selectedVersions.length === 0 || normalizedSearch.length < 2) return [];
   const versionById = new Map(selectedVersions.map((version) => [version.id, version]));
   const versionIds = selectedVersions.map((version) => version.id);
-  const rows: Array<{
-    id: string; supplier_catalog_version_id: string; supplier_code: string | null; raw_description: string;
-    normalized_description: string | null; product_name: string | null; matched_item_id: string | null;
-    cost: number; currency: string; tax_treatment: string;
-  }> = [];
   const terms = normalizedSearch.split(" ").filter((term) => term.length >= 2).slice(0, 6);
   const patterns = [...new Set([normalizedSearch, ...terms])];
   const orFilter = patterns.flatMap((term) => [
@@ -58,20 +50,18 @@ export async function fetchSupplierComparisonOffers(
     `supplier_code.ilike.%${term}%`,
     `product_name.ilike.%${term}%`,
   ]).join(",");
-  const { data, error } = await supabase
+  // Rank the complete server-filtered result, not the first 300 rows.
+  // Chunk IDs to keep GET URLs bounded, and order by stable unique ID for pagination.
+  const rows = await fetchAllPagesByChunks(versionIds, ids => supabase
     .from("supplier_catalog_lines")
     .select("id, supplier_catalog_version_id, supplier_code, raw_description, normalized_description, product_name, matched_item_id, cost, currency, tax_treatment")
     .eq("company_id", companyId)
-    .in("supplier_catalog_version_id", versionIds)
+    .in("supplier_catalog_version_id", ids)
     .or(orFilter)
-    .order("row_index", { ascending: true, nullsFirst: false })
-    .limit(300);
-  if (error) throw error;
-  rows.push(...(data ?? []));
-
+    .order("id"), 50);
   return rows.flatMap((row) => {
     const version = versionById.get(row.supplier_catalog_version_id);
-    if (!version || (row.currency !== "ARS" && row.currency !== "USD")) return [];
+    if (!version || (row.currency !== "ARS" && row.currency !== "USD") || !Number.isFinite(Number(row.cost)) || Number(row.cost) <= 0) return [];
     return [{
       id: row.id,
       versionId: row.supplier_catalog_version_id,

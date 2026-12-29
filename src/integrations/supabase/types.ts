@@ -2346,6 +2346,10 @@ export type Database = {
           item_id: string
           notes: string | null
           quantity: number
+          unit_cost_ars: number | null
+          purchase_supplier: string | null
+          cost_document_id: string | null
+          cost_is_cancellation: boolean
           reference: string | null
           type: Database["public"]["Enums"]["movement_type"]
         }
@@ -2357,6 +2361,10 @@ export type Database = {
           item_id: string
           notes?: string | null
           quantity: number
+          unit_cost_ars?: number | null
+          purchase_supplier?: string | null
+          cost_document_id?: string | null
+          cost_is_cancellation?: boolean
           reference?: string | null
           type: Database["public"]["Enums"]["movement_type"]
         }
@@ -2368,6 +2376,10 @@ export type Database = {
           item_id?: string
           notes?: string | null
           quantity?: number
+          unit_cost_ars?: number | null
+          purchase_supplier?: string | null
+          cost_document_id?: string | null
+          cost_is_cancellation?: boolean
           reference?: string | null
           type?: Database["public"]["Enums"]["movement_type"]
         }
@@ -3052,6 +3064,7 @@ export type Database = {
       upsert_product_combo_with_lines: { Args: { p_company_id: string; p_combo_id?: string | null; p_name?: string | null; p_description?: string | null; p_is_active?: boolean; p_lines?: Json }; Returns: string };
 
       get_stock_overview: { Args: { p_company_id: string }; Returns: Json }
+      list_stock_cost_lots: { Args: { p_company_id: string; p_item_id: string }; Returns: Json }
       list_stock_movements_page: {
         Args: { p_company_id: string; p_search?: string; p_page?: number; p_page_size?: number }
         Returns: Json

@@ -22,6 +22,7 @@ import { ArrowDownCircle, ArrowUpCircle, Plus, Settings2 } from "lucide-react";
 import { FilterToolbar, PageContainer, PageHeader, PageTabs } from "@/components/ui/page";
 import { usePaginationSlice } from "@/hooks/use-pagination-slice";
 import { fetchStockAiSummary, type StockAiSummaryResult } from "@/features/stock/aiAlerts";
+import { StockCostLotsDialog } from "@/features/stock/components/StockCostLotsDialog";
 import { StockRecordDialog } from "@/features/stock/components/StockRecordDialog";
 import { StockCurrentTable } from "@/features/stock/components/StockCurrentTable";
 import { StockMovementDialog } from "@/features/stock/components/StockMovementDialog";
@@ -45,12 +46,15 @@ function formatCoverage(value: number | null, unit: "m" | "d") {
 export default function StockPage() {
   const auth = useAuth();
   const canEditStock = auth.roles.includes("superadmin") || auth.roles.includes("admin") || auth.companyRoleCodes.includes("admin") || auth.companyPermissionCodes.includes("stock.edit");
+  const canViewCostLots = Boolean(auth.currentCompany && (auth.roles.includes("superadmin") || auth.roles.includes("admin") || auth.companyPermissionCodes.includes("stock.view")));
   const preferences = tablePreferenceScope("stock", auth.currentCompany?.id, auth.user?.id);
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const setupItemId = searchParams.get("setup") === "1" ? searchParams.get("itemId") : null;
   const linkedItemHandled = useRef<string | null>(null);
   const [tab, setTab] = useScopedTablePreference<string>(preferences, "tab", "summary", isOneOf(["summary", "current", "movements"] as const));
+  const [costLotDetail, setCostLotDetail] = useState<{ scope: string | null; itemId: string } | null>(null);
+  useEffect(() => { setCostLotDetail(null); }, [preferences]);
   const [stockDetail, setStockDetail] = useState<{ scope: string | null; itemId: string } | null>(null);
   const [movementDetail, setMovementDetail] = useState<{ scope: string | null; movement: Movement } | null>(null);
   const [movementSource, setMovementSource] = useState<{ scope: string | null; sku: string; name: string; fromSummary: boolean } | null>(null);
@@ -94,8 +98,9 @@ export default function StockPage() {
   } = useStockPage({ movementsEnabled: tab === "movements", movementsPage, movementsPageSize });
 
   const detailStock = !stockError && stockDetail?.scope === preferences ? allStockRows.find(row => row.item_id === stockDetail.itemId) : undefined;
+  const costItem = canViewCostLots && !stockError && costLotDetail?.scope === preferences ? allStockRows.find(row => row.item_id === costLotDetail.itemId) : undefined;
   const detailMovement = movementDetail?.scope === preferences ? movementDetail.movement : undefined;
-  const closeDetails = () => { setStockDetail(null); setMovementDetail(null); };
+  const closeDetails = () => { setStockDetail(null); setMovementDetail(null); setCostLotDetail(null); };
   const startMovement = (row: StockRow) => {
     if (!canEditStock) return;
     closeDetails();
@@ -378,10 +383,12 @@ export default function StockPage() {
         </Tabs>
       </PageContainer>
 
-      {(detailStock || detailMovement) && <StockRecordDialog stock={detailStock} movement={detailMovement} attention={detailStock && tab === "summary" ? summary.entries.find(entry => entry.row.item_id === detailStock.item_id) : undefined} onClose={closeDetails}
+      {!costItem && (detailStock || detailMovement) && <StockRecordDialog stock={detailStock} movement={detailMovement} attention={detailStock && tab === "summary" ? summary.entries.find(entry => entry.row.item_id === detailStock.item_id) : undefined} onClose={closeDetails}
+        onViewCostLots={detailStock && canViewCostLots ? () => setCostLotDetail({ scope: preferences, itemId: detailStock.item_id }) : undefined}
         onCreateMovement={detailStock && canEditStock ? () => startMovement(detailStock) : undefined}
         onViewMovements={detailStock?.item_sku ? () => viewMovements(detailStock) : undefined}
         onViewStock={detailMovement && allStockRows.some(row => row.item_id === detailMovement.item_id) ? () => viewStock(detailMovement) : undefined} />}
+      {costItem && currentCompany ? <StockCostLotsDialog key={`${currentCompany.id}:${costItem.item_id}`} companyId={currentCompany.id} item={costItem} onClose={() => setCostLotDetail(null)} /> : null}
       <StockMovementDialog
         open={dialogOpen && canEditStock}
         form={form}

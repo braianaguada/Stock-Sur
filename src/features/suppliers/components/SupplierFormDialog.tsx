@@ -88,6 +88,11 @@ export function SupplierFormDialog(props: {
               </Button>
             </CollapsibleTrigger>
             <CollapsibleContent className="space-y-4 pt-2">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="space-y-1"><Label htmlFor="supplier-vat">IVA del proveedor (%)</Label><Input id="supplier-vat" type="number" min={0} max={100} step="any" value={form.vat_rate ?? ""} onChange={event=>onFormChange({...form,vat_rate:event.target.value})} /></div>
+                <div className="space-y-1"><Label htmlFor="supplier-freight">Flete sobre neto (%)</Label><Input id="supplier-freight" type="number" min={0} max={100} step="any" value={form.freight_rate ?? ""} onChange={event=>onFormChange({...form,freight_rate:event.target.value})} /></div>
+              </div>
+              <p className="text-xs text-muted-foreground">La orden conserva estos porcentajes al crear el borrador. No se recalculan órdenes anteriores.</p>
               <div className="space-y-2">
                 <Label htmlFor="supplier-5">Contacto</Label>
                 <Input id="supplier-5"

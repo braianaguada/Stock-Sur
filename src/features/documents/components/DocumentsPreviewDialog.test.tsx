@@ -35,6 +35,11 @@ function renderPreview(docType: DocRow["doc_type"], canPrint = true, trackVat = 
 }
 
 describe("DocumentsPreviewDialog compact layout", () => {
+  it("presents historical Cliente final snapshots as Consumidor Final without a duplicated buyer name", () => {
+    renderPreview("PRESUPUESTO");
+    expect(screen.getByText("Consumidor Final")).toBeVisible();
+    expect(screen.queryByText("Nombre ocasional")).not.toBeInTheDocument();
+  });
   it("distinguishes incomplete loading and disables output actions until products arrive", () => {
     renderPreview("PRESUPUESTO", true, true, false, { detailLoading: true });
     expect(screen.getByText("Cargando documento y productos")).toBeVisible();

@@ -16,11 +16,13 @@ Contrato: list 40px cabecera / 48px fila mínima; ledger mismo estilo, 40px comp
 | supplier-dropped-rows | src/features/suppliers/components/SupplierDroppedRowsTable.tsx | import | Preview propia → estado vacío y tokens comunes. |
 | supplier-comparison-offers | src/features/suppliers/components/SupplierComparison.tsx | ledger | Proveedor/descripción cortados → texto completo y acciones, preserva ranking, IVA/monedas. |
 | supplier-order-selection | src/features/suppliers/components/SupplierOrderTable.tsx | editor | Bandeja 360px editable → tarjetas homogéneas, cantidad y acción sin tabla ancha. |
+| supplier-global-cart | src/features/suppliers/components/SupplierCartWorkspace.tsx | editor | Cantidades por proveedor y moneda, IVA/flete separados y creación explícita de borrador. |
 | supplier-extraction-review | src/features/suppliers/components/SupplierExtractionReviewDialog.tsx | import | Grilla editable propia → fila/etiquetas comunes; preserva errores. |
 | purchase-orders-list | src/pages/PurchaseOrders.tsx | list | Proveedor repetido y costos/estado ocultos → todos los datos y acciones, mobile cards. |
 | purchase-order-detail-lines | src/pages/PurchaseOrders.tsx | editor | Detalle con estilo propio → tabla editor común y montos. |
 | purchase-order-editor-lines | src/pages/PurchaseOrderEditor.tsx | editor | Grilla editable → contrato editor y acciones; no tocar cálculos. |
 | stock-current | src/features/stock/components/StockCurrentTable.tsx | list | SKU repetido/ancho rígido → una vez, cifras tabulares y scroll interno. |
+| stock-cost-lots | src/features/stock/components/StockCostLotsDialog.tsx | ledger | Lotes FIFO de consulta, costos documentados y saldo sin costo/negativo; sin inferir valores contables. |
 | stock-summary | src/features/stock/components/StockSummaryWorkspace.tsx | list | Alertas únicas por producto, filtros por prioridad y motivo, cobertura y acciones de consulta. |
 | stock-movements | src/features/stock/components/StockMovementsTable.tsx | list | Densidad y números propios → ledger común y cifras tabulares. |
 | base-price-list | src/features/price-lists/components/BasePricesTable.tsx | ledger | Min-width artificial → ancho por columnas, ledger y scroll local. |

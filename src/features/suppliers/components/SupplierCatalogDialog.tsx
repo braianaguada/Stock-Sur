@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { Copy, Mail, MessageCircle, PackagePlus, Search, Upload } from "lucide-react";
 import { DataState } from "@/components/common/DataState";
 import { EntityDialog } from "@/components/common/EntityDialog";
@@ -40,7 +41,7 @@ type SupplierCatalogDialogProps = {
   onSelectedCatalogIdChange: (value: string) => void;
   selectedFile: File | null;
   onSelectedFileChange: (file: File | null) => void;
-  onUpload: () => void;
+  onUpload: (sheet?: string) => void;
   isUploading: boolean;
   pdfProgress: ParsePdfProgress | null;
   lastDiagnostics: NormalizeDiagnostics | null;
@@ -61,6 +62,8 @@ type SupplierCatalogDialogProps = {
   lineQuantities: Record<string, number>;
   onLineQuantityChange: (lineId: string, value: string) => void;
   onAddToOrder: (line: CatalogLine, quantity?: number) => void;
+  onAddToCart?: (line: CatalogLine) => void;
+  cartNotice?: string;
   reorderSuggestions: SupplierReorderSuggestion[];
   isReorderSuggestionsLoading: boolean;
   onAddReorderSuggestions: (suggestions: SupplierReorderSuggestion[]) => void;
@@ -129,6 +132,8 @@ export function SupplierCatalogDialog({
   lineQuantities,
   onLineQuantityChange,
   onAddToOrder,
+  onAddToCart,
+  cartNotice,
   reorderSuggestions,
   isReorderSuggestionsLoading,
   onAddReorderSuggestions,
@@ -147,6 +152,21 @@ export function SupplierCatalogDialog({
   lastPurchaseOrder,
   onCreatePurchaseOrder,
 }: SupplierCatalogDialogProps) {
+  const [sheets,setSheets] = useState<string[]>([]);
+  const [selectedSheet,setSelectedSheet] = useState<string>();
+  const [sheetError,setSheetError] = useState<string>();
+  const [loadingSheets,setLoadingSheets] = useState(false);
+  const isExcel = /\.xlsx?$/i.test(selectedFile?.name ?? "");
+  useEffect(()=>{
+    let alive = true;
+    setSheets([]);setSelectedSheet(undefined);setSheetError(undefined);setLoadingSheets(false);
+    if (!selectedFile || !isExcel) return;
+    setLoadingSheets(true);
+    void import("@/lib/importers/catalogImporter").then(module=>module.listSupplierExcelSheets(selectedFile)).then(names=>{
+      if (alive) { setSheets(names);setSelectedSheet(names[0]); }
+    }).catch(error=>{ if(alive) setSheetError(error instanceof Error ? error.message : "No se pudieron leer las hojas."); }).finally(()=>{if(alive) setLoadingSheets(false);});
+    return ()=>{alive=false;};
+  },[selectedFile,isExcel]);
   const showOrderPanel = orderLines.length > 0 || Boolean(lastPurchaseOrder) || purchaseOrders.length > 0;
 
   return (
@@ -241,7 +261,13 @@ export function SupplierCatalogDialog({
                   </div>
 
                   <div className="flex flex-wrap gap-3">
-                    <Button onClick={onUpload} disabled={isUploading || !selectedFile}>
+                    {isExcel && <div className="w-full space-y-2">
+                      <Label htmlFor="supplier-excel-sheet">Hoja de Excel</Label>
+                      <Select value={selectedSheet} onValueChange={setSelectedSheet} disabled={loadingSheets || Boolean(sheetError) || isUploading}><SelectTrigger id="supplier-excel-sheet"><SelectValue placeholder={loadingSheets ? "Leyendo hojas…" : "Elegí una hoja"} /></SelectTrigger><SelectContent>{sheets.map(name=><SelectItem key={name} value={name}>{name}</SelectItem>)}</SelectContent></Select>
+                      {sheetError && <p role="alert" className="text-sm text-destructive">{sheetError}</p>}
+                      <p className="text-xs text-muted-foreground">Se importará sólo la hoja elegida, sin filas ocultas.</p>
+                    </div>}
+                    <Button onClick={()=>onUpload(isExcel ? selectedSheet : undefined)} disabled={isUploading || !selectedFile || (isExcel && (!selectedSheet || loadingSheets || Boolean(sheetError)))}>
                       <Upload className="mr-2 h-4 w-4" />
                       {isUploading ? "Procesando fuente..." : "Procesar listado"}
                     </Button>
@@ -384,6 +410,7 @@ export function SupplierCatalogDialog({
                       ) : null}
                     </div>
                   </div>
+                  {cartNotice && <p role="status" className="text-xs font-medium text-primary">{cartNotice}</p>}
                   {activeVersionId ? (
                     <div className="rounded-xl border bg-muted/20 p-3">
                       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -459,6 +486,7 @@ export function SupplierCatalogDialog({
                       quantities={lineQuantities}
                       onQuantityChange={onLineQuantityChange}
                       onAdd={onAddToOrder}
+                  onAddToCart={onAddToCart}
                     /></>}
                   </div>
                 </CardContent>
@@ -479,7 +507,7 @@ export function SupplierCatalogDialog({
                   </div>
 
                   <div className="rounded-xl border bg-muted/20 p-4">
-                    <div className="text-sm text-muted-foreground">Total estimado</div>
+                    <div className="text-sm text-muted-foreground">Importe de lista · antes de normalizar IVA y flete</div>
                     <div className="mt-3 grid gap-2">
                       {Object.entries(orderTotalsByCurrency).length > 0 ? (
                         Object.entries(orderTotalsByCurrency)

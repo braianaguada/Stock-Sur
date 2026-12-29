@@ -15,6 +15,14 @@ describe("StockRecordDialog", () => {
     expect(screen.queryByRole("button",{name:"Nuevo movimiento"})).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button",{name:"Ver movimientos"})); expect(view).toHaveBeenCalledOnce();
   });
+  it("only exposes lot costs through the explicitly authorized action", () => {
+    const open = vi.fn();
+    const { rerender } = render(<StockRecordDialog stock={row} onClose={vi.fn()} />);
+    expect(screen.queryByRole("button", {name:"Ver lotes y costos"})).not.toBeInTheDocument();
+    rerender(<StockRecordDialog stock={row} onClose={vi.fn()} onViewCostLots={open} />);
+    fireEvent.click(screen.getByRole("button", {name:"Ver lotes y costos"}));
+    expect(open).toHaveBeenCalledOnce();
+  });
   it("shows immutable movement rather than inventing a historical balance", () => {
     const view = vi.fn();
     render(<StockRecordDialog movement={movement} onClose={vi.fn()} onViewStock={view}/>);

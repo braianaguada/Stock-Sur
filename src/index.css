@@ -303,7 +303,7 @@
     overflow-wrap: anywhere;
     vertical-align: middle;
   }
-  .ui-pill[data-ui-pill="status"][data-pill-wrap="false"] {
+  .ui-pill[data-pill-wrap="false"] {
     white-space: nowrap;
     overflow-wrap: normal;
     max-width: none;
