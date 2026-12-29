@@ -392,7 +392,7 @@ export default function BillingPage() {
                       </p>
                     </div>
                   ) : (
-                    <DataTable columns={columns} data={filteredDocuments} emptyMessage="No hay comprobantes fiscales." />
+                    <DataTable tableId="billing-documents" pattern="list" mobile={{primary:"receiver_name",labels:{"created_at":"Fecha","invoice_type":"Comprobante","fiscal_status":"Estado","remito":"Remito","total":"Total"}}} columns={columns} data={filteredDocuments} emptyMessage="No hay comprobantes fiscales." />
                   )}
                 </CardContent>
               </Card>

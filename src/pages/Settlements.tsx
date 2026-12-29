@@ -1,3 +1,5 @@
+import { RowActionButton } from "@/components/common/RowActions";
+import { TableEmptyState } from "@/components/common/TableEmptyState";
 import { SupplierSelect } from "@/features/suppliers/components/SupplierSelect";
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -498,27 +500,27 @@ export default function SettlementsPage() {
                         </Button>
                       ) : null}
                     </CardHeader>
-                    <CardContent>
-                      <div className="overflow-auto rounded-lg border" role="region" aria-labelledby="settlement-income-title" tabIndex={0}>
-                        <Table>
+                    <CardContent className="min-w-0 p-0">
+                      <div className="min-w-0">
+                        <Table tableId="settlement-income" pattern="ledger" data-density="compact" aria-labelledby="settlement-income-title">
                           <TableHeader>
                             <TableRow>
-                              <TableHead>FECHA COBRO</TableHead>
-                              <TableHead>OT Nº</TableHead>
-                              <TableHead>RECIBO Nº</TableHead>
+                              <TableHead>Fecha de cobro</TableHead>
+                              <TableHead>OT n.º</TableHead>
+                              <TableHead>Recibo n.º</TableHead>
                               <TableHead>Presupuesto</TableHead>
                               <TableHead>Cliente</TableHead>
-                              <TableHead>CONCEPTO PAGO</TableHead>
+                              <TableHead>Concepto de pago</TableHead>
                               <TableHead className="text-right">Efectivo</TableHead>
-                              <TableHead className="text-right">TRANSF/TARJ/CHEQ</TableHead>
+                              <TableHead className="text-right">Transferencia / tarjeta / cheque</TableHead>
                               <TableHead>Tipo</TableHead>
                               <TableHead className="text-right">Total</TableHead>
-                              <TableHead />
+                              <TableHead className="text-right">Acciones</TableHead>
                             </TableRow>
                           </TableHeader>
                           <TableBody>
                             {visibleIncomeLines.length === 0 ? (
-                              <TableRow><TableCell colSpan={11} className="py-8 text-center text-sm text-muted-foreground">Sin ingresos cargados.</TableCell></TableRow>
+                              <TableEmptyState colSpan={11} title="Sin ingresos cargados" />
                             ) : incomePagination.pagedItems.map((line) => (
                               <TableRow key={line.id}>
                                 <TableCell>{readOnlyDate(line.line_date)}</TableCell>
@@ -533,9 +535,9 @@ export default function SettlementsPage() {
                                 <TableCell className="text-right font-medium tabular-nums">{currency.format(editableLineTotal(line))}</TableCell>
                                 <TableCell className="text-right">
                                   {editable ? (
-                                    <Button type="button" size="icon" variant="ghost" onClick={() => setPendingDeletion({ type: "income", id: line.id })} disabled={!editable} aria-label="Eliminar ingreso">
+                                    <RowActionButton tone="danger" label="Eliminar ingreso" onClick={() => setPendingDeletion({ type: "income", id: line.id })} disabled={!editable}>
                                       <Trash2 className="h-4 w-4" />
-                                    </Button>
+                                    </RowActionButton>
                                   ) : null}
                                 </TableCell>
                               </TableRow>
@@ -579,23 +581,23 @@ export default function SettlementsPage() {
                         </Button>
                       ) : null}
                     </CardHeader>
-                    <CardContent>
-                      <div className="overflow-auto rounded-lg border" role="region" aria-labelledby="settlement-expense-title" tabIndex={0}>
-                        <Table>
+                    <CardContent className="min-w-0 p-0">
+                      <div className="min-w-0">
+                        <Table tableId="settlement-expenses" pattern="ledger" data-density="compact" aria-labelledby="settlement-expense-title">
                           <TableHeader>
                             <TableRow>
-                              <TableHead>FECHA</TableHead>
-                              <TableHead>FC Nº</TableHead>
+                              <TableHead>Fecha</TableHead>
+                              <TableHead>Factura n.º</TableHead>
                               <TableHead>Proveedor</TableHead>
                               <TableHead>Detalle</TableHead>
                               <TableHead>O/C</TableHead>
                               <TableHead className="text-right">Efectivo</TableHead>
-                              <TableHead />
+                              <TableHead className="text-right">Acciones</TableHead>
                             </TableRow>
                           </TableHeader>
                           <TableBody>
                             {visibleExpenseLines.length === 0 ? (
-                              <TableRow><TableCell colSpan={7} className="py-8 text-center text-sm text-muted-foreground">Sin egresos cargados.</TableCell></TableRow>
+                              <TableEmptyState colSpan={7} title="Sin egresos cargados" />
                             ) : expensePagination.pagedItems.map((line) => (
                               <TableRow key={line.id}>
                                 <TableCell>{readOnlyDate(line.line_date)}</TableCell>
@@ -606,9 +608,9 @@ export default function SettlementsPage() {
                                 <TableCell className="text-right tabular-nums">{currency.format(Number(line.cash_amount || 0))}</TableCell>
                                 <TableCell className="text-right">
                                   {editable ? (
-                                    <Button type="button" size="icon" variant="ghost" onClick={() => setPendingDeletion({ type: "expense", id: line.id })} disabled={!editable} aria-label="Eliminar egreso">
+                                    <RowActionButton tone="danger" label="Eliminar egreso" onClick={() => setPendingDeletion({ type: "expense", id: line.id })} disabled={!editable}>
                                       <Trash2 className="h-4 w-4" />
-                                    </Button>
+                                    </RowActionButton>
                                   ) : null}
                                 </TableCell>
                               </TableRow>

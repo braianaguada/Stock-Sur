@@ -49,7 +49,7 @@ export function LineItemsTable({
       ...leadingColumns,
       {
         accessorKey: "description",
-        header: () => "Descripcion",
+        header: () => "Descripción",
         cell: ({ row }) => <span className="font-medium">{row.original.description}</span>,
       },
       {
@@ -76,12 +76,11 @@ export function LineItemsTable({
   }, [currencyFormatter, showOrder, showSku]);
 
   return (
-    <DataTable
+    <DataTable tableId="internal-document-lines" pattern="ledger"
       columns={columns}
       data={rows}
       emptyMessage="Sin lineas para mostrar"
-      rowClassName="odd:bg-background/35 hover:bg-primary/5"
-      cellClassName="py-3.5 text-sm text-foreground/90"
+
     />
   );
 }

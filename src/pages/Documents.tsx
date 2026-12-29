@@ -942,6 +942,7 @@ export default function DocumentsPage() {
           customers={customers} technicians={technicians}
         />
 
+        <div className="min-w-0 overflow-hidden rounded-lg border-0 bg-transparent md:border md:border-border/70 md:bg-card">
           <DocumentsDataTable
           documents={documents}
           isLoading={isLoading}
@@ -1021,6 +1022,7 @@ export default function DocumentsPage() {
           onPageSizeChange={(value) => setDocumentsPageSize(value as (typeof PAGE_SIZE_OPTIONS)[number])}
           itemLabel="documentos"
         /> : null}
+        </div>
       </PageContainer>
 
       {dialogOpen ? (

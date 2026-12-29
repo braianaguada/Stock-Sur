@@ -37,7 +37,7 @@ function CoverageBar({ row, formatCoverage }: { row: StockRow; formatCoverage: (
 
   return (
     <div className="min-w-[90px]">
-      <div className="mb-1 text-right font-mono text-xs tabular-nums text-foreground/80">
+      <div className="mb-1 text-right text-xs tabular-nums text-foreground/80">
         {label}
       </div>
       <div className="h-1.5 w-full rounded-full bg-muted/50 overflow-hidden">
@@ -77,7 +77,7 @@ export function StockCurrentTable({
               brand: row.original.item_brand,
               model: row.original.item_model,
               attributes: row.original.item_attributes,
-            })} metadata={row.original.item_sku} />
+            })} />
       ),
       meta: {
         className: "w-[300px]",
@@ -123,7 +123,7 @@ export function StockCurrentTable({
       header: () => <div className="text-right">Stock</div>,
       cell: ({ row }) => (
         <div className={cn(
-          "text-right text-[15px] font-bold tabular-nums",
+          "text-right text-sm font-semibold tabular-nums",
           row.original.total <= 0 ? "text-destructive" : "text-foreground",
         )}>
           {formatQuantity(row.original.total, row.original.item_unit)}
@@ -136,7 +136,7 @@ export function StockCurrentTable({
   ], [demandProfileLabel, formatCoverage, formatQuantity, healthLabel]);
 
   return (
-    <DataTable
+    <DataTable tableId="stock-current" pattern="ledger"
       columns={columns}
       data={rows}
       isLoading={isLoading}

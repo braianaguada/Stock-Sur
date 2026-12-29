@@ -10,7 +10,7 @@ type RowActionsProps = {
 
 export function RowActions({ children, align = "end", className }: RowActionsProps) {
   return (
-    <div
+    <div data-row-actions
       className={cn(
         "flex min-w-0 flex-wrap items-center gap-1 md:flex-nowrap",
         align === "end" ? "justify-end" : "justify-start",
@@ -48,6 +48,7 @@ export function RowActionButton({
 }: RowActionButtonProps) {
   return (
     <Button
+      data-row-action
       type={type}
       variant="ghost"
       size="icon"

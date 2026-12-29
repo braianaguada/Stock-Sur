@@ -48,15 +48,15 @@ export function SupplierExtractionReviewDialog({ open, onOpenChange, fileName, f
           )}
           {!validation.canImport && lines.length > 0 && <div className="flex gap-2 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" /><span>Corregí antes de importar: {validation.invalidDescriptionCount} sin nombre, {validation.invalidPriceCount} con precio inválido y {validation.unresolvedCurrencyCount} con moneda pendiente.</span></div>}
           {validation.duplicateCodeCount > 0 && <div className="flex gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" /><span>Hay {validation.duplicateCodeCount} {validation.duplicateCodeCount === 1 ? "código repetido" : "códigos repetidos"}. Podés continuar si representan presentaciones distintas.</span></div>}
-          <div className="max-h-[62vh] divide-y overflow-y-auto rounded-xl border">
+          <div data-table-id="supplier-extraction-review" data-table-pattern="import" data-table-layout="editable-grid" className="max-h-[62vh] min-w-0 divide-y overflow-y-auto rounded-md border">
             {lines.map((line, index) => {
               const needsReview = ["AMBIGUOUS", "UNSUPPORTED"].includes(line.currency_detection?.status ?? "");
               return (
-                <article key={line.id} className={`grid gap-3 p-3 lg:grid-cols-[minmax(0,1fr)_11rem_10rem_10rem_auto] lg:items-end ${validation.invalidLineIds.has(line.id) ? "bg-destructive/5" : ""}`}>
+                <article key={line.id} className={`stock-list-row grid min-w-0 gap-3 p-3 lg:grid-cols-[minmax(0,1fr)_11rem_10rem_10rem_auto] lg:items-end ${validation.invalidLineIds.has(line.id) ? "bg-destructive/5" : ""}`}>
                   <div className="min-w-0 space-y-2">
                     <Label htmlFor={`description-${line.id}`}>Producto {index + 1}</Label>
                     <Input id={`description-${line.id}`} value={line.product_name ?? line.raw_description} onChange={(event) => onLineChange(line.id, { product_name: event.target.value })} placeholder="Nombre del producto" />
-                    {line.additional_description && <p className="line-clamp-2 text-xs text-muted-foreground" title={line.additional_description}>{line.additional_description}</p>}
+                    {line.additional_description && <p className="break-words text-xs text-muted-foreground" title={line.additional_description}>{line.additional_description}</p>}
                     <div className="grid gap-2 sm:grid-cols-2">
                       <div className="space-y-1"><Label htmlFor={`code-${line.id}`} className="text-xs">Código (opcional)</Label><Input id={`code-${line.id}`} value={line.supplier_code ?? ""} onChange={(event) => onLineChange(line.id, { supplier_code: event.target.value.trim() || null })} placeholder="Sin código" /></div>
                       <div className="space-y-1"><Label htmlFor={`price-${line.id}`} className="text-xs">Precio</Label><Input id={`price-${line.id}`} className="text-right tabular-nums" type="number" min="0" step="0.01" value={Number.isFinite(line.cost) ? line.cost : 0} onChange={(event) => onLineChange(line.id, { cost: Number(event.target.value) || 0 })} /></div>

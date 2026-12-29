@@ -1,3 +1,4 @@
+import { RowActionButton, RowActions } from "@/components/common/RowActions";
 import { isOneOf, tablePreferenceScope, useScopedTablePreference } from "@/hooks/useScopedTablePreference";
 import { useMemo, useState } from "react";
 import { ArrowLeft, ExternalLink, FileText, Printer, ReceiptText, Search } from "lucide-react";
@@ -195,24 +196,24 @@ export default function OccasionalCustomerPage() {
           canCreateBilling: canCreateBillingDraft,
         });
         return (
-          <div className="flex items-center justify-end gap-1">
-            <Button type="button" size="icon" variant="ghost" className="h-8 w-8" title="Ver remitos" onClick={() => navigate("/documents")}>
+          <RowActions>
+            <RowActionButton label="Ver remitos" tone="view" onClick={() => navigate("/documents")}>
               <FileText className="h-4 w-4" />
-            </Button>
-            <Button type="button" size="icon" variant="ghost" className="h-8 w-8" title="Ver caja" onClick={() => navigate("/cash")}>
+            </RowActionButton>
+            <RowActionButton label="Ver caja" tone="view" onClick={() => navigate("/cash")}>
               <ExternalLink className="h-4 w-4" />
-            </Button>
+            </RowActionButton>
             {operation.invoiceB ? (
-              <Button type="button" size="icon" variant="ghost" className="h-8 w-8" title="Imprimir Factura B" onClick={() => window.open(`/print/billing/${operation.invoiceB?.id}`, "_blank", "noopener,noreferrer")}>
+              <RowActionButton label="Imprimir Factura B" onClick={() => window.open(`/print/billing/${operation.invoiceB?.id}`, "_blank", "noopener,noreferrer")}>
                 <Printer className="h-4 w-4" />
-              </Button>
+              </RowActionButton>
             ) : null}
             {canCreateDraft ? (
-              <Button type="button" size="icon" variant="ghost" className="h-8 w-8" title="Crear borrador Factura B" onClick={() => setDraftOperation(operation)} disabled={createBillingDraftMutation.isPending}>
+              <RowActionButton label="Crear borrador Factura B" tone="edit" onClick={() => setDraftOperation(operation)} disabled={createBillingDraftMutation.isPending}>
                 <ReceiptText className="h-4 w-4" />
-              </Button>
+              </RowActionButton>
             ) : null}
-          </div>
+          </RowActions>
         );
       },
       meta: { className: "w-[132px]" },
@@ -323,8 +324,8 @@ export default function OccasionalCustomerPage() {
 
         <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
           <Card className="min-w-0 border-border/70 shadow-none">
-            <CardContent className="p-0">
-              <DataTable
+            <CardContent className="min-w-0 p-0">
+              <DataTable tableId="occasional-operations" pattern="list" mobile={{primary:"remito",labels:{"date":"Fecha","sale":"Caja","fiscal":"Fiscal B","amount":"Importe"}}}
               columns={columns}
               data={filteredOperations}
               isLoading={operationsQuery.isLoading}

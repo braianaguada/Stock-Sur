@@ -1,3 +1,4 @@
+import { TableEmptyState } from "@/components/common/TableEmptyState";
 import { isOneOf, tablePreferenceScope, useScopedTablePreference } from "@/hooks/useScopedTablePreference";
 import { ExternalLink, Eye, PackageCheck, Pencil, Plus, Power, Printer, Search, Trash2, UserRound } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
@@ -49,19 +50,13 @@ function updateRange(state: TechnicianMaterialControlState, range: TechnicianMat
 }
 
 function EmptyTableRow({ colSpan, children }: { colSpan: number; children: string }) {
-  return (
-    <TableRow>
-      <TableCell colSpan={colSpan} className="h-24 text-center text-sm text-muted-foreground">
-        {children}
-      </TableCell>
-    </TableRow>
-  );
+  return <TableEmptyState colSpan={colSpan} variant={children.startsWith("Cargando") ? "loading" : "empty"} title={children} />;
 }
 
 function MaterialRowsTable({ rows }: { rows: MaterialSummaryRow[] }) {
   return (
-    <div className="overflow-x-auto">
-      <Table className="min-w-[1180px]">
+    <div className="min-w-0">
+      <Table tableId="technician-materials" pattern="ledger" data-density="compact">
         <TableHeader>
           <TableRow>
             <TableHead>Producto</TableHead>
@@ -78,7 +73,7 @@ function MaterialRowsTable({ rows }: { rows: MaterialSummaryRow[] }) {
         </TableHeader>
         <TableBody>
           {rows.length === 0 ? (
-            <EmptyTableRow colSpan={10}>No hay materiales para el periodo filtrado.</EmptyTableRow>
+            <EmptyTableRow colSpan={10}>No hay materiales para el período filtrado.</EmptyTableRow>
           ) : rows.map((row) => (
             <TableRow key={row.key}>
               <TableCell className="font-medium">{row.product}</TableCell>
@@ -185,13 +180,13 @@ export default function TechniciansPage() {
   const technicianColumns: ColumnDef<Technician, unknown>[] = [
     {
       accessorKey: "name",
-      header: "Tecnico",
+      header: "Técnico",
       cell: ({ row }) => (
         <div className="flex min-w-0 items-center gap-2">
           <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border bg-muted/30 text-muted-foreground" aria-hidden="true">
             <UserRound className="h-4 w-4" />
           </span>
-          <PrimaryCell title={row.original.name} metadata="Tecnico propio" />
+          <PrimaryCell title={row.original.name} metadata="Técnico propio" />
         </div>
       ),
     },
@@ -204,7 +199,7 @@ export default function TechniciansPage() {
         </StatusBadge>
       ),
     },
-    { accessorKey: "phone", header: "Telefono", cell: ({ row }) => row.original.phone ?? "Sin telefono" },
+    { accessorKey: "phone", header: "Teléfono", cell: ({ row }) => row.original.phone ?? "Sin teléfono" },
     {
       accessorKey: "notes",
       header: "Notas",
@@ -282,9 +277,8 @@ export default function TechniciansPage() {
                 <div><CardTitle>Tecnicos</CardTitle></div>
                 <CountBadge>{technicians.length} {technicians.length === 1 ? "registro" : "registros"}</CountBadge>
               </CardHeader>
-              <CardContent className="overflow-x-auto p-0" role="region" tabIndex={0} aria-label="Listado de tecnicos">
-                <DataTable
-                  className="min-w-[880px]"
+              <CardContent className="min-w-0 p-0" role="region" tabIndex={0} aria-label="Listado de tecnicos">
+                <DataTable tableId="technicians-list" pattern="list" mobile={{primary:"name",labels:{"is_active":"Estado","phone":"Teléfono","notes":"Notas"},wide:["notes"]}}
                   columns={technicianColumns}
                   data={pagination.pagedItems}
                   isLoading={isLoading}
@@ -293,8 +287,8 @@ export default function TechniciansPage() {
                   getRowId={(technician) => technician.id}
                 />
               </CardContent>
-            </Card>
             <DataTablePagination {...pagination} pageSize={pageSize} pageSizeOptions={[20, 50, 100]} onPageChange={setPage} onPageSizeChange={(nextPageSize) => { setPageSize(nextPageSize); setPage(1); }} itemLabel="técnicos" />
+            </Card>
           </div>
         ) : materialControl.isError ? (
           <DataState variant="error" title="No se pudo cargar el control de materiales" description="No se pueden confirmar los saldos ni movimientos. Reintentá antes de imprimir o consultar." actionLabel="Reintentar" onAction={() => { void materialControl.refetch(); }} />
@@ -391,19 +385,19 @@ export default function TechniciansPage() {
               <MetricCard label="Devoluciones" value={materialControl.report.totals.devoluciones} format="plain" />
               <MetricCard label="Clientes atendidos" value={materialControl.report.totals.clients} format="plain" />
               <MetricCard label="Trabajos vinculados" value={materialControl.report.totals.jobs} format="plain" />
-              <MetricCard label="Movimientos por tecnico" value={materialControl.report.movements.length} format="plain" />
+              <MetricCard label="Movimientos por técnico" value={materialControl.report.movements.length} format="plain" />
             </MetricGrid>
 
             <Card className="min-w-0 border-border/70 shadow-none">
               <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                <div><CardTitle>Movimientos por tecnico</CardTitle></div>
+                <div><CardTitle>Movimientos por técnico</CardTitle></div>
                 <CountBadge>{materialControl.report.technicianSummaries.length} registros</CountBadge>
               </CardHeader>
-              <CardContent className="overflow-x-auto p-0">
-                <Table className="min-w-[1260px]">
+              <CardContent className="min-w-0 p-0">
+                <Table tableId="technician-control-summary" pattern="ledger" data-density="compact">
                   <TableHeader>
                     <TableRow>
-                      <TableHead>Tecnico</TableHead>
+                      <TableHead>Técnico</TableHead>
                       <TableHead className="text-right">Remitos</TableHead>
                       <TableHead className="text-right">Devoluciones</TableHead>
                       <TableHead className="text-right">Valor comercial</TableHead>
@@ -412,19 +406,19 @@ export default function TechniciansPage() {
                       <TableHead className="text-right">Balance de materiales</TableHead>
                       <TableHead className="text-right">Clientes</TableHead>
                       <TableHead className="text-right">Trabajos</TableHead>
-                      <TableHead className="text-right">Accion</TableHead>
+                      <TableHead className="text-right">Acciones</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {materialControl.isLoading ? <EmptyTableRow colSpan={10}>Cargando control de materiales...</EmptyTableRow> : null}
-                    {!materialControl.isLoading && materialControl.report.technicianSummaries.length === 0 ? <EmptyTableRow colSpan={10}>No hay movimientos para el periodo filtrado.</EmptyTableRow> : null}
+                    {!materialControl.isLoading && materialControl.report.technicianSummaries.length === 0 ? <EmptyTableRow colSpan={10}>No hay movimientos para el período filtrado.</EmptyTableRow> : null}
                     {materialControl.report.technicianSummaries.map((summary) => (
                       <TableRow key={summary.technicianId}>
                         <TableCell className="font-medium">
                           <div className="flex items-center gap-2">
                             <span>{summary.technicianName}</span>
                             {summary.technicianIsActive === false ? <StatusBadge tone="muted">Inactivo</StatusBadge> : null}
-                            {summary.technicianMissing ? <StatusBadge tone="warning">Referencia huerfana</StatusBadge> : null}
+                            {summary.technicianMissing ? <StatusBadge tone="warning">Referencia huérfana</StatusBadge> : null}
                           </div>
                         </TableCell>
                         <TableCell className="text-right tabular-nums">{summary.remitos}</TableCell>
@@ -452,21 +446,21 @@ export default function TechniciansPage() {
                 <div><CardTitle>Movimientos detallados</CardTitle></div>
                 <CountBadge>{materialControl.report.movements.length} registros</CountBadge>
               </CardHeader>
-              <CardContent className="overflow-x-auto p-0">
-                <Table className="min-w-[1280px]">
+              <CardContent className="min-w-0 p-0">
+                <Table tableId="technician-control-movements" pattern="ledger" data-density="compact">
                   <TableHeader>
                     <TableRow>
                       <TableHead>Fecha</TableHead>
-                      <TableHead>Tecnico</TableHead>
+                      <TableHead>Técnico</TableHead>
                       <TableHead>Documento</TableHead>
                       <TableHead>Tipo</TableHead>
                       <TableHead>Cliente / empresa</TableHead>
                       <TableHead>Trabajo / servicio</TableHead>
-                      <TableHead className="text-right">Items</TableHead>
+                      <TableHead className="text-right">Ítems</TableHead>
                       <TableHead className="text-right">Valor comercial</TableHead>
                       <TableHead className="text-right">Costo estimado</TableHead>
                       <TableHead className="text-right">Margen bruto estimado</TableHead>
-                      <TableHead className="text-right">Accion</TableHead>
+                      <TableHead className="text-right">Acciones</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -478,7 +472,7 @@ export default function TechniciansPage() {
                           <div className="flex items-center gap-2">
                             <span>{movement.technicianName}</span>
                             {movement.technicianIsActive === false ? <StatusBadge tone="muted">Inactivo</StatusBadge> : null}
-                            {movement.technicianMissing ? <StatusBadge tone="warning">Referencia huerfana</StatusBadge> : null}
+                            {movement.technicianMissing ? <StatusBadge tone="warning">Referencia huérfana</StatusBadge> : null}
                           </div>
                         </TableCell>
                         <TableCell>
@@ -486,7 +480,7 @@ export default function TechniciansPage() {
                           {movement.externalInvoiceNumber ? <div className="text-xs text-muted-foreground">Factura externa {movement.externalInvoiceNumber}</div> : null}
                         </TableCell>
                         <TableCell>
-                          <StatusBadge tone={movement.documentType === "REMITO" ? "info" : "success"}>{movement.movementType === "Entrega" ? "Entrega" : "Devolucion"}</StatusBadge>
+                          <StatusBadge tone={movement.documentType === "REMITO" ? "info" : "success"}>{movement.movementType === "Entrega" ? "Entrega" : "Devolución"}</StatusBadge>
                         </TableCell>
                         <TableCell>{movement.customerName}</TableCell>
                         <TableCell>
@@ -571,7 +565,7 @@ export default function TechniciansPage() {
                       <td>{formatBusinessDate(movement.date)}</td>
                       <td>{movement.technicianName}</td>
                       <td>{movement.documentLabel}{movement.externalInvoiceNumber ? ` / Factura externa ${movement.externalInvoiceNumber}` : ""}</td>
-                      <td>{movement.movementType === "Entrega" ? "Entrega" : "Devolucion"}</td>
+                      <td>{movement.movementType === "Entrega" ? "Entrega" : "Devolución"}</td>
                       <td>{movement.customerName}</td>
                       <td>{movement.serviceLabel ? `${movement.jobLabel} / ${movement.serviceLabel}` : "Sin trabajo vinculado"}</td>
                       <td>{movement.items}</td>
@@ -651,7 +645,7 @@ export default function TechniciansPage() {
                 </TabsList>
                 <TabsContent value="documents">
                   <div className="overflow-x-auto rounded-lg border">
-                    <Table className="min-w-[1180px]">
+                    <Table tableId="technician-document-detail" pattern="ledger" data-density="compact">
                       <TableHeader>
                         <TableRow>
                           <TableHead>Fecha</TableHead>
@@ -659,11 +653,11 @@ export default function TechniciansPage() {
                           <TableHead>Tipo</TableHead>
                           <TableHead>Cliente</TableHead>
                           <TableHead>Trabajo / servicio</TableHead>
-                          <TableHead className="text-right">Items</TableHead>
+                          <TableHead className="text-right">Ítems</TableHead>
                           <TableHead className="text-right">Valor comercial</TableHead>
                           <TableHead className="text-right">Costo estimado</TableHead>
                           <TableHead className="text-right">Margen bruto estimado</TableHead>
-                          <TableHead className="text-right">Accion</TableHead>
+                          <TableHead className="text-right">Acciones</TableHead>
                         </TableRow>
                       </TableHeader>
                       <TableBody>
@@ -674,7 +668,7 @@ export default function TechniciansPage() {
                               <div className="font-mono text-sm font-medium">{movement.documentLabel}</div>
                               {movement.originDocumentId ? <div className="text-xs text-muted-foreground">Origen vinculado</div> : null}
                             </TableCell>
-                            <TableCell>{movement.movementType === "Entrega" ? "Entrega" : "Devolucion"}</TableCell>
+                            <TableCell>{movement.movementType === "Entrega" ? "Entrega" : "Devolución"}</TableCell>
                             <TableCell>{movement.customerName}</TableCell>
                             <TableCell>{movement.serviceLabel ? `${movement.jobLabel} / ${movement.serviceLabel}` : "Sin trabajo vinculado"}</TableCell>
                             <TableCell className="text-right">{movement.items}</TableCell>

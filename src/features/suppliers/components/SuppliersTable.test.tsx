@@ -40,7 +40,7 @@ describe("SuppliersTable", () => {
     expect(screen.getByText("Distribuidora Sur")).toBeInTheDocument();
     expect(screen.getByText("Activo")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Catalogos" }));
+    fireEvent.click(screen.getByRole("button", { name: "Catálogos" }));
     fireEvent.click(screen.getByRole("button", { name: "Editar" }));
     fireEvent.click(screen.getByRole("button", { name: "Desactivar" }));
 

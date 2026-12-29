@@ -7,12 +7,12 @@ import { ArrowDown, ArrowUp, Bot, Camera, Check, Copy, Download, Eye, ImagePlus,
 import { AppLayout } from "@/components/AppLayout";
 import { ClearableSearchInput } from "@/components/common/ClearableSearchInput";
 import { CompanyAccessNotice } from "@/components/common/CompanyAccessNotice";
-import { CountBadge, MoneyCell, PrimaryCell, StatusBadge } from "@/components/common/VisualSystem";
+import { MoneyCell, PrimaryCell, StatusBadge } from "@/components/common/VisualSystem";
 import { RowActionButton, RowActions } from "@/components/common/RowActions";
 import { DataTable } from "@/components/data-table/DataTable";
 import { DataTablePagination } from "@/components/data-table/DataTablePagination";
 import { FilterToolbar, PageContainer, PageHeader } from "@/components/ui/page";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogActionGrid, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -621,12 +621,12 @@ export default function ServiceDocumentsPage() {
   const previewLines = selectedLines;
   const renderDocumentActions = (document: ServiceDocument) => (
     <RowActions>
-      <RowActionButton className="h-8 w-8" label="Vista previa" tone="view" onClick={() => openPreview(document)}><Eye className="h-4 w-4" /></RowActionButton>
+      <RowActionButton label="Vista previa" tone="view" onClick={() => openPreview(document)}><Eye className="h-4 w-4" /></RowActionButton>
       {canPrintServiceDocuments ? <>
-        <RowActionButton className="h-8 w-8" label="Imprimir" onClick={() => void openServicePrint(document)}><Printer className="h-4 w-4" /></RowActionButton>
-        <RowActionButton className="h-8 w-8" label="Guardar PDF" onClick={() => void downloadServicePdf(document)} disabled={downloadingDocumentId === document.id}><Download className="h-4 w-4" /></RowActionButton>
+        <RowActionButton label="Imprimir" onClick={() => void openServicePrint(document)}><Printer className="h-4 w-4" /></RowActionButton>
+        <RowActionButton label="Guardar PDF" onClick={() => void downloadServicePdf(document)} disabled={downloadingDocumentId === document.id}><Download className="h-4 w-4" /></RowActionButton>
       </> : null}
-      <RowActionButton className="h-8 w-8" label="Mas acciones" onClick={() => setActionDocument(document)}><MoreHorizontal className="h-4 w-4" /></RowActionButton>
+      <RowActionButton label="Más acciones" onClick={() => setActionDocument(document)}><MoreHorizontal className="h-4 w-4" /></RowActionButton>
     </RowActions>
   );
   const serviceRowClass = (document: ServiceDocument) => document.status === "APPROVED"
@@ -734,11 +734,7 @@ export default function ServiceDocumentsPage() {
           </div>
         </FilterToolbar>
 
-        <Card className="min-w-0 border-border/70 shadow-none">
-          <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 p-3 sm:p-4">
-            <div><CardTitle className="text-base">Listado</CardTitle></div>
-            {!documentsError && !isLoading ? <CountBadge>{documents.length} {documents.length === 1 ? "registro" : "registros"}</CountBadge> : null}
-          </CardHeader>
+        <Card className="min-w-0 border-0 bg-transparent shadow-none md:border md:border-border/70 md:bg-card">
           <CardContent className="p-0">
           {documentsError ? <div role="alert" className="flex flex-col items-center gap-3 p-8 text-sm"><p>No se pudieron cargar los presupuestos.</p><Button variant="outline" onClick={() => void refetchDocuments()}>Reintentar</Button></div> : isLoading ? <p role="status" className="p-8 text-center text-sm text-muted-foreground">Cargando presupuestos…</p> : documents.length === 0 ? (
             <Card className="m-4 border-dashed bg-muted/15">
@@ -752,19 +748,17 @@ export default function ServiceDocumentsPage() {
             </Card>
           ) : (
             <div>
-              <div className="grid gap-3 p-4 md:hidden">
+              <div data-table-id="service-documents-list" data-table-pattern="list" data-table-layout="custom-cards" className="stock-table-cards p-3 md:hidden">
                 {pagedDocuments.map((document) => (
-                  <Card key={document.id} className={`space-y-2 border-border/70 p-3 shadow-none ${serviceRowClass(document)}`}>
-                    <div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="font-mono text-sm font-semibold">{SERVICE_DOCUMENT_PREFIX}-{String(document.number).padStart(6, "0")}</p><p className="truncate text-sm text-muted-foreground">{document.customers?.name ?? "Sin cliente"}</p></div><StatusBadge tone={SERVICE_STATUS_TONE[document.status]}>{SERVICE_STATUS_LABEL[document.status]}</StatusBadge></div>
+                  <Card key={document.id} className={`stock-table-card space-y-2 ${serviceRowClass(document)}`}>
+                    <div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="font-mono text-sm font-semibold">{SERVICE_DOCUMENT_PREFIX}-{String(document.number).padStart(6, "0")}</p><p className="break-words text-sm text-muted-foreground">{document.customers?.name ?? "Sin cliente"}</p></div><StatusBadge tone={SERVICE_STATUS_TONE[document.status]}>{SERVICE_STATUS_LABEL[document.status]}</StatusBadge></div>
                     <div className="grid grid-cols-2 gap-3 text-sm"><div><p className="text-xs text-muted-foreground">Fecha</p><p>{formatBusinessDate(document.issue_date)}</p></div><div className="text-right"><p className="text-xs text-muted-foreground">Total</p><p className="font-semibold">{formatMoney(document.total ?? 0, document.currency)}</p></div></div>
                     <div className="flex justify-end border-t border-border/60 pt-2">{renderDocumentActions(document)}</div>
                   </Card>
                 ))}
               </div>
               <div className="hidden overflow-x-auto md:block">
-              <DataTable
-                density="compact"
-                cellClassName="!py-1"
+              <DataTable tableId="service-documents-list" pattern="list"
                 rowClassName={serviceRowClass}
                 columns={documentColumns}
                 data={pagedDocuments}
@@ -773,13 +767,11 @@ export default function ServiceDocumentsPage() {
                 loadingMessage="Cargando presupuestos..."
                 getRowId={(document) => document.id}
                 reserveEmptyRows={pageSize}
-                className="min-w-[820px]"
               />
               </div>
             </div>
           )}
           </CardContent>
-        </Card>
         {!documentsError && !isLoading && documents.length > 0 ? (
           <DataTablePagination
             page={safePage}
@@ -794,6 +786,7 @@ export default function ServiceDocumentsPage() {
             itemLabel="presupuestos"
           />
         ) : null}
+        </Card>
       </PageContainer>
 
       <Dialog open={Boolean(actionDocument)} onOpenChange={(open) => { if (!open) setActionDocument(null); }}>
@@ -940,12 +933,12 @@ export default function ServiceDocumentsPage() {
             <section className="grid gap-2 rounded-xl border border-border/70 bg-card/60 p-3 shadow-sm">
               <Label className="text-xs">Texto introductorio</Label>
               <Textarea className="min-h-8 resize-y text-sm" rows={1} value={form.intro_text} onChange={(event) => setForm((current) => ({ ...current, intro_text: event.target.value }))} />
-              <div className="grid gap-3 md:hidden">
+              <div data-table-id="service-editor-lines" data-table-pattern="editor" data-table-layout="custom-cards" className="stock-table-cards md:hidden">
                 {lines.map((line, index) => (
-                  <div key={index} className="rounded-lg border bg-background p-3 shadow-sm">
+                  <div key={index} className="stock-table-card">
                     <div className="mb-3 flex items-center justify-between gap-3">
                       <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Trabajo {index + 1}</p>
-                      <Button type="button" variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground hover:text-destructive" aria-label={`Eliminar trabajo ${index + 1}`} onClick={() => removeLine(index)}><Trash2 className="h-4 w-4" /></Button>
+                      <RowActionButton tone="danger" label={`Eliminar trabajo ${index + 1}`} onClick={() => removeLine(index)}><Trash2 className="h-4 w-4" /></RowActionButton>
                     </div>
                     <div className="grid gap-3">
                       <div className="space-y-1"><Label className="text-xs">Tipo de contenido</Label><Select value={line.line_type ?? "ITEM"} onValueChange={(value) => updateLine(index, { line_type: value as ServiceDocumentLine["line_type"] })}><SelectTrigger className="h-10"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="ITEM">Trabajo / ítem</SelectItem><SelectItem value="TITLE">Título de sección</SelectItem><SelectItem value="SUBTITLE">Subtítulo</SelectItem></SelectContent></Select></div>
@@ -966,16 +959,16 @@ export default function ServiceDocumentsPage() {
                 ))}
               </div>
               <div className="hidden overflow-x-auto rounded-lg border bg-background md:block">
-                <Table>
-                  <TableHeader><TableRow className="h-8"><TableHead>Descripción</TableHead><TableHead className="w-24">Cantidad</TableHead><TableHead className="w-24">Unidad</TableHead>{form.pricing_mode === "DETAILED" ? <TableHead className="w-32">Precio</TableHead> : null}{form.pricing_mode === "DETAILED" ? <TableHead className="w-32 text-right">Total</TableHead> : null}<TableHead className="w-10" /></TableRow></TableHeader>
+                <Table tableId="service-editor-lines" pattern="editor">
+                  <TableHeader><TableRow><TableHead>Descripción</TableHead><TableHead className="w-24">Cantidad</TableHead><TableHead className="w-24">Unidad</TableHead>{form.pricing_mode === "DETAILED" ? <TableHead className="w-32">Precio</TableHead> : null}{form.pricing_mode === "DETAILED" ? <TableHead className="w-32 text-right">Total</TableHead> : null}<TableHead className="w-14 text-right">Acciones</TableHead></TableRow></TableHeader>
                   <TableBody>{lines.map((line, index) => (
-                    <TableRow key={index} className={(line.line_type ?? "ITEM") === "ITEM" ? "h-10" : "h-8"}>
-                      <TableCell className="space-y-1 py-1">{(line.line_type ?? "ITEM") !== "ITEM" ? <div className="flex items-center justify-between gap-3"><p className="text-xs font-semibold uppercase tracking-wide text-primary">{line.line_type === "TITLE" ? "Título de sección" : "Subtítulo"}</p><div className="flex gap-3 text-xs"><label className="flex items-center gap-1"><input type="checkbox" checked={Boolean(line.is_bold)} onChange={(event) => updateLine(index, { is_bold: event.target.checked })} />Negrita</label><label className="flex items-center gap-1"><input type="checkbox" checked={Boolean(line.is_underlined)} onChange={(event) => updateLine(index, { is_underlined: event.target.checked })} />Subrayado</label></div></div> : null}<Textarea className={`min-h-8 resize-y text-sm ${line.is_bold ? "font-bold" : ""} ${line.is_underlined ? "underline underline-offset-2" : ""}`} rows={1} placeholder={(line.line_type ?? "ITEM") === "ITEM" ? "Describí el trabajo o ítem" : "Texto de la sección"} value={line.description} onChange={(event) => updateLine(index, { description: event.target.value })} /></TableCell>
-                      <TableCell className="py-1">{(line.line_type ?? "ITEM") === "ITEM" ? <Input className="h-8" type="number" min="0" step="0.001" value={line.quantity ?? ""} onChange={(event) => updateLine(index, { quantity: event.target.value ? Number(event.target.value) : null })} /> : null}</TableCell>
-                      <TableCell className="py-1">{(line.line_type ?? "ITEM") === "ITEM" ? <Input className="h-8" value={line.unit ?? ""} onChange={(event) => updateLine(index, { unit: event.target.value })} /> : null}</TableCell>
-                      {form.pricing_mode === "DETAILED" ? <TableCell className="py-1">{(line.line_type ?? "ITEM") === "ITEM" ? <Input className="h-8" type="number" min="0" step="0.01" value={line.unit_price ?? ""} onChange={(event) => updateLine(index, { unit_price: event.target.value ? Number(event.target.value) : null })} /> : null}</TableCell> : null}
-                      {form.pricing_mode === "DETAILED" ? <TableCell className="py-1 text-right text-sm font-semibold">{(line.line_type ?? "ITEM") === "ITEM" ? formatMoney(calculateServiceLineTotal(line), form.currency) : null}</TableCell> : null}
-                      <TableCell className="py-1"><Button type="button" variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground hover:text-destructive" onClick={() => removeLine(index)}><Trash2 className="h-4 w-4" /></Button></TableCell>
+                    <TableRow key={index}>
+                      <TableCell className="space-y-1">{(line.line_type ?? "ITEM") !== "ITEM" ? <div className="flex items-center justify-between gap-3"><p className="text-xs font-semibold uppercase tracking-wide text-primary">{line.line_type === "TITLE" ? "Título de sección" : "Subtítulo"}</p><div className="flex gap-3 text-xs"><label className="flex items-center gap-1"><input type="checkbox" checked={Boolean(line.is_bold)} onChange={(event) => updateLine(index, { is_bold: event.target.checked })} />Negrita</label><label className="flex items-center gap-1"><input type="checkbox" checked={Boolean(line.is_underlined)} onChange={(event) => updateLine(index, { is_underlined: event.target.checked })} />Subrayado</label></div></div> : null}<Textarea className={`min-h-8 resize-y text-sm ${line.is_bold ? "font-bold" : ""} ${line.is_underlined ? "underline underline-offset-2" : ""}`} rows={1} placeholder={(line.line_type ?? "ITEM") === "ITEM" ? "Describí el trabajo o ítem" : "Texto de la sección"} value={line.description} onChange={(event) => updateLine(index, { description: event.target.value })} /></TableCell>
+                      <TableCell>{(line.line_type ?? "ITEM") === "ITEM" ? <Input aria-label={`Cantidad trabajo ${index + 1}`} className="h-10" type="number" min="0" step="0.001" value={line.quantity ?? ""} onChange={(event) => updateLine(index, { quantity: event.target.value ? Number(event.target.value) : null })} /> : null}</TableCell>
+                      <TableCell>{(line.line_type ?? "ITEM") === "ITEM" ? <Input aria-label={`Unidad trabajo ${index + 1}`} className="h-10" value={line.unit ?? ""} onChange={(event) => updateLine(index, { unit: event.target.value })} /> : null}</TableCell>
+                      {form.pricing_mode === "DETAILED" ? <TableCell>{(line.line_type ?? "ITEM") === "ITEM" ? <Input aria-label={`Precio unitario trabajo ${index + 1}`} className="h-10 text-right tabular-nums" type="number" min="0" step="0.01" value={line.unit_price ?? ""} onChange={(event) => updateLine(index, { unit_price: event.target.value ? Number(event.target.value) : null })} /> : null}</TableCell> : null}
+                      {form.pricing_mode === "DETAILED" ? <TableCell className="text-right text-sm font-semibold tabular-nums">{(line.line_type ?? "ITEM") === "ITEM" ? formatMoney(calculateServiceLineTotal(line), form.currency) : null}</TableCell> : null}
+                      <TableCell><RowActionButton tone="danger" label={`Eliminar trabajo ${index + 1}`} onClick={() => removeLine(index)}><Trash2 className="h-4 w-4" /></RowActionButton></TableCell>
                     </TableRow>
                   ))}</TableBody>
                 </Table>

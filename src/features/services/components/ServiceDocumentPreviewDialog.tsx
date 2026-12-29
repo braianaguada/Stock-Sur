@@ -240,43 +240,42 @@ export function ServiceDocumentPreviewDialog({
                       </div>
                       <p className="text-xs font-semibold text-slate-500">{previewLines.length} item{previewLines.length === 1 ? "" : "s"}</p>
                     </div>
-                    <div className="overflow-x-auto rounded-xl border border-slate-200">
-                      <Table className="min-w-[680px]">
-                        <TableHeader className="bg-slate-950">
-                          <TableRow className="border-slate-800 hover:bg-slate-950">
-                            <TableHead className="h-9 w-10 text-xs font-black uppercase tracking-[0.18em] text-slate-300">#</TableHead>
-                            <TableHead className="h-9 text-xs font-black uppercase tracking-[0.18em] text-slate-300">Descripcion</TableHead>
-                            <TableHead className="h-9 w-20 text-right text-xs font-black uppercase tracking-[0.18em] text-slate-300">Cant.</TableHead>
-                            <TableHead className="h-9 w-20 text-xs font-black uppercase tracking-[0.18em] text-slate-300">Unidad</TableHead>
-                            {showLinePrices ? <TableHead className="h-9 w-28 text-right text-xs font-black uppercase tracking-[0.18em] text-slate-300">P. unit.</TableHead> : null}
-                            {showLinePrices ? <TableHead className="h-9 w-28 text-right text-xs font-black uppercase tracking-[0.18em] text-slate-300">Total</TableHead> : null}
-                          </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                          {previewLines.length > 0 ? (
-                            previewLines.map((line, index) => (line.line_type ?? "ITEM") !== "ITEM" ? (
-                              <TableRow key={line.id ?? `${line.sort_order}-${line.description}`} className="border-slate-200 bg-white">
-                                <TableCell aria-hidden="true" className="w-10 py-1" />
-                                <TableCell colSpan={showLinePrices ? 5 : 3} className={`${(line.line_type ?? "ITEM") === "TITLE" ? "py-1.5 text-sm text-slate-950" : "py-1 text-xs text-slate-700"} ${line.is_bold ? "font-bold" : "font-normal"} ${line.is_underlined ? "underline underline-offset-2" : ""}`}>{line.description}</TableCell>
-                              </TableRow>
-                            ) : (
-                              <TableRow key={line.id ?? `${line.sort_order}-${line.description}`} className="border-slate-200">
-                                <TableCell className="py-2 text-xs font-semibold text-slate-500">{previewLines.slice(0, index + 1).filter((candidate) => (candidate.line_type ?? "ITEM") === "ITEM").length}</TableCell>
-                                <TableCell className="py-2 text-sm font-semibold leading-5 text-slate-950">{line.description || "-"}</TableCell>
-                                <TableCell className="py-2 text-right text-sm text-slate-700">{line.quantity ?? "-"}</TableCell>
-                                <TableCell className="py-2 text-sm text-slate-700">{line.unit || "-"}</TableCell>
-                                {showLinePrices ? <TableCell className="py-2 text-right text-sm text-slate-700">{formatMoney(line.unit_price ?? 0, previewDocument.currency)}</TableCell> : null}
-                                {showLinePrices ? <TableCell className="py-2 text-right text-sm font-black text-slate-950">{formatMoney(line.line_total ?? 0, previewDocument.currency)}</TableCell> : null}
-                              </TableRow>
-                            ))
-                          ) : (
-                            <TableRow>
-                              <TableCell colSpan={showLinePrices ? 6 : 4} className="py-6 text-center text-sm text-slate-500">Sin trabajos cargados</TableCell>
+                    <Table tableId="service-preview-lines" pattern="preview" role="table"
+                      scrollContainerClassName="rounded-md border border-border" className="table-fixed text-sm max-xl:block">
+                      <TableHeader role="rowgroup" className="max-xl:sr-only">
+                        <TableRow role="row">
+                          <TableHead className="w-12">#</TableHead>
+                          <TableHead>Descripción</TableHead>
+                          <TableHead className="w-20 text-right">Cant.</TableHead>
+                          <TableHead className="w-20">Unidad</TableHead>
+                          {showLinePrices ? <TableHead className="w-28 text-right">P. unit.</TableHead> : null}
+                          {showLinePrices ? <TableHead className="w-28 text-right">Importe</TableHead> : null}
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody role="rowgroup" className="max-xl:block">
+                        {previewLines.length > 0 ? (
+                          previewLines.map((line, index) => (line.line_type ?? "ITEM") !== "ITEM" ? (
+                            <TableRow role="row" key={line.id ?? `${line.sort_order}-${line.description}`} className="max-xl:grid max-xl:grid-cols-2 max-xl:p-3">
+                              <TableCell role="cell" aria-hidden="true" className="py-1 max-xl:hidden" />
+                              <TableCell role="cell" colSpan={showLinePrices ? 5 : 3} className={`min-w-0 break-words max-xl:col-span-2 max-xl:h-auto max-xl:p-0 ${(line.line_type ?? "ITEM") === "TITLE" ? "py-1.5 text-sm text-foreground" : "py-1 text-xs text-muted-foreground"} ${line.is_bold ? "font-bold" : "font-normal"} ${line.is_underlined ? "underline underline-offset-2" : ""}`}>{line.description}</TableCell>
                             </TableRow>
-                          )}
-                        </TableBody>
-                      </Table>
-                    </div>
+                          ) : (
+                            <TableRow role="row" key={line.id ?? `${line.sort_order}-${line.description}`} className="max-xl:grid max-xl:grid-cols-2 max-xl:gap-x-3 max-xl:gap-y-2 max-xl:p-3">
+                              <TableCell role="cell" className="text-xs font-semibold text-muted-foreground max-xl:col-span-2 max-xl:h-auto max-xl:p-0 max-xl:before:content-['#_']">{previewLines.slice(0, index + 1).filter((candidate) => (candidate.line_type ?? "ITEM") === "ITEM").length}</TableCell>
+                              <TableCell role="cell" className="min-w-0 break-words text-sm font-semibold leading-5 text-foreground max-xl:col-span-2 max-xl:h-auto max-xl:p-0">{line.description || "-"}</TableCell>
+                              <TableCell role="cell" data-label="Cantidad" className="text-right font-medium tabular-nums max-xl:h-auto max-xl:p-0 max-xl:text-left max-xl:before:block max-xl:before:text-xs max-xl:before:font-normal max-xl:before:text-muted-foreground max-xl:before:content-[attr(data-label)]">{line.quantity ?? "-"}</TableCell>
+                              <TableCell role="cell" data-label="Unidad" className="text-muted-foreground max-xl:h-auto max-xl:p-0 max-xl:before:block max-xl:before:text-xs max-xl:before:content-[attr(data-label)]">{line.unit || "-"}</TableCell>
+                              {showLinePrices ? <TableCell role="cell" data-label="Precio unitario" className="break-words text-right tabular-nums max-xl:h-auto max-xl:p-0 max-xl:text-left max-xl:before:block max-xl:before:text-xs max-xl:before:text-muted-foreground max-xl:before:content-[attr(data-label)]">{formatMoney(line.unit_price ?? 0, previewDocument.currency)}</TableCell> : null}
+                              {showLinePrices ? <TableCell role="cell" data-label="Importe final" className="break-words text-right font-semibold tabular-nums text-foreground max-xl:h-auto max-xl:p-0 max-xl:before:block max-xl:before:text-xs max-xl:before:font-normal max-xl:before:text-muted-foreground max-xl:before:content-[attr(data-label)]">{formatMoney(line.line_total ?? 0, previewDocument.currency)}</TableCell> : null}
+                            </TableRow>
+                          ))
+                        ) : (
+                          <TableRow role="row" className="max-xl:block">
+                            <TableCell role="cell" colSpan={showLinePrices ? 6 : 4} className="py-8 text-center text-muted-foreground max-xl:block">Sin trabajos cargados</TableCell>
+                          </TableRow>
+                        )}
+                      </TableBody>
+                    </Table>
                   </section>
 
                   <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_280px]">

@@ -1,3 +1,5 @@
+import { RowActionButton } from "@/components/common/RowActions";
+import { TableEmptyState } from "@/components/common/TableEmptyState";
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2, Search, Plus, Power, Trash2 } from "lucide-react";
@@ -469,22 +471,18 @@ export default function CombosPage() {
             </div>
 
               <div className="overflow-x-auto rounded-lg border bg-background">
-                <Table className="min-w-[640px]">
+                <Table tableId="combo-editor-lines" pattern="editor">
               <TableHeader>
                 <TableRow>
                   <TableHead>Producto</TableHead>
                   <TableHead className="w-32">Cantidad</TableHead>
                   <TableHead className="w-20">Unidad</TableHead>
-                  <TableHead className="text-right">Quitar</TableHead>
+                  <TableHead className="text-right">Acciones</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {form.lines.length === 0 ? (
-                  <TableRow>
-                    <TableCell colSpan={4} className="py-8 text-center text-muted-foreground">
-                      Todavia no agregaste productos al combo.
-                    </TableCell>
-                  </TableRow>
+                  <TableEmptyState colSpan={4} title="Todavía no agregaste productos al combo" />
                 ) : form.lines.map((line, index) => {
                   const item = itemsById.get(line.item_id);
                   return (
@@ -505,7 +503,7 @@ export default function CombosPage() {
                       </TableCell>
                       <TableCell className="py-3 align-middle">
                         <Input
-                          className="h-9 w-24"
+                          className="h-11 w-24 md:h-10"
                           type="number"
                           min={0.001}
                           step="any"
@@ -515,9 +513,9 @@ export default function CombosPage() {
                       </TableCell>
                       <TableCell className="py-3 text-sm align-middle">{item?.unit || "-"}</TableCell>
                       <TableCell className="py-3 text-right align-middle">
-                        <Button type="button" variant="ghost" size="icon" onClick={() => removeLine(index)} title="Eliminar linea">
+                        <RowActionButton tone="danger" label={`Quitar producto ${index + 1}`} onClick={() => removeLine(index)}>
                           <Trash2 className="h-4 w-4" />
-                        </Button>
+                        </RowActionButton>
                       </TableCell>
                     </TableRow>
                   );

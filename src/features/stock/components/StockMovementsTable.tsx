@@ -50,7 +50,7 @@ export function StockMovementsTable({
     },
     {
       id: "item",
-      header: () => "Item",
+      header: () => "Ítem",
       cell: ({ row }) => (
         <PrimaryCell title={row.original.items
               ? buildItemDisplayName({
@@ -73,7 +73,7 @@ export function StockMovementsTable({
       accessorKey: "quantity",
       header: () => <div className="text-right">Cantidad</div>,
       cell: ({ row }) => (
-        <div className="text-right font-mono">
+        <div className="whitespace-nowrap text-right font-semibold tabular-nums">
           {formatQuantity(row.original.quantity, row.original.items?.unit ?? null)}
         </div>
       ),
@@ -86,7 +86,7 @@ export function StockMovementsTable({
   ], [formatQuantity, typeIcon, typeLabel]);
 
   return (
-    <DataTable
+    <DataTable tableId="stock-movements" pattern="ledger"
       columns={columns}
       data={movements}
       isLoading={isLoading}

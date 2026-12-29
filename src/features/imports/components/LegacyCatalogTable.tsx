@@ -39,7 +39,7 @@ export function LegacyCatalogTable({
     },
     {
       accessorKey: "articulo",
-      header: () => "Articulo",
+      header: () => "Artículo",
       cell: ({ row }) => <PrimaryCell title={row.original.articulo} metadata={`Codigo ${row.original.codigo || "sin codigo"}`} />,
     },
     {
@@ -53,5 +53,5 @@ export function LegacyCatalogTable({
     },
   ], [onSelectionChange, selectedIds]);
 
-  return <DataTable columns={columns} data={rows} emptyMessage="Sin filas para mostrar" />;
+  return <DataTable tableId="legacy-catalog-preview" pattern="import" columns={columns} data={rows} emptyMessage="Sin filas para mostrar" />;
 }

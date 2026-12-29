@@ -143,7 +143,7 @@ describe("ServiceDocumentsPage", () => {
     expect(screen.getAllByTitle("Guardar PDF").length).toBeGreaterThan(0);
     expect(screen.queryByTitle("Compartir")).not.toBeInTheDocument();
     expect(screen.getAllByTitle("Imprimir").length).toBeGreaterThan(0);
-    fireEvent.click(screen.getAllByTitle("Mas acciones")[0]);
+    fireEvent.click(screen.getAllByTitle("Más acciones")[0]);
     expect(screen.getByRole("button", { name: "Compartir" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Enviar al cliente" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Anular" })).not.toBeInTheDocument();
@@ -201,7 +201,7 @@ describe("ServiceDocumentsPage", () => {
 
     renderPage();
 
-    fireEvent.click(screen.getAllByTitle("Mas acciones")[0]);
+    fireEvent.click(screen.getAllByTitle("Más acciones")[0]);
     fireEvent.click(screen.getByRole("button", { name: "Aprobar" }));
 
     expect(screen.getByRole("alertdialog")).toBeInTheDocument();

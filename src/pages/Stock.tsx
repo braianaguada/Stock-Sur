@@ -374,7 +374,7 @@ export default function StockPage() {
                 healthLabel={healthLabel}
                 demandProfileLabel={demandProfileLabel}
               />
-            </Card>
+
             <DataTablePagination
               page={stockPagination.page}
               totalPages={stockPagination.totalPages}
@@ -390,6 +390,7 @@ export default function StockPage() {
               }}
               itemLabel="productos"
             />
+        </Card>
           </TabsContent>
 
           <TabsContent value="movements" className="space-y-5 pt-1">
@@ -416,7 +417,7 @@ export default function StockPage() {
                 typeIcon={typeIcon}
                 typeLabel={typeLabel}
               />
-            </Card>
+
             <DataTablePagination
               page={movementsPagination.page}
               totalPages={movementsPagination.totalPages}
@@ -432,6 +433,7 @@ export default function StockPage() {
               }}
               itemLabel="movimientos"
             />
+        </Card>
           </TabsContent>
         </Tabs>
       </PageContainer>

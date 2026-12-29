@@ -3,6 +3,9 @@ import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { ConfirmDeleteDialog } from "@/components/common/ConfirmDeleteDialog";
+import { AmountDisplay, PrimaryCell } from "@/components/common/VisualSystem";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { TableEmptyState } from "@/components/common/TableEmptyState";
 import { useUxAnalytics } from "./context";
 import { readUxSummary, writeUxState } from "./api";
 import { summarizeUxRows } from "./summary";
@@ -95,28 +98,49 @@ export function UxAnalyticsPanel({ companyId }: { companyId: string }) {
                   </div>
                   <div className="space-y-2">
                     <h3 className="font-semibold">Controles más utilizados</h3>
-                    {!facts.clicks.length ? <p className="text-xs text-muted-foreground">Aún sin interacciones registradas.</p> :
-                      <table className="w-full text-sm"><thead><tr className="border-b"><th scope="col" className="text-left">Control</th><th scope="col" className="text-right">Usos</th></tr></thead><tbody>
-                        {facts.clicks.map(([control, count]) => <tr className="border-b" key={control}><td className="py-1">{uxControlLabel(control)}</td><td className="text-right">{count}</td></tr>)}
-                      </tbody></table>}
+                    <div className="min-w-0 rounded-lg border border-border/70">
+                    <Table tableId="ux-controls" pattern="ledger" keyboardScroll>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead scope="col">Control</TableHead>
+                          <TableHead scope="col" className="text-right">Usos</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {facts.clicks.length === 0 ? <TableEmptyState colSpan={2} title="Aún sin interacciones registradas." /> : facts.clicks.map(([control, count]) => (
+                          <TableRow key={control}>
+                            <TableCell><PrimaryCell title={uxControlLabel(control)} /></TableCell>
+                            <TableCell className="text-right"><AmountDisplay value={count.toLocaleString("es-AR")} format="plain" size="sm" /></TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                    </div>
                   </div>
                 </div>
-                <div className="overflow-x-auto">
+                <div className="min-w-0 space-y-2">
                   <h3 className="font-semibold">Intentos de guardado / operación</h3>
                   <p className="mb-2 text-xs text-muted-foreground">Resultados de mutaciones instrumentadas. Un borrador guardado no prueba una emisión posterior. Los intentos sin resolución registrada no se clasifican como fracaso ni abandono.</p>
-                  <table className="hidden w-full text-sm sm:table"><thead><tr className="border-b"><th scope="col" className="text-left">Flujo</th>{["Inicios","Resueltos","Errores"].map((label) => <th scope="col" className="text-right" key={label}>{label}</th>)}</tr></thead><tbody>
-                    {facts.outcomes.map(([control, count]) => <tr className="border-b" key={control}><td className="py-1">{uxControlLabel(control)}</td><td className="text-right">{count.start}</td><td className="text-right">{count.success}</td><td className="text-right">{count.error}</td></tr>)}
-                  </tbody></table>
-                  <div className="space-y-2 sm:hidden">{facts.outcomes.map(([control, count]) => (
-                    <div className="rounded-md border p-2 text-sm" key={control}>
-                      <p className="font-semibold">{uxControlLabel(control)}</p>
-                      <dl className="mt-1 grid grid-cols-3 gap-1">
-                        <div><dt className="text-xs text-muted-foreground">Inicios</dt><dd>{count.start}</dd></div>
-                        <div><dt className="text-xs text-muted-foreground">Resueltos</dt><dd>{count.success}</dd></div>
-                        <div><dt className="text-xs text-muted-foreground">Errores</dt><dd>{count.error}</dd></div>
-                      </dl>
-                    </div>
-                  ))}</div>
+                  <div className="min-w-0 rounded-lg border border-border/70">
+                  <Table tableId="ux-mutations" pattern="ledger" keyboardScroll className="min-w-[420px]">
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead scope="col">Flujo</TableHead>
+                        {["Inicios", "Resueltos", "Errores"].map((label) => <TableHead scope="col" className="text-right" key={label}>{label}</TableHead>)}
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {facts.outcomes.length === 0 ? <TableEmptyState colSpan={4} title="Aún sin resultados registrados." /> : facts.outcomes.map(([control, count]) => (
+                        <TableRow key={control}>
+                          <TableCell><PrimaryCell title={uxControlLabel(control)} /></TableCell>
+                          {[count.start, count.success, count.error].map((total, index) => (
+                            <TableCell className="text-right" key={index}><AmountDisplay value={total.toLocaleString("es-AR")} format="plain" size="sm" /></TableCell>
+                          ))}
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                  </div>
                 </div>
               </>
             )}

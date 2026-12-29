@@ -2,10 +2,15 @@ import * as React from "react";
 
 import { cn } from "@/lib/utils";
 
-const Table = React.forwardRef<HTMLTableElement, React.HTMLAttributes<HTMLTableElement> & { scrollContainerClassName?: string; keyboardScroll?: boolean }>(
-  ({ className, scrollContainerClassName, keyboardScroll, ...props }, ref) => (
-    <div className={cn("relative min-w-0 w-full max-w-full overflow-auto overscroll-x-contain", keyboardScroll && "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring", scrollContainerClassName)} tabIndex={keyboardScroll ? 0 : undefined} aria-label={keyboardScroll ? "Tabla desplazable" : undefined} role={keyboardScroll ? "region" : undefined}>
-      <table ref={ref} className={cn("w-full caption-bottom text-[13px]", className)} {...props} />
+export type TablePattern = "list" | "ledger" | "editor" | "import" | "preview";
+
+type TableProps = React.HTMLAttributes<HTMLTableElement> & {
+  tableId?: string; pattern?: TablePattern; scrollContainerClassName?: string; keyboardScroll?: boolean;
+};
+const Table = React.forwardRef<HTMLTableElement, TableProps>(
+  ({ className, tableId, pattern = "list", scrollContainerClassName, keyboardScroll = true, ...props }, ref) => (
+    <div className={cn("table-scroll-surface relative min-w-0 w-full max-w-full overflow-auto overscroll-x-contain rounded-md", keyboardScroll && "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring", scrollContainerClassName)} tabIndex={keyboardScroll ? 0 : undefined} aria-labelledby={keyboardScroll ? props["aria-labelledby"] : undefined} aria-label={keyboardScroll && !props["aria-labelledby"] ? "Tabla desplazable" : undefined} role={keyboardScroll ? "region" : undefined}>
+      <table ref={ref} data-table-id={tableId} data-table-pattern={pattern} className={cn("stock-ui-table w-full caption-bottom text-[13px]", className)} {...props} />
     </div>
   ),
 );
@@ -47,6 +52,7 @@ const TableHead = React.forwardRef<HTMLTableCellElement, React.ThHTMLAttributes<
   ({ className, ...props }, ref) => (
     <th
       ref={ref}
+      scope="col"
       className={cn(
         "h-[var(--table-head-height)] px-3 text-left align-middle text-xs font-semibold leading-4 text-muted-foreground [&:has([role=checkbox])]:pr-0",
         className,

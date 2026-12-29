@@ -33,24 +33,23 @@ export function CustomersDataTable({
       cell: ({ row }) => (
         <PrimaryCell
           title={row.original.name}
-          metadata={row.original.email ?? row.original.phone ?? undefined}
         />
       ),
     },
     {
       accessorKey: "cuit",
       header: () => "CUIT",
-      cell: ({ row }) => row.original.cuit ?? "-",
+      cell: ({ row }) => <span className="font-mono tabular-nums whitespace-nowrap">{row.original.cuit ?? "—"}</span>,
     },
     {
       accessorKey: "email",
-      header: () => "Email",
-      cell: ({ row }) => row.original.email ?? "-",
+      header: () => "Correo",
+      cell: ({ row }) => row.original.email ?? "—",
     },
     {
       accessorKey: "phone",
-      header: () => "Telefono",
-      cell: ({ row }) => row.original.phone ?? "-",
+      header: () => "Teléfono",
+      cell: ({ row }) => row.original.phone ?? "—",
     },
     {
       accessorKey: "account_due_days",
@@ -74,11 +73,10 @@ export function CustomersDataTable({
       header: () => "Factura A",
       cell: ({ row }) => {
         const readiness = canUseCustomerForInvoiceA(row.original, row.original.fiscal_profile);
-        return (
-          <StatusBadge tone={readiness.allowed ? "success" : "warning"}>
-            {readiness.allowed ? "Listo" : row.original.fiscal_profile?.validation_status ?? "Pendiente"}
-          </StatusBadge>
-        );
+        const validation = row.original.fiscal_profile?.validation_status;
+        return <StatusBadge tone={row.original.is_occasional ? "muted" : readiness.allowed ? "success" : validation === "ERROR" ? "danger" : "warning"}>
+          {row.original.is_occasional ? "No aplica" : readiness.allowed ? "Listo" : validation === "ERROR" ? "Error de validación" : validation === "VALIDATED_AUTO" ? "Revisar datos" : "Pendiente"}
+        </StatusBadge>;
       },
     },
     {
@@ -113,7 +111,7 @@ export function CustomersDataTable({
         </RowActions>
       ),
       meta: {
-        className: "w-[96px]",
+        className: "min-w-[136px] text-right",
         cellClassName: "text-right",
       },
     },
@@ -121,6 +119,9 @@ export function CustomersDataTable({
 
   return (
     <DataTable
+      tableId="customers-list" pattern="list"
+      mobile={{primary:"name",labels:{cuit:"CUIT",email:"Correo",phone:"Teléfono",account_due_days:"Vencimiento",is_occasional:"Tipo",fiscal:"Factura A"}}}
+      getRowId={(row) => row.id}
       columns={columns}
       data={customers}
       isLoading={isLoading}

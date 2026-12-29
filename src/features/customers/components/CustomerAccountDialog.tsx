@@ -1,13 +1,14 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import type { ColumnDef } from "@tanstack/react-table";
 import { Link } from "react-router-dom";
 import { AlertCircle, RefreshCw } from "lucide-react";
-import { CategoryBadge } from "@/components/common/VisualSystem";
+import { CategoryBadge, MoneyCell, PrimaryCell } from "@/components/common/VisualSystem";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { DataTable } from "@/components/data-table/DataTable";
 import { CustomerAccountCreditDialog } from "./CustomerAccountCreditDialog";
 import type { Customer } from "@/features/customers/types";
-import { useCustomerAccountData } from "@/features/customers/hooks/useCustomerAccountData";
+import { useCustomerAccountData, type CustomerAccountEntry } from "@/features/customers/hooks/useCustomerAccountData";
 import { customerAccountPath } from "@/features/customer-account/lib/routes";
 import { formatBusinessDate, formatDateTime } from "@/lib/formatters";
 
@@ -24,6 +25,13 @@ const money = new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS
 export function CustomerAccountDialog({ open, companyId, customer, onOpenChange, onToast }: Props) {
   const [openCredit, setOpenCredit] = useState(false);
   const { summary, entries, isLoading, error, refetch } = useCustomerAccountData(companyId, customer?.id);
+  const columns = useMemo<ColumnDef<CustomerAccountEntry, unknown>[]>(() => [
+    { accessorKey: "business_date", header: "Fecha", cell: ({ row }) => formatBusinessDate(row.original.business_date) },
+    { accessorKey: "entry_type", header: "Tipo", cell: ({ row }) => <CategoryBadge>{row.original.entry_type === "DEBIT" ? "Débito" : row.original.entry_type === "CREDIT" ? "Crédito" : row.original.entry_type}</CategoryBadge> },
+    { accessorKey: "origin_type", header: "Origen", cell: ({ row }) => row.original.origin_type === "DOCUMENT" ? "Documento" : row.original.origin_type === "CASH_SALE" ? "Caja" : row.original.origin_type === "MANUAL" ? "Manual" : row.original.origin_type },
+    { accessorKey: "description", header: "Descripción", cell: ({ row }) => <PrimaryCell title={row.original.description ?? "-"} /> },
+    { accessorKey: "amount", header: () => <div className="text-right">Importe</div>, cell: ({ row }) => <MoneyCell value={money.format(row.original.amount)} format="plain" /> },
+  ], []);
 
   return (
     <>
@@ -58,7 +66,7 @@ export function CustomerAccountDialog({ open, companyId, customer, onOpenChange,
             </div>
           </div>
 
-          <div className="flex justify-end gap-2">
+          <div className="flex flex-wrap justify-end gap-2 [&>button]:min-h-11 [&>a]:min-h-11 md:[&>button]:min-h-9 md:[&>a]:min-h-9">
             <Button asChild variant="outline" disabled={!customer || customer.is_occasional}>
               <Link to={customerAccountPath(customer?.id)}>Abrir estado de cuenta</Link>
             </Button>
@@ -71,41 +79,16 @@ export function CustomerAccountDialog({ open, companyId, customer, onOpenChange,
             </Button>
           </div>
 
-          <div className="max-h-[420px] overflow-auto rounded-lg border">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Fecha</TableHead>
-                  <TableHead>Tipo</TableHead>
-                  <TableHead>Origen</TableHead>
-                  <TableHead>Descripcion</TableHead>
-                  <TableHead className="text-right">Importe</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {error || isLoading ? <TableRow><TableCell colSpan={5} className="py-8 text-center">{error ? "No se pudieron cargar los movimientos. Refrescá para reintentar." : "Cargando movimientos…"}</TableCell></TableRow> : null}
-                {!error && !isLoading && entries.length === 0 ? (
-                  <TableRow>
-                    <TableCell colSpan={5} className="py-10 text-center text-muted-foreground">
-                      No hay movimientos para mostrar
-                    </TableCell>
-                  </TableRow>
-                ) : null}
-                {!error && !isLoading && entries.map((entry) => (
-                  <TableRow key={entry.id}>
-                    <TableCell>{formatBusinessDate(entry.business_date)}</TableCell>
-                    <TableCell>
-                      <CategoryBadge>
-                        {entry.entry_type}
-                      </CategoryBadge>
-                    </TableCell>
-                    <TableCell>{entry.origin_type}</TableCell>
-                    <TableCell>{entry.description ?? "-"}</TableCell>
-                    <TableCell className="text-right font-medium">{money.format(entry.amount)}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+          <div className="min-w-0 rounded-md border border-border">
+            <DataTable tableId="customer-account-detail" pattern="ledger"
+              columns={columns} data={entries} getRowId={(entry) => entry.id}
+              mobile={{ primary: "description", labels: { business_date: "Fecha", entry_type: "Tipo", origin_type: "Origen", amount: "Importe" } }}
+              isLoading={isLoading}
+              loadingMessage="Cargando movimientos…"
+              errorMessage={error ? "No se pudieron cargar los movimientos." : undefined}
+              onRetry={() => void refetch()}
+              emptyMessage="No hay movimientos para mostrar"
+            />
           </div>
         </DialogContent>
       </Dialog>

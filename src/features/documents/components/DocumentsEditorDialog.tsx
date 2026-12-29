@@ -772,7 +772,7 @@ export function DocumentsEditorDialog({
             ) : null}
           </div>
 
-          <div className="space-y-2">
+          <div data-table-id="documents-editor-lines" data-table-pattern="editor" data-table-layout="editable-grid" className="space-y-2">
             {lines.length > 0 ? <Button type="button" variant="outline" size="sm" aria-expanded={discountOpen} onClick={() => setDiscountOpen(!discountOpen)} className="min-h-11 sm:min-h-9"><Percent className="mr-2 h-4 w-4" /> Descuento general {discountOpen ? <ChevronUp className="ml-1 h-4 w-4" /> : <ChevronDown className="ml-1 h-4 w-4" />}</Button> : null}
             {lines.length > 0 && discountOpen ? (
               <div className="flex flex-col gap-2 rounded-lg border border-border/70 bg-background/80 px-3 py-2 lg:flex-row lg:items-center lg:justify-between">
@@ -815,12 +815,12 @@ export function DocumentsEditorDialog({
             {lines.length === 0 ? (
               <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-border/70 px-4 py-10 text-center text-sm text-muted-foreground bg-muted/10">
                 <Search className="h-8 w-8 mb-3 text-muted-foreground/30" />
-                Todavia no hay productos agregados.
+                Todavía no hay productos agregados.
                 <br />
-                {isBudget ? "Usá el buscador o agregá una línea manual." : "Usa el buscador para agregarlos."}
+                {isBudget ? "Usá el buscador o agregá una línea manual." : "Usá el buscador para agregarlos."}
               </div>
             ) : (
-              <div className="sticky top-0 z-20 hidden rounded-md border border-border bg-muted px-3 py-2 text-xs font-semibold text-muted-foreground xl:grid xl:grid-cols-[minmax(0,2.4fr)_84px_minmax(140px,1fr)_124px_minmax(120px,1fr)_44px] xl:gap-3">
+              <div className="stock-editor-grid-head sticky top-0 z-20 hidden rounded-md border border-border px-3 py-2 text-xs font-semibold text-muted-foreground xl:grid xl:grid-cols-[minmax(0,2.4fr)_84px_minmax(140px,1fr)_124px_minmax(120px,1fr)_44px] xl:gap-3">
                 <div>Producto</div>
                 <div>Cantidad</div>
                 <div>Modo de precio</div>
@@ -836,7 +836,7 @@ export function DocumentsEditorDialog({
               const lineTotal = manualCount > 0 ? quotedLineTotal(line) : line.quantity * line.unit_price;
 
               return (
-                <div key={`${line.item_id ?? "manual"}-${index}`} className="group rounded-lg border border-border/70 bg-background/80 px-3 py-2 hover:border-border transition-colors">
+                <div key={`${line.item_id ?? "manual"}-${index}`} className="stock-table-card group transition-colors hover:border-border">
                   <div className="grid grid-cols-2 gap-3 xl:grid-cols-[minmax(0,2.4fr)_84px_minmax(140px,1fr)_124px_minmax(120px,1fr)_44px] xl:items-center">
                     <div className="col-span-2 min-w-0 xl:col-span-1">
                       {isManualLine ? (

@@ -95,7 +95,7 @@ export function BasePricesTable({
     {
       accessorKey: "attributes",
       header: () => "Atributos",
-      cell: ({ row }) => <OverflowTooltip text={row.original.attributes} className="block truncate text-xs text-muted-foreground" />,
+      cell: ({ row }) => <OverflowTooltip text={row.original.attributes} className="block break-words text-xs text-muted-foreground" />,
       meta: {
         className: "w-[240px]",
       },
@@ -192,12 +192,11 @@ export function BasePricesTable({
 
   return (
     <>
-      <DataTable
+      <DataTable tableId="base-price-list" pattern="ledger"
         isLoading={isLoading} errorMessage={errorMessage} onRetry={onRetry}
           columns={columns}
           data={rows}
           emptyMessage="No hay productos para mostrar."
-          className="table-auto min-w-[1780px]"
           columnVisibility={columnVisibility}
           getRowId={(row) => row.item_id}
           density="compact"

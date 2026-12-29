@@ -33,5 +33,5 @@ export function ImportsPreviewTable({ rows }: ImportsPreviewTableProps) {
     },
   ], []);
 
-  return <DataTable columns={columns} data={rows} emptyMessage="Sin filas para previsualizar" />;
+  return <DataTable tableId="import-preview" pattern="import" columns={columns} data={rows} emptyMessage="Sin filas para previsualizar" />;
 }

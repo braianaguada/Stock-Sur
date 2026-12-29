@@ -10,6 +10,13 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 
+const singularLabels: Record<string, string> = {
+  registros: "registro", movimientos: "movimiento", cierres: "cierre", productos: "producto",
+  clientes: "cliente", documentos: "documento", ítems: "ítem", órdenes: "orden",
+  presupuestos: "presupuesto", egresos: "egreso", ingresos: "ingreso", alertas: "alerta",
+  proveedores: "proveedor", técnicos: "técnico",
+};
+
 type DataTablePaginationProps = {
   page: number;
   totalPages: number;
@@ -37,18 +44,18 @@ export function DataTablePagination({
 }: DataTablePaginationProps) {
   const pageSizeId = useId();
   return (
-    <div className="flex min-w-0 flex-col gap-2 border-t bg-card px-3 py-2 md:flex-row md:flex-wrap md:items-center md:justify-between">
+    <div className="flex min-w-0 flex-col gap-2 rounded-b-md border-t bg-card px-2 py-2 sm:px-3 md:flex-row md:flex-wrap md:items-center md:justify-between">
       <p className="text-xs tabular-nums text-muted-foreground" role="status">
-        {rangeEnd < rangeStart || totalItems === 0 ? `0 ${itemLabel} visibles` : `${rangeStart}–${rangeEnd} de ${totalItems} ${itemLabel}`}
+        {rangeEnd < rangeStart || totalItems === 0 ? `0 ${itemLabel} visibles` : `${rangeStart}–${rangeEnd} de ${totalItems} ${totalItems === 1 ? singularLabels[itemLabel] ?? itemLabel : itemLabel}`}
       </p>
-      <div className="flex flex-wrap items-center justify-between gap-2 sm:justify-end">
+      <div className="flex flex-wrap items-center justify-between gap-1 sm:gap-2 sm:justify-end">
         {pageSize !== undefined && pageSizeOptions && onPageSizeChange ? (
           <div className="flex items-center gap-2">
-            <Label htmlFor={pageSizeId} className="text-sm text-muted-foreground">
+            <Label htmlFor={pageSizeId} className="whitespace-nowrap text-xs text-muted-foreground">
               Por página
             </Label>
             <Select value={String(pageSize)} onValueChange={(value) => onPageSizeChange(Number(value))}>
-              <SelectTrigger id={pageSizeId} className="h-11 w-[80px] md:h-9">
+              <SelectTrigger id={pageSizeId} className="h-11 w-[64px] md:h-9 md:w-[80px]">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -73,7 +80,7 @@ export function DataTablePagination({
           >
             <ChevronLeft className="h-4 w-4" />
           </Button>
-          <span className="min-w-[5rem] text-center text-xs tabular-nums text-muted-foreground">
+          <span className="min-w-[3.75rem] text-center text-xs tabular-nums text-muted-foreground">
             Página {page} de {totalPages}
           </span>
           <Button

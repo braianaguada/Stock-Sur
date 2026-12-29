@@ -1,3 +1,5 @@
+import { Table, TableHeader, TableBody, TableHead, TableRow, TableCell } from "@/components/ui/table";
+import { TableEmptyState } from "@/components/common/TableEmptyState";
 import { parsePriceDraft } from "@/features/price-lists/utils";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { VisibilityState } from "@tanstack/react-table";
@@ -287,7 +289,7 @@ export function PriceListDetailDialog({
                     onEditProductOverride={openOverrideDialog}
                   />
                 </div>
-                <div className="shrink-0 border-t bg-background p-3">
+                <div className="shrink-0">
                   <DataTablePagination
                     page={detailPage}
                     totalPages={detailTotalPages}
@@ -361,39 +363,18 @@ export function PriceListDetailDialog({
             </TabsContent>
 
             <TabsContent ref={historyTabRef} value="history" className="mt-4 min-h-0 flex-1 overflow-auto">
-              {selectedListHistory.length === 0 ? (
-                <Card>
-                  <CardContent className="py-8 text-center text-muted-foreground">
-                    Todavia no hay historial para esta lista.
-                  </CardContent>
-                </Card>
-              ) : (
-                <div className="overflow-hidden rounded-xl border border-border/60 bg-card/65 shadow-[var(--shadow-xs)]">
-                  <div className="hidden grid-cols-[minmax(0,1.4fr)_160px_180px] items-center gap-4 border-b border-border/60 bg-[hsl(var(--panel))]/45 px-4 py-2 text-[11px] font-medium uppercase tracking-[0.18em] text-muted-foreground md:grid">
-                    <span>Evento</span>
-                    <span className="text-right">Productos</span>
-                    <span className="text-right">Fecha y usuario</span>
-                  </div>
-                  <div className="divide-y divide-border/60">
-                    {selectedListHistory.map((row) => (
-                      <div key={row.id} className="grid gap-2 px-4 py-3 md:grid-cols-[minmax(0,1.4fr)_160px_180px] md:items-center md:gap-4">
-                        <div className="min-w-0">
-                          <p className="text-sm font-medium leading-none">
-                            {row.event_type === "LIST_CREATED" ? "Lista creada" : row.event_type === "RECALCULATED" ? "Lista recalculada" : "Configuracion actualizada"}
-                          </p>
-                        </div>
-                        <div className="text-sm text-muted-foreground md:text-right">
-                          {row.affected_items_count} productos afectados
-                        </div>
-                        <div className="text-sm text-muted-foreground md:text-right">
-                          <p>{formatDateTime(row.created_at)}</p>
-                          <p className="text-xs">{renderUserName(row.created_by)}</p>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
+              <div className="rounded-md border min-w-0">
+                <Table tableId="price-list-history" pattern="ledger" data-density="compact">
+                  <TableHeader><TableRow><TableHead>Evento</TableHead><TableHead className="text-right">Productos afectados</TableHead><TableHead>Fecha y usuario</TableHead></TableRow></TableHeader>
+                  <TableBody>{selectedListHistory.length === 0 ? <TableEmptyState colSpan={3} title="Todavía no hay historial para esta lista"/> : selectedListHistory.map((row) => (
+                    <TableRow key={row.id}>
+                      <TableCell className="font-semibold">{row.event_type === "LIST_CREATED" ? "Lista creada" : row.event_type === "RECALCULATED" ? "Lista recalculada" : "Configuración actualizada"}</TableCell>
+                      <TableCell className="text-right tabular-nums">{row.affected_items_count}</TableCell>
+                      <TableCell><p>{formatDateTime(row.created_at)}</p><p className="text-xs text-muted-foreground">{renderUserName(row.created_by)}</p></TableCell>
+                    </TableRow>
+                  ))}</TableBody>
+                </Table>
+              </div>
             </TabsContent>
           </Tabs>
         ) : null}

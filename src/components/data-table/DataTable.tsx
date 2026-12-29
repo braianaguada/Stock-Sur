@@ -1,3 +1,5 @@
+import { useSyncExternalStore } from "react";
+import { DataState } from "@/components/common/DataState";
 import {
   flexRender,
   getCoreRowModel,
@@ -14,11 +16,21 @@ import {
   TableHead,
   TableHeader,
   TableRow,
+  type TablePattern,
 } from "@/components/ui/table";
 import { TableEmptyState } from "@/components/common/TableEmptyState";
 import { cn } from "@/lib/utils";
 
+type MobileTable = { primary: string; labels: Record<string, string>; wide?: string[] };
+const mobileMedia = "(max-width: 767px)";
+function subscribeMobile(callback: () => void) { const media = typeof matchMedia === "function" ? matchMedia(mobileMedia) : null; media?.addEventListener("change", callback); return () => media?.removeEventListener("change", callback); }
+function isMobileTable() { return typeof matchMedia === "function" && matchMedia(mobileMedia).matches; }
+
 type DataTableProps<TData> = {
+  tableId?: string;
+  pattern?: TablePattern;
+  /** Explicit card rendering for short operational lists. Every visible column is shown. */
+  mobile?: MobileTable;
   columns: ColumnDef<TData, unknown>[];
   data: TData[];
   emptyMessage: string;
@@ -41,6 +53,9 @@ type DataTableProps<TData> = {
 };
 
 export function DataTable<TData>({
+  tableId,
+  pattern = "list",
+  mobile,
   columns,
   data,
   emptyMessage,
@@ -61,6 +76,7 @@ export function DataTable<TData>({
   density = "comfortable",
   stickyHeader = true,
 }: DataTableProps<TData>) {
+  const useCards = useSyncExternalStore(subscribeMobile, isMobileTable, () => false) && Boolean(mobile);
   const table = useReactTable({
     data,
     columns,
@@ -86,8 +102,26 @@ export function DataTable<TData>({
       ? Math.min(reserveEmptyRows, 2)
       : 0;
 
+  if (useCards && mobile) {
+    return <div data-table-id={tableId} data-table-pattern={pattern} data-table-layout="cards" className="stock-table-cards" aria-busy={isLoading || undefined}>
+      {errorMessage ? <DataState variant="error" title={errorMessage} actionLabel={onRetry ? "Reintentar" : undefined} onAction={onRetry} /> : isLoading ? <DataState variant="loading" title={loadingMessage} /> : rows.length === 0 ? <DataState variant="empty" title={emptyMessage} actionLabel={emptyActionLabel} onAction={onEmptyAction} /> : rows.map(row => {
+        const cells = row.getVisibleCells();
+        const primary = cells.find(cell => cell.column.id === mobile.primary);
+        const actions = cells.filter(cell => cell.column.id === "actions");
+        const others = cells.filter(cell => cell !== primary && cell.column.id !== "actions");
+        return <article key={row.id} className={cn("stock-table-card", typeof rowClassName === "function" ? rowClassName(row.original) : rowClassName)}>
+          {primary ? <div className="stock-table-card-primary">{flexRender(primary.column.columnDef.cell, primary.getContext())}</div> : null}
+          {others.length ? <dl className="stock-table-card-fields">{others.map(cell => <div key={cell.id} className={cn("stock-table-card-field", mobile.wide?.includes(cell.column.id) && "col-span-2")}><dt>{mobile.labels[cell.column.id] ?? (typeof cell.column.columnDef.header === "string" ? cell.column.columnDef.header : cell.column.id)}</dt><dd>{flexRender(cell.column.columnDef.cell, cell.getContext())}</dd></div>)}</dl> : null}
+          {actions.length ? <div className="stock-table-card-actions" aria-label="Acciones">{actions.map(cell => <div key={cell.id}>{flexRender(cell.column.columnDef.cell, cell.getContext())}</div>)}</div> : null}
+        </article>;
+      })}
+    </div>;
+  }
+
   return (
     <Table
+      tableId={tableId}
+      pattern={pattern}
       data-density={density}
       aria-busy={isLoading || undefined}
       keyboardScroll
@@ -102,7 +136,7 @@ export function DataTable<TData>({
         {table.getHeaderGroups().map((headerGroup) => (
           <TableRow key={headerGroup.id}>
             {headerGroup.headers.map((header) => (
-              <TableHead key={header.id} scope="col" aria-sort={header.column.getIsSorted() === "asc" ? "ascending" : header.column.getIsSorted() === "desc" ? "descending" : undefined} className={cn(header.column.columnDef.meta?.className, header.column.id === "actions" && "xl:sticky xl:right-0 xl:z-10 xl:bg-[hsl(var(--panel))]")}>
+              <TableHead key={header.id} scope="col" aria-sort={header.column.getIsSorted() === "asc" ? "ascending" : header.column.getIsSorted() === "desc" ? "descending" : undefined} data-table-actions={header.column.id === "actions" || undefined} className={cn(header.column.columnDef.meta?.className, header.column.id === "actions" && "text-right xl:sticky xl:right-0 xl:z-10 xl:bg-[hsl(var(--panel))]")}>
                 {header.isPlaceholder
                   ? null
                   : flexRender(header.column.columnDef.header, header.getContext())}
@@ -129,7 +163,7 @@ export function DataTable<TData>({
             {row.getVisibleCells().map((cell) => (
               <TableCell
                 key={cell.id}
-                className={cn(cell.column.columnDef.meta?.cellClassName, cellClassName, cell.column.id === "actions" && "xl:sticky xl:right-0 xl:z-10 xl:bg-card")}
+                data-table-actions={cell.column.id === "actions" || undefined} className={cn(cell.column.columnDef.meta?.cellClassName, cellClassName, cell.column.id === "actions" && "text-right xl:sticky xl:right-0 xl:z-10 xl:bg-card")}
               >
                 {flexRender(cell.column.columnDef.cell, cell.getContext())}
               </TableCell>
