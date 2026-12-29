@@ -5,6 +5,7 @@ import { formatBusinessDate, formatDateTime } from "@/lib/formatters";
 import { DOC_LABEL, INTERNAL_REMITO_LABEL, STATUS_LABEL } from "./constants";
 import type { DocLineRow, DocRow } from "./types";
 import { formatNumber, resolveDocumentRecipient } from "./utils";
+import { documentHasVat, documentShowsPrices, type DocumentVatDisplay } from "./lib/presentation";
 
 type PrintableLine = Pick<
   DocLineRow,
@@ -16,6 +17,7 @@ type BuildDocumentPrintHtmlParams = {
   lines: PrintableLine[];
   companySettings: CompanySettings;
   technicianName?: string | null;
+  vatDisplay?: DocumentVatDisplay;
 };
 
 const moneyFormatter = new Intl.NumberFormat("es-AR", {
@@ -70,6 +72,7 @@ export function buildDocumentPrintHtml({
   lines,
   companySettings,
   technicianName,
+  vatDisplay = "detailed",
 }: BuildDocumentPrintHtmlParams) {
   const documentTypeLabel = DOC_LABEL[document.doc_type];
   const hasDocumentNumber = document.document_number !== null && document.document_number !== undefined;
@@ -81,12 +84,11 @@ export function buildDocumentPrintHtml({
   const documentKindClass = document.doc_type === "PRESUPUESTO" ? "is-budget" : "is-remito";
   const legalName = companySettings.legal_name ?? companySettings.app_name;
   const title = `${documentTypeLabel} ${documentNumber}`;
-  const showPrices = document.doc_type !== "REMITO" || Number(document.total) !== 0
-    || lines.some((line) => Number(line.unit_price) !== 0 || Number(line.line_total) !== 0);
-  const vat = showPrices && document.doc_type !== "REMITO_DEVOLUCION" && Number(document.tax_total) > 0
+  const showPrices = documentShowsPrices(document, lines);
+  const hasVat = vatDisplay === "detailed" && documentHasVat(document);
+  const vat = showPrices && hasVat
     ? buildPrintVat(lines.map((line) => Number(line.line_total)), document, 21, "gross")
     : null;
-  const hasVat = document.doc_type !== "REMITO_DEVOLUCION" && Number(document.tax_total) > 0;
   const totalLabel = document.doc_type === "PRESUPUESTO" ? "Total presupuesto"
     : document.doc_type === "REMITO" ? "Total valorizado" : "Total documento";
   const sourceLabel =

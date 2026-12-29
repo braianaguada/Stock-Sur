@@ -48,6 +48,8 @@ import { buildDocumentLineFromItem } from "@/features/documents/lib/buildDocumen
 import { mergeComboDocumentLines } from "@/features/documents/lib/mergeComboDocumentLines";
 import { DUPLICATE_DOCUMENT_CONFIRMATION } from "@/features/documents/lib/duplicate";
 import { buildDocumentPrintHtml } from "@/features/documents/print";
+import { documentHasVat, readDocumentVatDisplay, writeDocumentVatDisplay, type DocumentVatDisplay } from "@/features/documents/lib/presentation";
+import { DocumentVatDisplayButton } from "@/features/documents/components/DocumentVatDisplayButton";
 import { buildDocumentShareMessage, buildPublicDocumentUrl, type ShareableDocument } from "@/features/documents/share";
 import { createDocumentShareLink, prepareIssuedBudgetShare } from "@/features/documents/lib/prepareIssuedBudgetShare";
 import type {
@@ -160,6 +162,12 @@ export default function DocumentsPage() {
   const [shareLink, setShareLink] = useState<DocumentShareLink | null>(null);
   const [shareMessageText, setShareMessageText] = useState("");
   const [shareLinkLoading, setShareLinkLoading] = useState(false);
+  const [, setVatDisplayRevision] = useState(0);
+  const getVatDisplay = (documentId: string) => readDocumentVatDisplay(currentCompany?.id, documentId);
+  const changeVatDisplay = (documentId: string, value: DocumentVatDisplay) => {
+    writeDocumentVatDisplay(currentCompany?.id, documentId, value);
+    setVatDisplayRevision((revision) => revision + 1);
+  };
   const [editingDocId, setEditingDocId] = useState<string | null>(null);
   const [documentsPage, setDocumentsPage] = useState(1);
   const [documentsPageSize, setDocumentsPageSize] = useState<(typeof PAGE_SIZE_OPTIONS)[number]>(10);
@@ -690,6 +698,7 @@ export default function DocumentsPage() {
         >,
         companySettings,
         technicianName,
+        vatDisplay: getVatDisplay(document.id),
       }),
     );
   };
@@ -730,6 +739,7 @@ export default function DocumentsPage() {
         lines: (lineRows ?? []) as Array<Pick<DocLineRow, "line_order" | "sku_snapshot" | "description" | "quantity" | "unit" | "unit_price" | "line_total">>,
         companySettings,
         technicianName,
+        vatDisplay: getVatDisplay(document.id),
       });
       const saved = await savePrintHtmlAsPdf({ html, fileName, proof: { mode: "authenticated", kind: "document", documentId: document.id }, target });
       onPdfSaved(saved);
@@ -753,7 +763,7 @@ export default function DocumentsPage() {
     setSharePhone(customers.find((customer) => customer.id === document.customer_id)?.phone ?? "");
     if (prepared) {
       setShareLink(prepared.link);
-      setShareMessageText(prepared.message);
+      setShareMessageText(buildDocumentShareMessage(document, buildPublicDocumentUrl(prepared.link.token, getVatDisplay(document.id))));
       setShareLinkLoading(false);
       return;
     }
@@ -772,7 +782,7 @@ export default function DocumentsPage() {
       if (error) throw error;
       const activeLink = ((data ?? []) as unknown as DocumentShareLink[])[0] ?? null;
       setShareLink(activeLink);
-      if (activeLink) setShareMessageText(buildDocumentShareMessage(document, buildPublicDocumentUrl(activeLink.token)));
+      if (activeLink) setShareMessageText(buildDocumentShareMessage(document, buildPublicDocumentUrl(activeLink.token, getVatDisplay(document.id))));
     } catch (error) {
       toast({ title: "No se pudo consultar el link", description: getErrorMessage(error), variant: "destructive" });
     } finally {
@@ -787,7 +797,7 @@ export default function DocumentsPage() {
     try {
       const link = await createDocumentShareLink(shareDocument.id);
       setShareLink(link);
-      setShareMessageText(buildDocumentShareMessage(shareDocument, buildPublicDocumentUrl(link.token)));
+      setShareMessageText(buildDocumentShareMessage(shareDocument, buildPublicDocumentUrl(link.token, getVatDisplay(shareDocument.id))));
       return link;
     } catch (error) {
       toast({ title: "No se pudo generar el link", description: getErrorMessage(error), variant: "destructive" });
@@ -813,7 +823,7 @@ export default function DocumentsPage() {
     if (!shareDocument) return null;
     const link = await ensureDocumentShareLink();
     if (!link?.enabled) return null;
-    const message = buildDocumentShareMessage(shareDocument, buildPublicDocumentUrl(link.token));
+    const message = buildDocumentShareMessage(shareDocument, buildPublicDocumentUrl(link.token, getVatDisplay(shareDocument.id)));
     setShareMessageText(message);
     return message;
   };
@@ -1086,6 +1096,8 @@ export default function DocumentsPage() {
                 : undefined
             }
             companySettings={companySettings}
+            vatDisplay={selectedDocument ? getVatDisplay(selectedDocument.id) : "detailed"}
+            onVatDisplayChange={(value) => { if (selectedDocument) changeVatDisplay(selectedDocument.id, value); }}
             canPrintDocument={canPrintDocument(roles)}
             onOpenPrint={(document) => {
               if (!canPrintDocument(roles)) return;
@@ -1152,6 +1164,18 @@ export default function DocumentsPage() {
             <DialogTitle>Compartir documento</DialogTitle>
           </DialogHeader>
           <div className="space-y-4">
+            {shareDocument && documentHasVat(shareDocument) ? (
+              <DocumentVatDisplayButton value={getVatDisplay(shareDocument.id)} disabled={shareLinkLoading}
+                onChange={(value) => {
+                  const previous = getVatDisplay(shareDocument.id);
+                  changeVatDisplay(shareDocument.id, value);
+                  if (shareLink?.enabled) {
+                    const oldUrl = buildPublicDocumentUrl(shareLink.token, previous);
+                    const newUrl = buildPublicDocumentUrl(shareLink.token, value);
+                    setShareMessageText((message) => message.split(oldUrl).join(newUrl));
+                  }
+                }} />
+            ) : null}
             <section className="rounded-lg border p-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
@@ -1164,7 +1188,7 @@ export default function DocumentsPage() {
                   </Button>
                   <Button type="button" variant="outline" disabled={!shareLink?.enabled} onClick={() => {
                     if (!shareLink) return;
-                    void navigator.clipboard.writeText(buildPublicDocumentUrl(shareLink.token));
+                    void navigator.clipboard.writeText(buildPublicDocumentUrl(shareLink.token, shareDocument ? getVatDisplay(shareDocument.id) : "detailed"));
                     toast({ title: "Link copiado" });
                   }}>
                     <Copy className="mr-2 h-4 w-4" /> Copiar
@@ -1174,7 +1198,7 @@ export default function DocumentsPage() {
                   </Button>
                 </div>
               </div>
-              {shareLink?.enabled ? <Input className="mt-3" readOnly value={buildPublicDocumentUrl(shareLink.token)} /> : null}
+              {shareLink?.enabled ? <Input className="mt-3" readOnly value={buildPublicDocumentUrl(shareLink.token, shareDocument ? getVatDisplay(shareDocument.id) : "detailed")} /> : null}
             </section>
             <div className="space-y-2">
               <Label>Contacto guardado</Label>

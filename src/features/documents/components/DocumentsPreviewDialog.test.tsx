@@ -1,11 +1,12 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import type { ComponentProps } from "react";
+import { useState, type ComponentProps } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { DEFAULT_COMPANY_SETTINGS } from "@/contexts/company-brand-context";
-import type { DocRow } from "../types";
+import type { DocLineRow, DocRow } from "../types";
+import type { DocumentVatDisplay } from "../lib/presentation";
 import { DocumentsPreviewDialog } from "./DocumentsPreviewDialog";
 
-function renderPreview(docType: DocRow["doc_type"], canPrint = true) {
+function renderPreview(docType: DocRow["doc_type"], canPrint = true, trackVat = false, unpriced = false) {
   const document: DocRow = {
     id: "preview-document", doc_type: docType, status: "BORRADOR", point_of_sale: 9,
     document_number: null, issue_date: "2026-10-17", customer_id: null,
@@ -14,21 +15,45 @@ function renderPreview(docType: DocRow["doc_type"], canPrint = true) {
     delivery_address: null, salesperson: null, valid_until: null, price_list_id: null,
     source_document_id: null, source_document_type: null, source_document_number_snapshot: null,
     external_invoice_number: null, external_invoice_date: null, external_invoice_status: null,
-    notes: null, subtotal: 100, tax_total: 21, total: 121, created_at: "2026-10-17T12:00:00Z",
+    notes: null, subtotal: unpriced ? 0 : 100, tax_total: unpriced ? 0 : 21, total: unpriced ? 0 : 121, created_at: "2026-10-17T12:00:00Z",
   };
   const props: ComponentProps<typeof DocumentsPreviewDialog> = {
     open: true, onOpenChange: vi.fn(), selectedDocument: document,
-    selectedLines: [], selectedEvents: [], eventUserNamesById: new Map(),
+    selectedLines: trackVat ? [{ id: "line", item_id: null, line_order: 1, description: "Producto demo", quantity: 2, unit: "un", unit_price: unpriced ? 0 : 60.5, line_total: unpriced ? 0 : 121 } as DocLineRow] : [], selectedEvents: [], eventUserNamesById: new Map(),
     sourceDocumentLabel: null, technicianName: null, companySettings: DEFAULT_COMPANY_SETTINGS,
     canPrintDocument: canPrint, onOpenPrint: vi.fn(), onDownloadPdf: vi.fn(),
     onDuplicateDocument: vi.fn(), isDuplicatingDocument: false, canDuplicateDocument: true,
     canRegisterInCash: false, isRegisteredInCash: false, onRegisterInCash: vi.fn(),
   };
-  render(<DocumentsPreviewDialog {...props} />);
+  function ControlledPreview() {
+    const [value, setValue] = useState<DocumentVatDisplay>("detailed");
+    return <DocumentsPreviewDialog {...props} vatDisplay={value} onVatDisplayChange={setValue} />;
+  }
+  render(trackVat ? <ControlledPreview /> : <DocumentsPreviewDialog {...props} />);
   return props;
 }
 
 describe("DocumentsPreviewDialog compact layout", () => {
+  it("toggles detailed and compact presentation without changing the document total", () => {
+    const props = renderPreview("PRESUPUESTO", true, true);
+    expect(screen.getByText("IVA 21%")).toBeVisible();
+    expect(screen.getByText("IVA incluido (21%)")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Ocultar desglose de IVA" }));
+    expect(screen.queryByText("IVA 21%")).not.toBeInTheDocument();
+    expect(screen.queryByText("IVA incluido (21%)")).not.toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Importe" })).toBeVisible();
+    expect(screen.getByText("Total documento").parentElement?.textContent).toContain("121,00");
+    fireEvent.click(screen.getByRole("button", { name: "Mostrar desglose de IVA" }));
+    expect(screen.getByText("IVA 21%")).toBeVisible();
+    expect(props.selectedDocument).toMatchObject({ subtotal: 100, tax_total: 21, total: 121 });
+  });
+
+  it("does not offer a VAT toggle or any amounts on an unvalued remito", () => {
+    renderPreview("REMITO", true, true, true);
+    expect(screen.queryByRole("button", { name: /desglose de IVA/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("columnheader", { name: "Importe" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Total documento")).not.toBeInTheDocument();
+  });
   it.each(["REMITO", "PRESUPUESTO"] as const)("reserves the available body height for %s without inherited desktop padding or gaps", (docType) => {
     const props = renderPreview(docType);
     const dialog = screen.getByRole("dialog", { name: "Vista previa del documento" });
