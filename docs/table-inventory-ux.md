@@ -93,3 +93,9 @@ La prueba de gobernanza exige inventario y patrón explícitos en nuevos consumi
 ## Remitos · flujo de devolución
 | remito-return-selection | src/features/documents/components/RemitoReturnEditor.tsx | editor | Cantidades históricas, disponibles y selección por línea. |
 | remito-return-availability | src/features/documents/components/RemitoReturnStatusPanel.tsx | ledger | Origen, devuelto y disponible, con tarjetas móviles. |
+
+## Stock · inventario físico
+
+| ID | Componente | Patrón | Layout |
+|---|---|---|---|
+| physical-inventory-lines | src/features/stock/physical-inventory/PhysicalInventoryWorkspace.tsx | editor | Conteo físico guardado; cantidades sin contar distintas de cero y tarjetas móviles. |
