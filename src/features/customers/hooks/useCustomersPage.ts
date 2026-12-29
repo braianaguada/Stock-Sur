@@ -4,7 +4,8 @@ import { deleteByStrategy } from "@/lib/deleteStrategy";
 import { getErrorMessage } from "@/lib/errors";
 import { invalidateCustomerQueries } from "@/lib/invalidate";
 import { queryKeys } from "@/lib/query-keys";
-import { supabase } from "@/integrations/supabase/client";
+import { arcaPadronHomologationEnabled } from "@/lib/features";
+import { supabaseAuth, IMPERSONATION_ACCESS_TOKEN_STORAGE_KEY, supabase } from "@/integrations/supabase/client";
 import { useSearch } from "@/hooks/useSearch";
 import { fetchAllPages } from "@/lib/supabase-pagination";
 import { searchIncludes } from "@/lib/search";
@@ -77,24 +78,6 @@ function getFiscalDiagnosticsFromSnapshot(snapshot: unknown): CustomerFiscalDiag
     availableTaxIds: Array.isArray(diagnostics.availableTaxIds) ? diagnostics.availableTaxIds : [],
     availableTaxDescriptions: Array.isArray(diagnostics.availableTaxDescriptions) ? diagnostics.availableTaxDescriptions : [],
   };
-}
-
-async function getFunctionErrorMessage(error: unknown) {
-  const context = typeof error === "object" && error !== null && "context" in error
-    ? (error as { context?: unknown }).context
-    : null;
-
-  if (context instanceof Response) {
-    try {
-      const payload = await context.clone().json() as { error?: unknown; message?: unknown };
-      const message = typeof payload.error === "string" ? payload.error : payload.message;
-      if (typeof message === "string" && message.trim()) return message;
-    } catch {
-      // Fall back to the SDK error message below.
-    }
-  }
-
-  return getErrorMessage(error);
 }
 
 type UseCustomersPageOptions = {
@@ -197,14 +180,15 @@ export function useCustomersPage({
       const taxIdError = getCuitValidationMessage(taxId);
       if (taxIdError) throw new Error(taxIdError);
 
-      const { data, error } = await supabase.functions.invoke("customer-fiscal-lookup", {
-        body: {
-          customerId: editing.id,
-          taxId,
-        },
-      });
-      if (error) throw new Error(await getFunctionErrorMessage(error));
-      return data as CustomerFiscalLookupResult;
+      if(!arcaPadronHomologationEnabled)throw new Error("Padrón ARCA directo no configurado.");
+      if(!companyId || sessionStorage.getItem(IMPERSONATION_ACCESS_TOKEN_STORAGE_KEY))throw new Error("No se puede validar el perfil durante suplantación.");
+      if(normalizeCuit(editing.cuit)!==taxId)throw new Error("Guardá primero el CUIT del cliente antes de validarlo.");
+      const {data}=await supabaseAuth.auth.getSession();
+      if(!data.session?.access_token)throw new Error("Tu sesión venció.");
+      const response=await fetch("/api/customer-fiscal-arca",{method:"POST",headers:{"Content-Type":"application/json",Authorization:`Bearer ${data.session.access_token}`},body:JSON.stringify({companyId,customerId:editing.id,taxId})});
+      const result=await response.json().catch(()=>null) as CustomerFiscalLookupResult|null;
+      if(!response.ok||!result)throw new Error(result?.error??"Padrón ARCA no disponible.");
+      return result;
     },
     onSuccess: async (result) => {
       await invalidateCustomerQueries(qc);
@@ -233,7 +217,7 @@ export function useCustomersPage({
         return;
       }
 
-      toast({ title: "CUIT validado", description: "Se actualizo el perfil fiscal del cliente." });
+      toast({ title: "Constancia ARCA verificada en homologación", description: "No habilita emisión real ni Factura A hasta completar la validación correspondiente." });
     },
     onError: (error: unknown) => {
       toast({

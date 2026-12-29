@@ -66,10 +66,10 @@ function renderDialog(form: CustomerFormState, editingCustomer: Customer | null 
 }
 
 describe("customer fiscal UI", () => {
-  it("shows fiscal data section and ready state only for complete validated profile", () => {
+  it("shows historical fiscal profile without enabling Factura A before direct padrón", () => {
     renderDialog(baseForm);
     expect(screen.getByText("Datos fiscales para Factura A futura")).toBeInTheDocument();
-    expect(screen.getByText("Listo para factura A")).toBeInTheDocument();
+    expect(screen.getByText("Perfil histórico; Factura A pendiente")).toBeInTheDocument();
   });
 
   it("does not expose occasional customer editing as a customer form option", () => {

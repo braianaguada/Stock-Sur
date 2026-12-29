@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { buildBillingPrintHtml } from "./print";
-import { buildFiscalQrUrl } from "./lib/authorization";
+import { buildFiscalQrUrl, buildFiscalQrPayload } from "./lib/authorization";
 import type { BillingDocumentLineRow, BillingDocumentRow, BillingRemitoReference } from "./types";
 
 vi.stubGlobal("btoa", (value: string) => Buffer.from(value, "binary").toString("base64"));
@@ -162,5 +162,26 @@ describe("billing print HTML", () => {
     expect(html).toContain("Factura A");
     expect(html).toContain("Cod. 001");
     expect(html).toContain("BORRADOR - No valido como comprobante fiscal");
+  });
+});
+
+describe("standard A direct homologation output, synthetic",()=>{
+  const a:BillingDocumentRow={...authorizedDocument,provider:"ARCA_DIRECT",invoice_type:"FACTURA_A",issuer_tax_id:"20123456786",receiver_name:"EMPRESA DEMO",receiver_doc_type:"80",receiver_doc_number:"30999999995",receiver_tax_condition:"RESPONSABLE_INSCRIPTO",receiver_fiscal_snapshot:{fiscal_address:"CALLE DEMO 1"},total:121,subtotal:100,tax_total:21,cae:"12345678901234"};
+  const fiscalLines=[{...lines[0],quantity:1,unit_price:121,total:121,vat_rate:21,net_amount:100,vat_amount:21}];
+  it("prints A code, fiscal address, net and tax without representing valid production CAE",()=>{
+    const html=buildBillingPrintHtml({document:a,lines:fiscalLines,qrDataUrl:"data:image/png;base64,qr"});
+    for(const term of ["Factura A","Cod. 001","CALLE DEMO 1","Unitario sin IVA","IVA importe","HOMOLOGACIÓN","SIN VALIDEZ FISCAL","12345678901234"])expect(html).toContain(term);
+    expect(html).not.toContain("BORRADOR");
+    expect(html).toContain("Responsable inscripto");
+    expect(html).not.toContain(a.source_id);
+    expect(html).not.toContain("Caja / venta:");
+    expect(html).not.toContain("Origen interno");
+    expect(buildFiscalQrPayload(a)).toMatchObject({tipoCmp:1,tipoDocRec:80,nroDocRec:30999999995,importe:121});
+  });
+  it("NC A has type 3 and preserves the associated invoice",()=>{
+    const nc:BillingDocumentRow={...a,document_kind:"CREDIT_NOTE",invoice_type:"NOTA_CREDITO_A",related_billing_document_id:a.id,voucher_full_number:"00001-00000001"};
+    const html=buildBillingPrintHtml({document:nc,lines:fiscalLines,relatedDocument:a});
+    expect(html).toContain("Nota de Crédito A");expect(html).toContain("Cod. 003");
+    expect(html).toContain(a.voucher_full_number);expect(buildFiscalQrPayload(nc)).toMatchObject({tipoCmp:3,tipoDocRec:80});
   });
 });

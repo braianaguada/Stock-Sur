@@ -9,7 +9,7 @@ type BillingAccessContext = {
 export function buildEnableBillingSettingsPayload(companyId: string) {
   return {
     company_id: companyId,
-    provider: "AFIPSDK",
+    provider: "ARCA_DIRECT",
     environment: "dev",
     default_currency: "ARS",
     default_concept: "PRODUCTS",

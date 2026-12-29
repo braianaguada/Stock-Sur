@@ -1,3 +1,4 @@
+import { getErrorMessage } from "@/lib/errors";
 import { AppLayout } from "@/components/AppLayout";
 import { useState } from "react";
 import { useAuth } from "@/contexts/AuthContext";
@@ -18,7 +19,7 @@ import { useSettingsManagement } from "@/features/settings/hooks/useSettingsMana
 import { BillingFiscalSettingsSection } from "@/features/billing/components/BillingFiscalSettingsSection";
 import { useBillingActions } from "@/features/billing/hooks/useBillingActions";
 import { useBillingDiagnostics, useBillingPointsOfSale, useBillingSettings } from "@/features/billing/hooks/useBillingData";
-import { billingFeatureEnabled } from "@/lib/features";
+import { billingDirectOperationsEnabled, billingFeatureEnabled } from "@/lib/features";
 import { uxAnalyticsBuildEnabled } from "@/features/ux-analytics/gate";
 import { UxAnalyticsPanel } from "@/features/ux-analytics/UxAnalyticsPanel";
 
@@ -76,6 +77,7 @@ function SettingsWorkspace() {
   const billingDiagnosticsQuery = useBillingDiagnostics(canEditBillingSettings ? currentCompany?.id ?? null : null);
   const {
     saveBillingSettingsMutation,
+    preflightBillingMutation,
     createBillingPointOfSaleMutation,
     updateBillingPointOfSaleMutation,
   } = useBillingActions({ companyId: currentCompany?.id ?? null });
@@ -449,7 +451,7 @@ function SettingsWorkspace() {
         {activeSection === "operation-settings" && canManage && uxAnalyticsBuildEnabled && <UxAnalyticsPanel companyId={currentCompany.id} />}
 
         {activeSection === "fiscal-settings" && billingFeatureEnabled && canEditBillingSettings ? <section id="billing-fiscal-settings">
-          <BillingFiscalSettingsSection
+          {billingDirectOperationsEnabled ? <BillingFiscalSettingsSection
             settings={billingSettingsQuery.settings}
             pointsOfSale={billingPointsQuery.data ?? []}
             isLoading={billingSettingsQuery.isLoading || billingPointsQuery.isLoading}
@@ -463,7 +465,9 @@ function SettingsWorkspace() {
             canEdit={canEditBillingSettings}
             diagnostics={billingDiagnosticsQuery.data ?? null}
             diagnosticsLoading={billingDiagnosticsQuery.isLoading}
-          />
+            preflightPending={preflightBillingMutation.isPending}
+            onPreflight={()=>preflightBillingMutation.mutate(undefined,{onSuccess:()=>toast({title:"Conexión ARCA de homologación verificada (sin emitir comprobantes)"}),onError:error=>toast({title:"No se pudo verificar ARCA",description:getErrorMessage(error),variant:"destructive"})})}
+          /> : <Card><CardHeader><CardTitle>Facturación directa ARCA</CardTitle><CardDescription>Homologación pendiente de configurar. AFIPSDK retirado.</CardDescription></CardHeader><CardContent><p className="text-sm text-muted-foreground">Se necesitan certificado de homologación y permisos del servicio WSFE. No cargues claves ni certificados en este formulario. La emisión permanecerá bloqueada hasta completar la validación.</p></CardContent></Card>}
         </section> : null}
         {canManage && (activeSection !== "fiscal-settings" || dirty) && (
           <div className="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-3 border-t bg-background px-4 py-3">

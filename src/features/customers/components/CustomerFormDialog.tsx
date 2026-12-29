@@ -1,3 +1,4 @@
+import { arcaPadronHomologationEnabled } from "@/lib/features";
 import { UnsavedChangesDialog } from "@/components/common/UnsavedChangesDialog";
 import { useDialogDiscardGuard } from "@/hooks/use-dialog-discard-guard";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -202,8 +203,8 @@ export function CustomerFormDialog({
               <h3 className="text-sm font-semibold">Datos fiscales para Factura A futura</h3>
               <p className="text-xs text-muted-foreground">Fuente: Constancia de inscripcion ARCA. No emite comprobantes.</p>
             </div>
-            <HealthBadge healthy={invoiceAReadiness.allowed}>
-              {invoiceAReadiness.allowed ? "Listo para factura A" : "No listo para factura A"}
+            <HealthBadge healthy={false}>
+              {invoiceAReadiness.allowed ? arcaPadronHomologationEnabled ? "Perfil de homologación; Factura A pendiente" : "Perfil histórico; Factura A pendiente" : "No listo para Factura A"}
             </HealthBadge>
           </div>
 
@@ -289,15 +290,11 @@ export function CustomerFormDialog({
             </ul>
           ) : null}
 
-          <div className="flex justify-end">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={onValidateFiscal}
-              disabled={!editingCustomer || isValidatingFiscal || !canValidateFiscalTaxId}
-            >
+          <div className="flex flex-wrap justify-end gap-2">
+            <p className="text-xs text-muted-foreground">{arcaPadronHomologationEnabled ? "Consulta oficial ARCA de homologación. Guardá el CUIT antes de validar. No habilita emisión real." : "Padrón ARCA directo no configurado. Los resultados previos se conservan como historial."}</p>
+            <Button type="button" variant="outline" onClick={onValidateFiscal} disabled={!arcaPadronHomologationEnabled || !canValidateFiscalTaxId || !editingCustomer || isValidatingFiscal} title={arcaPadronHomologationEnabled ? "Consulta ARCA homologación" : "Padrón ARCA no configurado"}>
               {isValidatingFiscal ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-              {isValidatingFiscal ? "Validando..." : "Validar CUIT automaticamente"}
+              Validar CUIT automáticamente
             </Button>
           </div>
         </div>

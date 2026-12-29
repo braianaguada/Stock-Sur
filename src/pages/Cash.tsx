@@ -1,3 +1,5 @@
+import { arcaStandardAHomologationEnabled } from "@/lib/features";
+import { canUseDirectHomoProfileForA } from "@/features/customers/fiscal";
 import { CashDailyExport } from "@/features/cash/components/CashDailyExport";
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
@@ -31,8 +33,7 @@ import { CashOverviewPanel } from "@/features/cash/components/CashSummaryCards";
 import { useCashData } from "@/features/cash/hooks/useCashData";
 import { useCashMutations } from "@/features/cash/hooks/useCashMutations";
 import { useBillingActions } from "@/features/billing/hooks/useBillingActions";
-import { useActiveBillingSourceIds, useBillingSettings } from "@/features/billing/hooks/useBillingData";
-import { canUseCustomerForInvoiceA } from "@/features/customers/fiscal";
+import { useActiveBillingSourceIds, useBillingSettings, useBillingDiagnostics } from "@/features/billing/hooks/useBillingData";
 import { resolveDocumentRecipient } from "@/features/documents/utils";
 import { AmountDisplay } from "@/components/common/VisualSystem";
 import type { BillingInvoiceType } from "@/features/billing/types";
@@ -201,6 +202,7 @@ function CashWorkspace({ requestedDate, readOnly, onDateChange }: { requestedDat
   });
   const remitosById = useMemo(() => new Map(remitos.map((remito) => [remito.id, remito])), [remitos]);
   const billingSettingsQuery = useBillingSettings(currentCompany?.id ?? null);
+  const billingDiagnosticsQuery=useBillingDiagnostics(currentCompany?.id??null);
   const { billedSourceIds } = useActiveBillingSourceIds(currentCompany?.id ?? null);
   const { createBillingDraftMutation } = useBillingActions({
     companyId: currentCompany?.id ?? null,
@@ -421,10 +423,13 @@ function CashWorkspace({ requestedDate, readOnly, onDateChange }: { requestedDat
   };
 
   const getInvoiceAReadiness = (sale: CashMovementRow) => {
-    const remito = sale.document_id ? remitosById.get(sale.document_id) : null;
-    const customer = remito?.customers ?? null;
-    const fiscalProfile = remito?.customers?.customer_fiscal_profiles?.[0] ?? null;
-    return canUseCustomerForInvoiceA(customer, fiscalProfile);
+    if(!arcaStandardAHomologationEnabled || !billingDiagnosticsQuery.data?.standardAReady)return {
+      allowed:false,reasons:["Factura A estándar requiere habilitación del responsable y preflight específico."],
+    };
+    const remito=sale.document_id?remitosById.get(sale.document_id):null;
+    const customer=remito?.customers??null;
+    const profile=customer?.customer_fiscal_profiles?.[0]??null;
+    return canUseDirectHomoProfileForA(customer,profile);
   };
 
   const createBillingDraft = (sale: CashMovementRow, invoiceType: BillingInvoiceType = "FACTURA_B") => {

@@ -25,7 +25,7 @@ function buildDocument(overrides: Partial<BillingDocumentRow> = {}): BillingDocu
     document_kind: "INVOICE",
     invoice_type: "FACTURA_B",
     fiscal_status: "DRAFT",
-    provider: "AFIPSDK",
+    provider: "ARCA_DIRECT",
     environment: "dev",
     issuer_tax_id: "20-12345678-9",
     issuer_name: "Alpataco Refrigeracion",
@@ -64,6 +64,7 @@ describe("billing authorization UI helpers", () => {
 
     expect(canShowAuthorizeBillingDocumentAction(buildDocument(), ["user"], context)).toBe(true);
     expect(canShowAuthorizeBillingDocumentAction(buildDocument({ fiscal_status: "AUTHORIZED", cae: "70400000000001" }), ["user"], context)).toBe(false);
+    expect(canShowAuthorizeBillingDocumentAction(buildDocument({ provider: "AFIPSDK" }), ["user"], context)).toBe(false);
     expect(canShowAuthorizeBillingDocumentAction(buildDocument({ environment: "prod" }), ["user"], context)).toBe(false);
     expect(canShowAuthorizeBillingDocumentAction(buildDocument(), ["user"], { companyPermissionCodes: [] })).toBe(false);
   });
@@ -115,7 +116,7 @@ describe("billing authorization UI helpers", () => {
     expect(canShowPrintBillingDocumentAction(authorized, ["user"], { companyPermissionCodes: [] })).toBe(false);
   });
 
-  it("blocks recent AUTHORIZING documents and allows stale recovery without CAE/voucher", () => {
+  it("allows read-only consultation for pending ARCA documents but never releases legacy or authorized vouchers", () => {
     const context = { companyPermissionCodes: ["billing.authorize"] };
     const now = new Date("2026-06-02T12:20:00Z");
     const recent = buildDocument({ fiscal_status: "AUTHORIZING", updated_at: "2026-06-02T12:15:00Z" });
@@ -129,7 +130,8 @@ describe("billing authorization UI helpers", () => {
 
     expect(isRecentAuthorizingDocument(recent, now)).toBe(true);
     expect(isRecentAuthorizingDocument(stale, now)).toBe(false);
-    expect(canShowResetStaleAuthorizationAction(recent, ["user"], context, now)).toBe(false);
+    expect(canShowResetStaleAuthorizationAction(recent, ["user"], context, now)).toBe(true);
+    expect(canShowResetStaleAuthorizationAction({...stale,provider:"AFIPSDK"}, ["user"], context, now)).toBe(false);
     expect(canShowResetStaleAuthorizationAction(stale, ["user"], context, now)).toBe(true);
     expect(canShowResetStaleAuthorizationAction(stale, ["user"], { companyPermissionCodes: [] }, now)).toBe(false);
     expect(canShowResetStaleAuthorizationAction(authorized, ["user"], context, now)).toBe(false);

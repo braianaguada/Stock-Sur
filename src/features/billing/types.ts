@@ -1,10 +1,10 @@
-export type BillingInvoiceType = "FACTURA_B" | "FACTURA_A" | "NOTA_CREDITO_B";
+export type BillingInvoiceType = "FACTURA_B" | "FACTURA_A" | "NOTA_CREDITO_B" | "NOTA_CREDITO_A";
 export type BillingFiscalStatus = "DRAFT" | "BLOCKED" | "READY_TO_AUTHORIZE" | "AUTHORIZING" | "AUTHORIZED" | "REJECTED" | "CANCELLED_INTERNAL";
 
 export type BillingSettingsRow = {
   id: string;
   company_id: string;
-  provider: "AFIPSDK";
+  provider: "AFIPSDK" | "ARCA_DIRECT";
   environment: "dev" | "prod";
   is_enabled: boolean;
   default_currency: "ARS";
@@ -37,7 +37,7 @@ export type BillingDocumentRow = {
   document_kind: "INVOICE" | "CREDIT_NOTE";
   invoice_type: BillingInvoiceType;
   fiscal_status: BillingFiscalStatus;
-  provider: "AFIPSDK";
+  provider: "AFIPSDK" | "ARCA_DIRECT";
   environment: "dev" | "prod";
   issuer_tax_id: string | null;
   issuer_name: string | null;
@@ -75,9 +75,10 @@ export type BillingDiagnosticsResult = {
   issuerTaxIdConfigured: boolean;
   issuerTaxIdValid: boolean;
   posConfigured: boolean;
-  afipSdkAccessTokenConfigured: boolean;
-  afipSdkBaseUrlConfigured: boolean;
-  afipSdkEnvironmentConfigured: boolean;
+  credentialsConfigured: boolean;
+  preflightReady: boolean;
+  standardAReady?: boolean;
+  emissionReady: boolean;
   edgeFunctionAvailable: boolean;
   lastAuthorizedAt: string | null;
   lastErrorAt: string | null;

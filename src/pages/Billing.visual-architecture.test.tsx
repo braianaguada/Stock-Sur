@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { BillingDocumentRow } from "@/features/billing/types";
 import BillingPage from "./Billing";
+const linesState=vi.hoisted(()=>({error:false,retry:vi.fn()}));
 
 const billingDocument: BillingDocumentRow = {
   id: "billing-1",
@@ -67,7 +68,9 @@ vi.mock("@/lib/permissions", () => ({
 }));
 
 vi.mock("@/features/billing/hooks/useBillingData", () => ({
-  useBillingSettings: () => ({ billingEnabled: true }),
+  useBillingSettings: () => ({ billingEnabled: true, settings: [] }),
+  useBillingDiagnostics: () => ({ data: { emissionReady: true } }),
+  useBillingPointsOfSale: () => ({ data: [] }),
   useBillingDocuments: () => ({
     data: [billingDocument],
     isLoading: false,
@@ -96,11 +99,15 @@ vi.mock("@/features/billing/hooks/useBillingData", () => ({
       total: 1_210,
     }],
     isLoading: false,
+    isError: linesState.error,
+    refetch: linesState.retry,
   }),
 }));
 
 vi.mock("@/features/billing/hooks/useBillingActions", () => ({
   useBillingActions: () => ({
+    retryReservedBillingMutation: { isPending: false, mutate: vi.fn() },
+    assignBillingDocumentPointOfSaleMutation: { isPending: false, mutate: vi.fn() },
     createBillingCreditNoteMutation: { isPending: false, mutate: vi.fn() },
     authorizeBillingDocumentMutation: { isPending: false, mutate: vi.fn() },
     resetStaleAuthorizationMutation: { isPending: false, mutate: vi.fn() },
@@ -111,7 +118,7 @@ vi.mock("@/features/billing/lib/authorization", () => ({
   canShowResetStaleAuthorizationAction: () => false,
   canShowAuthorizeBillingDocumentAction: () => false,
   canShowCreateCreditNoteBAction: () => false,
-  canShowPrintBillingDocumentAction: () => false,
+  canShowPrintBillingDocumentAction: () => true,
   getBillingDocumentOriginLabel: () => "Venta desde remito",
   getBillingDocumentTypeLabel: () => "Factura B",
   hasActiveTotalCreditNoteForInvoice: () => false,
@@ -119,6 +126,17 @@ vi.mock("@/features/billing/lib/authorization", () => ({
 }));
 
 describe("BillingPage visual architecture", () => {
+  it("does not print or present stale lines as complete when detail fails", () => {
+    linesState.error=true;
+    try {
+      render(<BillingPage />);
+      expect(screen.getByRole("alert")).toHaveTextContent("No se pudieron verificar las líneas");
+      expect(screen.queryByText("Producto de prueba")).not.toBeInTheDocument();
+      expect(screen.getByRole("button",{name:"Imprimir / Guardar PDF"})).toBeDisabled();
+      fireEvent.click(screen.getByRole("button",{name:"Reintentar"}));
+      expect(linesState.retry).toHaveBeenCalledOnce();
+    } finally { linesState.error=false; }
+  });
   it("presents fiscal context, operational metrics and the canonical document workspace", () => {
     render(<BillingPage />);
 

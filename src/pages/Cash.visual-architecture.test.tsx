@@ -159,6 +159,7 @@ vi.mock("@/features/cash/hooks/useCashData", () => ({
 vi.mock("@/features/billing/hooks/useBillingData", () => ({
   useActiveBillingSourceIds: () => ({ billedSourceIds: new Set<string>() }),
   useBillingSettings: () => ({ billingEnabled: false, settings: null, isLoading: false }),
+  useBillingDiagnostics: () => ({ data: undefined, isLoading: false }),
 }));
 
 vi.mock("@/features/billing/hooks/useBillingActions", () => ({

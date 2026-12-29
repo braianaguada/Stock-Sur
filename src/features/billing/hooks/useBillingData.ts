@@ -2,7 +2,8 @@ import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { queryKeys } from "@/lib/query-keys";
-import { billingFeatureEnabled } from "@/lib/features";
+import { billingDirectOperationsEnabled, billingFeatureEnabled } from "@/lib/features";
+import { callArcaApi } from "../lib/arca-api";
 import type { BillingDiagnosticsResult, BillingDocumentLineRow, BillingDocumentRow, BillingPointOfSaleRow, BillingRemitoReference, BillingSettingsRow } from "../types";
 
 type SupabaseQueryResult = { data: unknown; error: Error | null };
@@ -27,7 +28,7 @@ export function useBillingSettings(companyId: string | null) {
         .from("billing_settings")
         .select("id, company_id, provider, environment, is_enabled, default_currency, default_concept, credentials_status, issuer_tax_id, issuer_name, issuer_tax_condition, notes")
         .eq("company_id", companyId!)
-        .eq("provider", "AFIPSDK")
+        .eq("provider", "ARCA_DIRECT")
         .order("environment", { ascending: true });
 
       if (error) throw error;
@@ -36,7 +37,7 @@ export function useBillingSettings(companyId: string | null) {
   });
 
   const billingEnabled = useMemo(
-    () => (query.data ?? []).some((setting) => setting.is_enabled),
+    () => billingDirectOperationsEnabled && (query.data ?? []).some((setting) => setting.is_enabled),
     [query.data],
   );
 
@@ -46,14 +47,9 @@ export function useBillingSettings(companyId: string | null) {
 export function useBillingDiagnostics(companyId: string | null) {
   return useQuery({
     queryKey: queryKeys.billing.diagnostics(companyId),
-    enabled: billingFeatureEnabled && Boolean(companyId),
+    enabled: billingDirectOperationsEnabled && billingFeatureEnabled && Boolean(companyId),
     queryFn: async () => {
-      const { data, error } = await supabase.functions.invoke("billing-diagnostics", {
-        body: { companyId },
-      });
-
-      if (error) throw error;
-      return data as BillingDiagnosticsResult;
+      return callArcaApi<BillingDiagnosticsResult>({action:"diagnostics",companyId:companyId!});
     },
     staleTime: 30_000,
   });

@@ -1,8 +1,10 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { billingDirectOperationsEnabled } from "@/lib/features";
 import { queryKeys } from "@/lib/query-keys";
 import { isValidCuitFormat, normalizeCuit } from "@/lib/cuit";
 import { buildDisableBillingSettingsPayload, buildEnableBillingSettingsPayload } from "../lib/settings";
+import { callArcaApi } from "../lib/arca-api";
 import type { BillingDocumentRow, BillingInvoiceType, BillingSettingsRow } from "../types";
 
 type SupabaseRpcResult = { data: unknown; error: Error | null };
@@ -48,27 +50,8 @@ type UseBillingActionsParams = {
   businessDate?: string;
 };
 
-async function resolveFunctionError(error: Error) {
-  const context = "context" in error ? error.context : null;
-  const response = context instanceof Response ? context : null;
-
-  if (response) {
-    try {
-      const payload = await response.clone().json();
-      const message =
-        payload && typeof payload === "object" && "error" in payload && typeof payload.error === "string"
-          ? payload.error
-          : payload && typeof payload === "object" && "message" in payload && typeof payload.message === "string"
-            ? payload.message
-            : "";
-
-      if (message.trim()) return new Error(message);
-    } catch {
-      // Fall back to the generic Supabase error message below.
-    }
-  }
-
-  return error;
+function assertBillingReleased() {
+  if (!billingDirectOperationsEnabled) throw new Error("Facturación ARCA directa no habilitada; el proveedor anterior fue retirado.");
 }
 
 function nullableText(value: string) {
@@ -86,7 +69,7 @@ export function useBillingActions({ companyId, businessDate }: UseBillingActions
       .from("billing_settings")
       .select("id")
       .eq("company_id", companyId)
-      .eq("provider", "AFIPSDK")
+      .eq("provider", "ARCA_DIRECT")
       .eq("environment", "dev")
       .limit(1);
 
@@ -99,7 +82,7 @@ export function useBillingActions({ companyId, businessDate }: UseBillingActions
       .from("billing_settings")
       .insert({
         company_id: companyId,
-        provider: "AFIPSDK",
+        provider: "ARCA_DIRECT",
         environment: "dev",
         default_currency: "ARS",
         default_concept: "PRODUCTS",
@@ -115,6 +98,7 @@ export function useBillingActions({ companyId, businessDate }: UseBillingActions
 
   const createBillingDraftMutation = useMutation({
     mutationFn: async ({ cashSaleId, invoiceType }: { cashSaleId: string; invoiceType: BillingInvoiceType }) => {
+      assertBillingReleased();
       const { data, error } = await billingRpc.rpc("create_billing_draft_from_cash_sale", {
         p_cash_sale_id: cashSaleId,
         p_invoice_type: invoiceType,
@@ -133,8 +117,9 @@ export function useBillingActions({ companyId, businessDate }: UseBillingActions
   });
 
   const createBillingCreditNoteMutation = useMutation({
-    mutationFn: async ({ billingDocumentId }: { billingDocumentId: string }) => {
-      const { data, error } = await billingRpc.rpc("create_billing_credit_note_b_from_invoice", {
+    mutationFn: async ({ billingDocumentId, invoiceType }: { billingDocumentId: string; invoiceType?:BillingInvoiceType }) => {
+      assertBillingReleased();
+      const { data, error } = await billingRpc.rpc(invoiceType==="FACTURA_A"?"create_billing_credit_note_a_from_invoice":"create_billing_credit_note_b_from_invoice", {
         p_billing_document_id: billingDocumentId,
       });
 
@@ -148,13 +133,14 @@ export function useBillingActions({ companyId, businessDate }: UseBillingActions
 
   const enableBillingMutation = useMutation({
     mutationFn: async () => {
+      assertBillingReleased();
       if (!companyId) throw new Error("No hay empresa activa para activar facturacion interna.");
 
       const existingSettings = await billingRpc
         .from("billing_settings")
         .select("id")
         .eq("company_id", companyId)
-        .eq("provider", "AFIPSDK")
+        .eq("provider", "ARCA_DIRECT")
         .eq("environment", "dev")
         .limit(1);
 
@@ -179,18 +165,19 @@ export function useBillingActions({ companyId, businessDate }: UseBillingActions
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.billing.settings(companyId) });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.billing.diagnostics(companyId) });
     },
   });
 
   const disableBillingMutation = useMutation({
     mutationFn: async () => {
-      if (!companyId) throw new Error("No hay empresa activa para desactivar facturacion interna.");
+      if(!companyId) throw new Error("No hay empresa activa para desactivar facturación.");
 
       const { data, error } = await billingRpc
         .from("billing_settings")
         .update(buildDisableBillingSettingsPayload())
         .eq("company_id", companyId)
-        .eq("provider", "AFIPSDK")
+        .eq("provider", "ARCA_DIRECT")
         .eq("environment", "dev")
         .select("id")
         .single();
@@ -200,12 +187,14 @@ export function useBillingActions({ companyId, businessDate }: UseBillingActions
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.billing.settings(companyId) });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.billing.diagnostics(companyId) });
       void queryClient.invalidateQueries({ queryKey: queryKeys.billing.activeSourceIds(companyId) });
     },
   });
 
   const saveBillingSettingsMutation = useMutation({
     mutationFn: async (input: BillingSettingsFormInput) => {
+      assertBillingReleased();
       if (!companyId) throw new Error("No hay empresa activa para guardar configuracion fiscal.");
       if (!isValidCuitFormat(input.issuerTaxId)) {
         throw new Error("El CUIT emisor debe tener 11 dígitos.");
@@ -218,7 +207,7 @@ export function useBillingActions({ companyId, businessDate }: UseBillingActions
           is_enabled: input.isEnabled,
           issuer_tax_id: normalizeCuit(input.issuerTaxId),
           issuer_name: nullableText(input.issuerName),
-          issuer_tax_condition: nullableText(input.issuerTaxCondition),
+          issuer_tax_condition: nullableText(input.issuerTaxCondition)?.trim().toUpperCase().replace(/\s+/g,"_"),
           notes: nullableText(input.notes),
         })
         .eq("id", settingsId)
@@ -230,11 +219,13 @@ export function useBillingActions({ companyId, businessDate }: UseBillingActions
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.billing.settings(companyId) });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.billing.diagnostics(companyId) });
     },
   });
 
   const createBillingPointOfSaleMutation = useMutation({
     mutationFn: async (input: BillingPointOfSaleCreateInput) => {
+      assertBillingReleased();
       if (!companyId) throw new Error("No hay empresa activa para crear punto de venta.");
       if (!Number.isInteger(input.pointOfSale) || input.pointOfSale <= 0) {
         throw new Error("El punto de venta debe ser un numero entero mayor a 0.");
@@ -258,12 +249,15 @@ export function useBillingActions({ companyId, businessDate }: UseBillingActions
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.billing.settings(companyId) });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.billing.diagnostics(companyId) });
       void queryClient.invalidateQueries({ queryKey: queryKeys.billing.pointsOfSale(companyId) });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.billing.diagnostics(companyId) });
     },
   });
 
   const updateBillingPointOfSaleMutation = useMutation({
     mutationFn: async (input: BillingPointOfSaleUpdateInput) => {
+      assertBillingReleased();
       const { data, error } = await billingRpc
         .from("billing_points_of_sale")
         .update({
@@ -279,23 +273,18 @@ export function useBillingActions({ companyId, businessDate }: UseBillingActions
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.billing.pointsOfSale(companyId) });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.billing.diagnostics(companyId) });
     },
   });
 
   const assignBillingDocumentPointOfSaleMutation = useMutation({
     mutationFn: async ({ billingDocumentId, pointOfSale }: { billingDocumentId: string; pointOfSale: number }) => {
+      assertBillingReleased();
       if (!Number.isInteger(pointOfSale) || pointOfSale <= 0) {
         throw new Error("Selecciona un punto de venta fiscal valido.");
       }
 
-      const { data, error } = await billingRpc
-        .from("billing_documents")
-        .update({ point_of_sale: pointOfSale })
-        .eq("id", billingDocumentId)
-        .in("fiscal_status", ["DRAFT", "READY_TO_AUTHORIZE", "REJECTED"])
-        .select("id, point_of_sale")
-        .single();
-
+      const {data,error}=await billingRpc.rpc("arca_homo_set_point_of_sale",{p_document:billingDocumentId,p_point:pointOfSale});
       if (error) throw error;
       return data;
     },
@@ -306,31 +295,44 @@ export function useBillingActions({ companyId, businessDate }: UseBillingActions
 
   const authorizeBillingDocumentMutation = useMutation({
     mutationFn: async ({ billingDocumentId }: { billingDocumentId: string }) => {
-      const { data, error } = await supabase.functions.invoke("billing-authorize-document", {
-        body: { billingDocumentId },
-      });
-
-      if (error) throw await resolveFunctionError(error);
-      return data as { document: BillingDocumentRow };
+      assertBillingReleased();
+      if(!companyId)throw new Error("Sin empresa activa.");
+      return await callArcaApi<{document:BillingDocumentRow}>({action:"authorize",companyId,billingDocumentId});
     },
-    onSuccess: () => {
+    onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.billing.documents(companyId) });
       void queryClient.invalidateQueries({ queryKey: queryKeys.billing.settings(companyId) });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.billing.diagnostics(companyId) });
     },
+  });
+
+  const preflightBillingMutation = useMutation({
+    mutationFn: async () => {
+      assertBillingReleased();
+      if(!companyId)throw new Error("Sin empresa activa.");
+      return callArcaApi<{ok:boolean;checkedPoints:number}>({action:"preflight",companyId});
+    },
+    onSettled:()=>{void queryClient.invalidateQueries({queryKey:queryKeys.billing.diagnostics(companyId)});},
   });
 
   const resetStaleAuthorizationMutation = useMutation({
     mutationFn: async ({ billingDocumentId }: { billingDocumentId: string }) => {
-      const { data, error } = await billingRpc.rpc("reset_stale_billing_authorization", {
-        p_billing_document_id: billingDocumentId,
-      });
-
-      if (error) throw error;
-      return data as BillingDocumentRow;
+      assertBillingReleased();
+      if(!companyId)throw new Error("Sin empresa activa.");
+      return (await callArcaApi<{document:BillingDocumentRow}>({action:"reconcile",companyId,billingDocumentId})).document;
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.billing.documents(companyId) });
     },
+  });
+
+  const retryReservedBillingMutation=useMutation({
+    mutationFn:async({billingDocumentId}:{billingDocumentId:string})=>{
+      assertBillingReleased();
+      if(!companyId)throw new Error("Sin empresa activa.");
+      return (await callArcaApi<{document:BillingDocumentRow}>({action:"retry_reserved",companyId,billingDocumentId})).document;
+    },
+    onSettled:()=>{void queryClient.invalidateQueries({queryKey:queryKeys.billing.documents(companyId)});}
   });
 
   return {
@@ -344,5 +346,7 @@ export function useBillingActions({ companyId, businessDate }: UseBillingActions
     assignBillingDocumentPointOfSaleMutation,
     authorizeBillingDocumentMutation,
     resetStaleAuthorizationMutation,
+    preflightBillingMutation,
+    retryReservedBillingMutation,
   };
 }
