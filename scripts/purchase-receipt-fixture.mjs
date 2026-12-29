@@ -1,0 +1,133 @@
+// Isolated synthetic PostgreSQL (PGlite) fixture. No network or Supabase credentials.
+// Install @electric-sql/pglite outside the repo, set PGLITE_MODULE to its absolute module path.
+import { readFileSync } from "node:fs";
+import assert from "node:assert/strict";
+import { fileURLToPath } from "node:url";
+import { join } from "node:path";
+const { PGlite } = await import(process.env.PGLITE_MODULE ?? "@electric-sql/pglite");
+const db = new PGlite();
+const root = fileURLToPath(new URL("../", import.meta.url));
+const migration = name => readFileSync(join(root, "supabase/migrations", name), "utf8");
+const a = "00000000-0000-4000-8000-000000000001", b = "00000000-0000-4000-8000-000000000002", viewer = "00000000-0000-4000-8000-000000000003";
+const c = "10000000-0000-4000-8000-000000000001", foreign = "10000000-0000-4000-8000-000000000002", inactive = "10000000-0000-4000-8000-000000000003";
+const order = "20000000-0000-4000-8000-000000000001", second = "20000000-0000-4000-8000-000000000002";
+const one = "30000000-0000-4000-8000-000000000001", two = "30000000-0000-4000-8000-000000000002", three = "30000000-0000-4000-8000-000000000003", four = "30000000-0000-4000-8000-000000000004";
+const item = "40000000-0000-4000-8000-000000000001", usd = "40000000-0000-4000-8000-000000000002", outsider = "40000000-0000-4000-8000-000000000003";
+const id = n => `90000000-0000-4000-8000-${String(n).padStart(12,"0")}`;
+await db.exec(`
+create role anon; create role authenticated; create role service_role;
+create schema auth; grant usage on schema auth,public to authenticated,anon;
+create table auth.users(id uuid primary key);
+create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
+create table public.companies(id uuid primary key,status text not null);
+create table public.fixture_permissions(actor uuid,company uuid,permission text);
+create function public.is_company_operable(cid uuid) returns boolean language sql stable security definer as $$ select exists(select 1 from public.companies where id=cid and status='ACTIVE') $$;
+create function public.is_company_member(uid uuid,cid uuid) returns boolean language sql stable security definer as $$ select public.is_company_operable(cid) and exists(select 1 from public.fixture_permissions where actor=uid and company=cid) $$;
+create function public.has_company_permission(uid uuid,cid uuid,code text) returns boolean language sql stable security definer as $$ select public.is_company_operable(cid) and exists(select 1 from public.fixture_permissions where actor=uid and company=cid and permission=code) $$;
+create table public.items(id uuid primary key,company_id uuid not null references public.companies(id),sku text not null,name text not null,unit text not null,is_active boolean not null default true);
+create table public.documents(id uuid primary key,company_id uuid,doc_type text,origin_document_id uuid,status text);
+create type public.movement_type as enum('IN','OUT','ADJUSTMENT');
+create table public.stock_movements(id uuid primary key default gen_random_uuid(),company_id uuid not null references public.companies(id),item_id uuid not null references public.items(id),type movement_type not null,quantity numeric not null,reference text,notes text,created_by uuid references auth.users(id),created_at timestamptz not null default now());
+create table public.suppliers(id uuid primary key);
+create table public.supplier_catalog_versions(id uuid primary key);
+create table public.supplier_catalog_lines(id uuid primary key);
+insert into auth.users values ('${a}'),('${b}'),('${viewer}');
+insert into public.companies values ('${c}','ACTIVE'),('${foreign}','ACTIVE'),('${inactive}','PAUSED');
+insert into public.fixture_permissions select '${a}','${c}',p from unnest(array['suppliers.view','suppliers.edit','stock.view','stock.edit']) p;
+insert into public.fixture_permissions select '${b}','${foreign}',p from unnest(array['suppliers.view','suppliers.edit','stock.view','stock.edit']) p;
+insert into public.fixture_permissions values ('${viewer}','${c}','suppliers.view'),('${viewer}','${c}','suppliers.edit'),('${viewer}','${c}','stock.view');
+insert into public.items values ('${item}','${c}','ARS-1','Filtro','un',true),('${usd}','${c}','USD-1','Manguera','m',true),('${outsider}','${foreign}','OTHER','Otro','un',true);
+`);
+const orderSql = migration("20260711210000_supplier_purchase_orders.sql");
+await db.exec(orderSql.slice(orderSql.indexOf("create table public.supplier_purchase_orders"),orderSql.indexOf("-- Keep the import RPC")));
+const stockDelta = migration("20261015160000_items_server_pagination.sql");
+await db.exec(stockDelta.slice(stockDelta.indexOf("create function public.stock_quantity_delta"),stockDelta.indexOf("-- Keep natural item search")));
+const units = migration("20261015220000_sale_quantity_validation.sql");
+await db.exec(units.slice(units.indexOf("create function public.normalize_sale_unit"),units.indexOf("create function public.validate_document_sale_quantity")));
+const fifo = migration("20261027120000_stock_purchase_lots.sql");
+await db.exec(fifo.slice(0,fifo.indexOf("-- Document linkage is reserved"))+"commit;");
+await db.exec(migration("20260714100000_supplier_purchase_orders_workflow.sql"));
+await db.exec(migration("20261229063000_purchase_order_receipts.sql"));
+await db.exec(`
+insert into public.suppliers values ('${id(1)}');
+insert into public.supplier_catalog_versions values ('${id(2)}');
+insert into public.supplier_purchase_orders(id,company_id,supplier_id,source_catalog_version_id,order_number,status,supplier_name_snapshot,totals_by_currency) values
+('${order}','${c}','${id(1)}','${id(2)}',104,'DRAFT','Proveedor fixture','{"ARS":300,"USD":30}'),
+('${second}','${c}','${id(1)}','${id(2)}',105,'SENT','Proveedor fixture','{"ARS":200}');
+insert into public.supplier_purchase_order_lines(id,company_id,purchase_order_id,line_order,product_name_snapshot,raw_description_snapshot,quantity,currency,unit_cost) values
+('${one}','${c}','${order}',1,'Filtro','Caja x 2',3,'ARS',100),
+('${two}','${c}','${order}',2,'Manguera','Rollo',3,'USD',10),
+('${three}','${c}','${second}',1,'Filtro','Caja x 2',2,'ARS',100),
+('${four}','${c}','${second}',2,'Filtro','Caja x 2',1,'ARS',100);
+`);
+const query = (sql,params) => db.query(sql,params);
+const scalar = async (sql,params) => Object.values((await query(sql,params)).rows[0])[0];
+const actor = uid => query("select set_config('request.jwt.claim.sub',$1,false)",[uid]);
+const receipt = (orderId,request,lines,ref="R-1",company=c) => query("select (public.register_purchase_order_receipt($1,$2,$3,$4,$5::jsonb)).id",[company,orderId,request,ref,JSON.stringify(lines)]);
+const ar = (line=one,quantity=1,extra={}) => ({ order_line_id:line,item_id:item,quantity,conversion_factor:2,stock_unit:"un",sku:"ARS-1",currency:"ARS",net_cost_per_order_unit:100,exchange_rate:1,...extra });
+const us = (quantity=1,extra={}) => ({ order_line_id:two,item_id:usd,quantity,conversion_factor:1.5,stock_unit:"m",sku:"USD-1",currency:"USD",net_cost_per_order_unit:10,exchange_rate:1200,...extra });
+const count = table => scalar("select count(*)::int from public."+table);
+const expectFailure = async (action,pattern) => assert.rejects(action,pattern);
+await actor("");
+await expectFailure(()=>receipt(order,id(10),[ar()]),/Sin permiso/);
+await actor(viewer);
+await expectFailure(()=>receipt(order,id(10),[ar()]),/Sin permiso/);
+await actor(a);
+await expectFailure(()=>receipt(order,id(10),[ar()],undefined,foreign),/Sin permiso/);
+await expectFailure(()=>receipt(order,id(10),[ar()],undefined,inactive),/Sin permiso/);
+await expectFailure(()=>receipt(order,id(10),[ar()]),/no admite/);
+await query("select public.transition_supplier_purchase_order($1,$2,'SENT')",[c,order]);
+assert.equal(await count("stock_movements"),0);
+await expectFailure(()=>receipt(order,id(10),[ar(),us(4)]),/cantidad a recibir/); // first line was valid
+assert.equal(await count("stock_movements"),0);
+assert.equal(await count("purchase_order_receipts"),0);
+assert.equal(Number(await scalar("select received_quantity from public.supplier_purchase_order_lines where id=$1",[one])),0);
+await expectFailure(()=>receipt(order,id(10),[ar(one,1,{item_id:outsider})]),/SKU/);
+await expectFailure(()=>receipt(order,id(10),[ar(three)]),/Renglón ajeno/);
+await expectFailure(()=>receipt(order,id(10),[ar(one,1,{conversion_factor:1.25})]),/unidad/);
+await expectFailure(()=>receipt(order,id(10),[ar(one,1,{sku:"INCORRECTO"})]),/SKU/);
+await expectFailure(()=>receipt(order,id(10),[ar(),ar()]),/duplicados/);
+await expectFailure(()=>receipt(order,id(10),[us(1,{exchange_rate:0})]),/Conversión/);
+// Existing negative units are offset by the existing FIFO trigger.
+await query("insert into public.stock_movements(company_id,item_id,type,quantity) values($1,$2,'OUT',1)",[c,item]);
+const first = await receipt(order,id(10),[ar(),us()]);
+const retry = await receipt(order,id(10),[ar(),us()]);
+assert.deepEqual(first.rows,retry.rows);
+assert.equal(await count("stock_movements"),3);
+assert.equal(await count("purchase_order_receipts"),1);
+assert.equal(await scalar("select receipt_status from public.supplier_purchase_orders where id=$1",[order]),"PARTIAL");
+assert.equal(Number(await scalar("select unit_cost_ars from public.purchase_order_receipt_lines where order_line_id=$1",[one])),50);
+assert.equal(Number(await scalar("select unit_cost_ars from public.purchase_order_receipt_lines where order_line_id=$1",[two])),8000);
+assert.equal(Number(await scalar("select sum(quantity) from public.stock_cost_allocations where item_id=$1",[item])),1);
+await expectFailure(()=>receipt(order,id(10),[ar(one,2)]),/otra operación/);
+await expectFailure(()=>receipt(order,id(11),[ar(one,1,{conversion_factor:3})]),/primera recepción/);
+await expectFailure(()=>query("select public.transition_supplier_purchase_order($1,$2,'CANCELLED')",[c,order]),/cerrá únicamente/);
+await receipt(order,id(12),[ar(one,2,{net_cost_per_order_unit:120}),us(2,{exchange_rate:1300})]);
+assert.equal(await scalar("select receipt_status from public.supplier_purchase_orders where id=$1",[order]),"COMPLETE");
+assert.equal(await count("purchase_order_receipts"),2);
+assert.equal(await count("purchase_order_receipt_lines"),4);
+assert.equal(await count("stock_movements"),5);
+assert.equal(Number(await scalar("select sum(quantity) from public.stock_cost_allocations where item_id=$1",[item])),5);
+assert.deepEqual((await receipt(order,id(10),[ar(),us()])).rows,first.rows);
+await expectFailure(()=>receipt(order,id(13),[ar()]),/no admite/);
+await query("insert into public.stock_movements(company_id,item_id,type,quantity) values($1,$2,'OUT',1)",[c,item]);
+const lots = (await query("select l.unit_cost_ars,sum(a.quantity) balance from public.stock_cost_lots l join public.stock_cost_allocations a on l.id=a.lot_id where l.item_id=$1 and l.kind='PURCHASE' group by l.id order by l.acquired_at,l.id",[item])).rows;
+assert.deepEqual(lots.map(row=>[Number(row.unit_cost_ars),Number(row.balance)]),[[50,0],[60,4]]);
+await receipt(second,id(15),[ar(three)]);
+const beforeClose = await count("stock_movements");
+await query("select public.close_purchase_order_remainder($1,$2,'No entrega el saldo')",[c,second]);
+await query("select public.close_purchase_order_remainder($1,$2,'No entrega el saldo')",[c,second]);
+assert.equal(await scalar("select receipt_status from public.supplier_purchase_orders where id=$1",[second]),"CLOSED");
+assert.equal(await count("stock_movements"),beforeClose);
+await expectFailure(()=>receipt(second,id(16),[ar(three)]),/no admite/);
+assert.equal(await scalar("select has_function_privilege('anon','public.register_purchase_order_receipt(uuid,uuid,uuid,text,jsonb)','execute')"),false);
+assert.equal(await scalar("select has_table_privilege('authenticated','public.purchase_order_receipts','INSERT')"),false);
+await actor(b);
+await db.exec("set role authenticated");
+assert.equal(await scalar("select count(*)::int from public.purchase_order_receipts"),0);
+await db.exec("reset role");
+await actor(a); await db.exec("set role authenticated");
+assert.equal(await scalar("select count(*)::int from public.purchase_order_receipts"),3);
+await db.exec("reset role");
+console.log("PASS: SQL exact migration + existing FIFO/unit/workflow triggers; partial/complete, frozen costs, negative-stock FIFO, rollback, idempotency, close/cancel, permissions/RLS.");
+await db.close();
