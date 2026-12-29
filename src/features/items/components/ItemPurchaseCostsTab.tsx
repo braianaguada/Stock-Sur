@@ -42,7 +42,7 @@ function PriceBreakdown({snapshot}:{snapshot:Snapshot}) {
    {!manual&&!pending&&stored!==null&&effective!==null&&snapshot.rounding&&Math.abs(stored-effective)>0.005&&<div className="flex flex-wrap justify-between gap-2 py-2 text-sm"><dt>Redondeo comercial</dt><dd className="font-medium tabular-nums">{money(effective-stored)}</dd></div>}
   </dl>
   <div className="rounded-lg border bg-muted/30 p-3"><div className="flex flex-wrap justify-between gap-2"><span className="font-medium">{manual?"Precio particular":pending?"Precio vigente sin confirmar":"Precio operativo"}</span><strong className="tabular-nums">{money(effective)}</strong></div></div>
-  <p className="text-xs text-muted-foreground">{manual?"El precio particular se conserva y no se desglosa como si fuera la fórmula. ":pending?"La lista está pendiente de recálculo. La fórmula es orientativa, no un precio vigente. ":""}El costo de lista no revaloriza las partidas de mercadería. El ajuste comercial de flete no equivale necesariamente al gasto real de compra.</p>
+  <p className="text-xs text-muted-foreground">{manual?"El precio particular se conserva y no se desglosa como si fuera la fórmula. ":pending?"El precio por fórmula no se pudo verificar. La fórmula es orientativa, no un precio vigente. ":""}El costo de lista no revaloriza las partidas de mercadería. El ajuste comercial de flete no equivale necesariamente al gasto real de compra.</p>
  </div>;
 }
 

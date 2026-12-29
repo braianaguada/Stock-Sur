@@ -81,7 +81,7 @@ export function PriceListProductsTable({ rows, isLoading, errorMessage, onRetry,
                 ${formatMoney(row.original.final_price_override)}
               </span>
               <span className="text-xs whitespace-nowrap text-muted-foreground">
-                Fórmula: ${formatMoney(row.original.calculated_price)}
+                {row.original.needs_recalculation ? "Fórmula sin verificar" : "Fórmula: $" + formatMoney(row.original.calculated_price)}
               </span>
             </div>
           );

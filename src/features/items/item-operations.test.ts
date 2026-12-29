@@ -28,7 +28,7 @@ describe("operational price and cost previews", () => {
   });
   it("does not report a margin from legacy or pending metadata", () => {
     expect(catalogOperationalMeta({ ...base, main_price_tax_pct: undefined }, rounding)).toMatchObject({ main_price: null, margin_pct: null, main_price_unverified: true });
-    expect(catalogOperationalMeta({ ...base, main_price_pending: true }, rounding).margin_pct).toBeNull();
+    expect(catalogOperationalMeta({ ...base, main_price_pending: true }, rounding)).toMatchObject({main_price:null,margin_pct:null});
   });
   it("distinguishes an empty cost from deliberate zero", () => {
     expect(parsePriceDraft(" ")).toBeNull();
