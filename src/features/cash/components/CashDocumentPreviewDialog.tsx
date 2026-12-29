@@ -1,4 +1,5 @@
 import { AmountDisplay, CategoryBadge, InfoBadge, StatusBadge } from "@/components/common/VisualSystem";
+import { Link } from "react-router-dom";
 import { DataState } from "@/components/common/DataState";
 import { Button } from "@/components/ui/button";
 import { LineItemsTable } from "@/components/common/LineItemsTable";
@@ -22,6 +23,7 @@ type CashDocumentPreviewDialogProps = {
     documentTagline: string | null;
   };
   canAttachReceipt: (sale: CashMovementRow) => boolean;
+  canViewReturnDocument?: boolean;
   canCancelSale: (sale: CashMovementRow) => boolean;
   onAssignReceipt: (sale: CashMovementRow) => void;
   onCancelSale: (saleId: string) => void;
@@ -49,12 +51,13 @@ export function CashDocumentPreviewDialog(props: CashDocumentPreviewDialogProps)
               Anular
             </Button>
           ) : null}
+          {detailSale?.movement_kind === "ADJUSTMENT" && detailSale.document_id && props.canViewReturnDocument ? <Button variant="outline" asChild><Link to={`/documents?document_id=${encodeURIComponent(detailSale.document_id)}`}>Ver devolución en Documentos</Link></Button> : null}
           <Button variant="outline" onClick={() => onOpenChange(false)}>Volver a movimientos</Button>
         </>}>
         {detailSale ? (
           <div className="grid grid-cols-2 gap-3 rounded-lg border border-border/60 bg-card p-3 sm:grid-cols-4 shrink-0">
             <div><p className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground">Cliente</p><p className="mt-1 break-words font-semibold">{detailSale.customer_name_snapshot ?? "Consumidor final"}</p><p className="text-xs text-muted-foreground">{formatBusinessDate(detailSale.business_date)} · {formatTimestampTime(detailSale.sold_at)}</p></div>
-            <div><p className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground">Pago</p><p className="mt-1 font-semibold">{PAYMENT_LABEL[detailSale.payment_method]}</p></div>
+            <div><p className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground">{detailSale.movement_kind === "ADJUSTMENT" ? "Ajuste comercial" : "Pago"}</p><p className="mt-1 font-semibold">{PAYMENT_LABEL[detailSale.payment_method]}</p>{detailSale.movement_kind === "ADJUSTMENT" && <p className="text-xs text-muted-foreground">Sin atribución de medio ni salida física de efectivo.</p>}</div>
             <div><p className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground">Comprobante</p><p className="mt-1 break-all font-semibold">{detailSale.receipt_reference ?? RECEIPT_LABEL[detailSale.receipt_kind]}</p><StatusBadge tone={detailSale.status==="ANULADA"?"muted":detailSale.status==="PENDIENTE_COMPROBANTE"?"warning":"success"}>{STATUS_LABEL[detailSale.status]}</StatusBadge></div>
             <div><p className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground">Importe</p><AmountDisplay value={Number(detailSale.display_amount)} size="md" allowHorizontalScroll className={detailSale.display_amount<0?"text-destructive":undefined}/></div>
           </div>

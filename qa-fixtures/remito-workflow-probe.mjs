@@ -18,6 +18,7 @@ const legacyCash=read('20260713200000_register_remito_in_cash.sql');
 const cashCancel=read('20260318193000_cash_per_company.sql').split('create or replace function public.cancel_cash_sale(')[1].split('create or replace function public.close_cash_closure(')[0];
 const uid=n=>'00000000-0000-0000-0000-'+String(n).padStart(12,'0');
 const company=uid(1),other=uid(2),actor=uid(3),viewer=uid(4),customer=uid(5),tech=uid(6),item=uid(10),legacy=uid(11),tracked=uid(12),otherItem=uid(13),roundItem=uid(14),ccItem=uid(15),cashItem=uid(16),internalItem=uid(17);
+const cashOnly=uid(8);
 const today=new Date().toISOString().slice(0,10);
 await db.exec(`
 create role anon;create role authenticated;create schema auth;grant usage on schema auth to authenticated;
@@ -55,9 +56,9 @@ create unique index cash_adjustments_active_document_uidx on cash_adjustments(do
 create table customer_account_entries(id uuid primary key default gen_random_uuid(),company_id uuid,customer_id uuid,entry_type customer_account_entry_type,origin_type customer_account_origin_type,origin_id uuid,
  document_id uuid,cash_sale_id uuid,amount numeric,business_date date,description text,notes text,metadata jsonb,created_by uuid,created_at timestamptz default clock_timestamp(),
  unique(company_id,origin_type,origin_id,entry_type));
-create function is_company_member(user_id uuid,tenant uuid) returns boolean language sql stable as $$select user_id in ('${actor}','${viewer}') and tenant='${company}'$$;
-create function has_company_permission(user_id uuid,tenant uuid,permission text) returns boolean language sql stable as $$select tenant='${company}' and (user_id='${actor}' or (user_id='${viewer}' and permission='documents.view'))$$;
-create function get_user_company_ids(user_id uuid) returns setof uuid language sql stable as $$select '${company}'::uuid where user_id in ('${actor}','${viewer}')$$;
+create function is_company_member(user_id uuid,tenant uuid) returns boolean language sql stable as $$select user_id in ('${actor}','${viewer}','${cashOnly}') and tenant='${company}'$$;
+create function has_company_permission(user_id uuid,tenant uuid,permission text) returns boolean language sql stable as $$select tenant='${company}' and (user_id='${actor}' or (user_id='${viewer}' and permission='documents.view') or (user_id='${cashOnly}' and permission in ('documents.view','cash.create')))$$;
+create function get_user_company_ids(user_id uuid) returns setof uuid language sql stable as $$select '${company}'::uuid where user_id in ('${actor}','${viewer}','${cashOnly}')$$;
 create function get_or_create_cash_closure(day date,tenant uuid) returns cash_closures language plpgsql security definer as $$declare result cash_closures;begin insert into cash_closures(company_id,business_date) values(tenant,day) on conflict(company_id,business_date) do nothing;select * into result from cash_closures where company_id=tenant and business_date=day;return result;end$$;
 create function recalculate_cash_closure_totals(uuid) returns void language sql as $$select$$;
 create function normalize_document_included_vat() returns trigger language plpgsql as $$begin new.subtotal=round(new.total/1.21,2);new.tax_total=new.total-new.subtotal;return new;end$$;
@@ -96,6 +97,10 @@ create policy document_lines_insert_company_member on document_lines for insert 
 create policy document_lines_update_company_member on document_lines for update to authenticated using(true) with check(true);
 create policy document_lines_delete_company_member on document_lines for delete to authenticated using(true);
 grant select,insert,update,delete on documents,document_lines,cash_adjustments to authenticated;
+alter table cash_sales enable row level security;
+create policy cash_sales_read_company_member on cash_sales for select to authenticated using(is_company_member(auth.uid(),company_id) and has_company_permission(auth.uid(),company_id,'cash.view'));
+create policy cash_sales_insert_company_member on cash_sales for insert to authenticated with check(is_company_member(auth.uid(),company_id) and created_by=auth.uid() and has_company_permission(auth.uid(),company_id,'cash.create'));
+grant select,insert on cash_sales to authenticated;
 grant select on companies,items,customers,technicians,company_settings to authenticated;
 `);
 await db.exec(fifo);await db.exec(migration);
@@ -142,8 +147,10 @@ const cash=await draft(43,cashItem,[line(5,20)],{cust:customer});await issue(cas
 const cashRet=await save(cash,[q(uid(4300),2)],uid(930),null,null,true);assert.equal(cashRet.total,40);assert.equal(await posting(cashRet.documentId,'CREDIT'),0);
 assert.equal((await context(cash,cashRet.documentId)).financial.can_refund,true);
 await assert.rejects(refund(cashRet.documentId,41,uid(931)),/cobro real/);
+await assert.rejects(db.query("select register_cash_adjustment_from_return($1,current_date,'legacy')",[cashRet.documentId]),/ajuste de reintegro confirmado/);
 const registered=await refund(cashRet.documentId,40,uid(932));assert.equal(registered.amount,40);
 assert.deepEqual(await refund(cashRet.documentId,40,uid(932)),registered);
+assert.equal((await db.query("select (register_cash_adjustment_from_return($1,current_date,'legacy')).id id",[cashRet.documentId])).rows[0].id,registered.adjustmentId);
 assert.equal((await db.query("select count(*)::int n from cash_adjustments where document_id=$1",[cashRet.documentId])).rows[0].n,1);
 await assert.rejects(changeStatus(cashRet.documentId,'ANULADO'),/usada en caja/);
 await db.query("select cancel_cash_adjustment($1,'prueba')",[registered.adjustmentId]);assert.equal(await changeStatus(cashRet.documentId,'ANULADO'),'ANULADO');
@@ -170,8 +177,20 @@ await db.exec(`set qa.actor='${viewer}';set role authenticated`);
 assert.equal((await context(uid(30))).capabilities.issue,false);assert.equal((await context(cash)).financial.kind,'UNVERIFIED');assert.equal((await context(cash)).financial.refundAvailable,null);assert.equal((await context(internal)).financial.kind,'INTERNAL');
 await assert.rejects(save(uid(30),[q(uid(31),1)],uid(960)),e=>e.code==='42501');
 await assert.rejects(db.query("select _remito_financial($1,null)",[uid(30)]),e=>e.code==='42501');
-await db.exec(`reset role;set qa.actor='${actor}';set role authenticated`);
+await db.exec(`reset role;set qa.actor='${cashOnly}';set role authenticated`);
+const cashRestricted=await context(cash);
+assert.equal(cashRestricted.financial.kind,'UNVERIFIED');assert.equal(cashRestricted.financial.refundAvailable,null);assert.equal(cashRestricted.capabilities.refund,false);
+await assert.rejects(refund(cashRet.documentId,1,uid(972)),e=>e.code==='42501');
+await db.exec(`reset role;set qa.actor='${actor}'`);
+const newSale=await draft(47,tracked,[line(1,10)],{cust:customer});await issue(newSale);
+await db.exec('set role authenticated');
+await assert.rejects(db.query("insert into cash_sales(company_id,business_date,payment_method,receipt_kind,status,document_id,amount_total,created_by) values($1,current_date,'EFECTIVO_REMITO','REMITO','COMPROBANTADA',$2,10,$3)",[company,newSale,actor]),e=>e.code==='42501');
+await assert.rejects(db.query("insert into cash_sales(company_id,business_date,payment_method,receipt_kind,status,receipt_reference,amount_total,created_by) values($1,current_date,'EFECTIVO_FACTURABLE','FACTURA','COMPROBANTADA','FAKE',10,$2)",[company,actor]),e=>e.code==='42501');
+await assert.rejects(db.query("insert into cash_sales(company_id,business_date,payment_method,receipt_kind,status,amount_total,created_by) values($1,current_date,'EFECTIVO','PENDIENTE','PENDIENTE_COMPROBANTE',10,$2)",[other,actor]),e=>e.code==='42501');
+await db.query("insert into cash_sales(company_id,business_date,payment_method,receipt_kind,status,amount_total,created_by) values($1,current_date,'EFECTIVO','PENDIENTE','PENDIENTE_COMPROBANTE',10,$2)",[company,actor]);
+assert.ok((await db.query("select (register_cash_sale_from_remito($1,$2,'EFECTIVO_REMITO')).id id",[company,newSale])).rows[0].id);
+
 await assert.rejects(db.query("insert into documents(company_id,doc_type,status,document_number,created_by) values($1,'REMITO','EMITIDO',999,$2)",[company,actor]),e=>e.code==='42501');
 await assert.rejects(db.query("update document_lines set quantity=99 where document_id=$1 returning id",[pending.documentId]).then(r=>{if(r.rows.length===0)throw Object.assign(new Error('RLS prevented'),{code:'42501'});}),e=>e.code==='42501');
 await db.close();
-console.log(JSON.stringify({status:'PASS',sha256:createHash('sha256').update(migration).digest('hex'),scope:'PGlite synthetic schema with exact FIFO, ledger helpers, historical cash and new workflow functions. Permissions and closure recalculation fixture; no staging/production DB. No independent concurrent sessions.',checks:['grouped outgoing stock','legacy return cap','idempotency','historical cents','CC cash-sale debit/return credit/reversal','cash refund cap and duplicate/reversal','internal zero/stock only','edit version and RLS']},null,2));
+console.log(JSON.stringify({status:'PASS',sha256:createHash('sha256').update(migration).digest('hex'),scope:'PGlite synthetic schema with exact FIFO, ledger helpers, historical cash and new workflow functions. Permissions and closure recalculation fixture; no staging/production DB. No independent concurrent sessions.',checks:['grouped outgoing stock','legacy return cap','idempotency','historical cents','CC cash-sale debit/return credit/reversal','cash refund cap and duplicate/reversal','internal zero/stock only','edit version and RLS','legacy refund fail closed','cash.create without cash.view masks finance','direct pending allowed, linked receipt/cross tenant denied','definer registration still works']},null,2));

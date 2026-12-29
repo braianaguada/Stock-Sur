@@ -37,7 +37,7 @@ begin
   'can_edit',coalesce(public.has_company_permission(auth.uid(),p_company_id,'documents.edit'),false),
   'can_issue',coalesce(public.has_company_permission(auth.uid(),p_company_id,'documents.issue'),false),
   'can_annul',coalesce(public.has_company_permission(auth.uid(),p_company_id,'documents.cancel'),false),
-  'can_refund',coalesce(public.has_company_permission(auth.uid(),p_company_id,'cash.create'),false));
+  'can_refund',coalesce(public.has_company_permission(auth.uid(),p_company_id,'cash.create'),false) and coalesce(public.has_company_permission(auth.uid(),p_company_id,'cash.view'),false));
 end $$;
 
 -- Dependent document locks always acquire the original first. All item locks
@@ -210,7 +210,7 @@ begin
     'blocked_reason',null,'can_refund',false,'can_cancel_refund',false);
  end if;
  finance:=finance||jsonb_build_object('can_refund',coalesce((finance->>'can_refund')::boolean,false) and (caps->>'can_refund')::boolean,
-  'can_cancel_refund',coalesce((finance->>'can_cancel_refund')::boolean,false) and coalesce(public.has_company_permission(auth.uid(),p_company_id,'cash.cancel'),false));
+  'can_cancel_refund',coalesce((finance->>'can_cancel_refund')::boolean,false) and coalesce(public.has_company_permission(auth.uid(),p_company_id,'cash.cancel'),false) and coalesce(public.has_company_permission(auth.uid(),p_company_id,'cash.view'),false));
  select jsonb_build_object(
   'origin',to_jsonb(o)||jsonb_build_object('documentNumber',o.document_number,'pointOfSale',o.point_of_sale,'issueDate',o.issue_date,
    'customerId',o.customer_id,'customerName',o.customer_name,'customerKind',o.customer_kind,'technicianId',o.technician_id,
@@ -621,6 +621,7 @@ declare d public.documents; o public.documents; adjustment public.cash_adjustmen
  previous public.remito_workflow_requests; payload jsonb; result jsonb; eligible numeric;
 begin
  perform public._remito_scope(p_company_id,'cash.create');
+ perform public._remito_scope(p_company_id,'cash.view');
  if p_request_id is null or p_amount is null or p_amount<=0 or p_amount<>round(p_amount,2) or p_amount::text in ('NaN','Infinity','-Infinity') or p_business_date is null or char_length(coalesce(p_notes,''))>5000 then
   raise exception 'Importe, fecha o solicitud de reintegro inválidos'; end if;
  payload:=jsonb_build_object('return',p_document_id,'amount',p_amount,'date',p_business_date,'notes',p_notes);
@@ -664,19 +665,19 @@ begin
  return result;
 end $$;
 
--- Existing Caja entry point cannot bypass explicit refund eligibility.
+-- Existing callers can retrieve an already registered adjustment idempotently,
+-- but cannot register a new refund through the amount/date-implicit legacy RPC.
 create or replace function public.register_cash_adjustment_from_return(p_document_id uuid,p_business_date date default null,p_notes text default null)
 returns public.cash_adjustments language plpgsql security definer set search_path=public,pg_temp as $$
-declare d public.documents; r jsonb; a public.cash_adjustments; f jsonb; amount numeric;
+declare d public.documents; a public.cash_adjustments;
 begin
- select * into d from public.documents where id=p_document_id;
+ select * into d from public.documents where id=p_document_id and doc_type='REMITO_DEVOLUCION';
  if not found then raise exception 'Devolución no disponible' using errcode='42501'; end if;
  perform public._remito_scope(d.company_id,'cash.create');
+ perform public._remito_scope(d.company_id,'cash.view');
  select * into a from public.cash_adjustments where company_id=d.company_id and document_id=d.id and cancelled_at is null;
  if found then return a; end if;
- f:=public._remito_financial(d.origin_document_id,d.id); amount:=least(d.total,coalesce((f->>'refundAvailable')::numeric,0));
- r:=public.register_remito_return_refund(d.company_id,d.id,amount,coalesce(p_business_date,d.issue_date),p_notes,gen_random_uuid());
- select * into a from public.cash_adjustments where id=(r->>'adjustmentId')::uuid and company_id=d.company_id; return a;
+ raise exception 'Registrá el ajuste de reintegro confirmado desde la devolución, indicando importe y fecha real';
 end $$;
 
 -- Cancellation takes origin/return lock before adjustment, like registration.
@@ -689,6 +690,7 @@ begin
  select * into a from public.cash_adjustments where id=p_adjustment_id;
  if not found then raise exception 'Ajuste no disponible' using errcode='42501'; end if;
  perform public._remito_scope(a.company_id,'cash.cancel');
+ perform public._remito_scope(a.company_id,'cash.view');
  d:=public._remito_lock_document(a.document_id,'cash.cancel');
  select * into a from public.cash_adjustments where id=p_adjustment_id and company_id=d.company_id and document_id=d.id for update;
  if not found then raise exception 'Ajuste no disponible'; end if;
@@ -822,6 +824,13 @@ with check(origin_line_id is null and exists(select 1 from public.documents d wh
 drop policy if exists document_lines_delete_company_member on public.document_lines;
 create policy document_lines_delete_company_member on public.document_lines for delete to authenticated using(exists(select 1 from public.documents d where d.id=document_id and d.status='BORRADOR' and d.doc_type<>'REMITO_DEVOLUCION' and public.is_company_member(auth.uid(),d.company_id) and (d.created_by=auth.uid() or public.has_company_permission(auth.uid(),d.company_id,'documents.edit'))));
 revoke insert,update,delete,truncate on public.cash_adjustments from public,anon,authenticated;
+-- The sole browser direct cash_sales insertion is a pending, unattached sale.
+-- Remitos and facturas must use their already-guarded SECURITY DEFINER RPC.
+drop policy if exists cash_sales_insert_company_member on public.cash_sales;
+create policy cash_sales_insert_company_member on public.cash_sales for insert to authenticated with check(
+ company_id in(select public.get_user_company_ids(auth.uid())) and created_by=auth.uid()
+ and public.has_company_permission(auth.uid(),company_id,'cash.create')
+ and receipt_kind='PENDIENTE' and document_id is null and receipt_reference is null);
 
 revoke all on function public._remito_scope(uuid,text) from public,anon,authenticated;
 revoke all on function public._remito_lock_document(uuid,text) from public,anon,authenticated;

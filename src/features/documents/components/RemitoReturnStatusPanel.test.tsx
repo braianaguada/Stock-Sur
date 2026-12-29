@@ -46,6 +46,11 @@ describe("remito reconciliation panel",()=>{
     fireEvent.click(action);
     await waitFor(()=>expect(mocks.cancel).toHaveBeenCalledWith("a","Registro duplicado"));
   });
+  it("requires cash view as well as create capability to offer an adjustment",()=>{
+    setup({cashView:false});
+    expect(screen.queryByRole("button",{name:"Registrar ajuste por reintegro"})).not.toBeInTheDocument();
+    expect(mocks.refund).not.toHaveBeenCalled();
+  });
   it("disabled workflow never exposes unsafe actions",()=>{
     setup({capability:null}); expect(screen.getByText(/no se ofrecen acciones de devolución o reintegro/i)).toBeVisible();
     expect(screen.queryByRole("button",{name:"Registrar ajuste por reintegro"})).not.toBeInTheDocument();

@@ -66,6 +66,19 @@ async function expectDbRejection(query: string, params: unknown[] = []) {
   expect(rejection).toBeTruthy();
 }
 
+async function saveIssuedReturn(companyId: string, originDocumentId: string, quantity: number) {
+  const source = await client.query("select id from public.document_lines where document_id=$1 order by line_order limit 1", [originDocumentId]);
+  const requestId = crypto.randomUUID();
+  const quantities = JSON.stringify([{ origin_line_id: source.rows[0].id, quantity }]);
+  const args = [companyId, originDocumentId, quantities, requestId];
+  const query = "select public.save_remito_return_atomic($1,$2,null,$3::jsonb,'QA retorno',true,$4) as result";
+  const saved = (await client.query(query, args)).rows[0].result;
+  expect(saved.status).toBe("EMITIDO");
+  const repeated = (await client.query(query, args)).rows[0].result;
+  expect(repeated).toEqual(saved);
+  return saved.documentId as string;
+}
+
 async function seedUser(userId: string) {
   await client.query(
     `
@@ -830,7 +843,7 @@ describeCriticalDb("critical database rules", () => {
       );
 
       await client.query(`select status from public.issue_document($1)`, [documentId]);
-      await expectDbRejection(`select status from public.issue_document($1)`, [documentId]);
+      expect((await client.query(`select status from public.issue_document($1)`, [documentId])).rows[0].status).toBe("EMITIDO");
 
       const entries = await client.query(
         `select entry_type, origin_type, origin_id, amount from public.customer_account_entries where document_id = $1`,
@@ -851,6 +864,8 @@ describeCriticalDb("critical database rules", () => {
       await seedCompany(companyId);
       const companyUserId = await seedActor(companyId, userId);
       await seedPermission(companyUserId, "documents.issue");
+      await seedPermission(companyUserId, "documents.view");
+      await seedPermission(companyUserId, "documents.create");
 
       const itemId = await seedItem(companyId, userId);
       const technicianId = crypto.randomUUID();
@@ -878,18 +893,8 @@ describeCriticalDb("critical database rules", () => {
       );
       await client.query(`select status from public.issue_document($1)`, [originDocumentId]);
 
-      const returnDocumentId = crypto.randomUUID();
-      await client.query(
-        `insert into public.documents (id, doc_type, status, point_of_sale, issue_date, subtotal, discount_total, total, tax_total, customer_kind, technician_id, origin_document_id, created_by, created_at, updated_at, company_id)
-         values ($1, 'REMITO_DEVOLUCION', 'BORRADOR', 1, current_date, 50, 0, 50, 0, 'GENERAL', $2, $3, $4, now(), now(), $5)`,
-        [returnDocumentId, technicianId, originDocumentId, userId, companyId],
-      );
-      await client.query(
-        `insert into public.document_lines (id, document_id, line_order, item_id, description, quantity, unit_price, discount_pct, line_total, created_by, created_at, updated_at, tax_pct, pricing_mode, suggested_unit_price)
-         values ($1, $2, 1, $3, 'Return', 1, 50, 0, 50, $4, now(), now(), 0, 'MANUAL_PRICE', 50)`,
-        [crypto.randomUUID(), returnDocumentId, itemId, userId],
-      );
-      await client.query(`select status from public.issue_document($1)`, [returnDocumentId]);
+      const returnDocumentId = await saveIssuedReturn(companyId, originDocumentId, 1);
+      expect(returnDocumentId).toBeTruthy();
 
       const stock = await client.query(
         `select coalesce(sum(case type when 'IN' then quantity when 'OUT' then -quantity else quantity end), 0) as balance
@@ -898,19 +903,10 @@ describeCriticalDb("critical database rules", () => {
       );
       expect(Number(stock.rows[0].balance)).toBe(4);
 
-      const overReturnDocumentId = crypto.randomUUID();
-      await client.query(
-        `insert into public.documents (id, doc_type, status, point_of_sale, issue_date, subtotal, discount_total, total, tax_total, customer_kind, technician_id, origin_document_id, created_by, created_at, updated_at, company_id)
-         values ($1, 'REMITO_DEVOLUCION', 'BORRADOR', 1, current_date, 100, 0, 100, 0, 'GENERAL', $2, $3, $4, now(), now(), $5)`,
-        [overReturnDocumentId, technicianId, originDocumentId, userId, companyId],
-      );
-      await client.query(
-        `insert into public.document_lines (id, document_id, line_order, item_id, description, quantity, unit_price, discount_pct, line_total, created_by, created_at, updated_at, tax_pct, pricing_mode, suggested_unit_price)
-         values ($1, $2, 1, $3, 'Over Return', 2, 50, 0, 100, $4, now(), now(), 0, 'MANUAL_PRICE', 50)`,
-        [crypto.randomUUID(), overReturnDocumentId, itemId, userId],
-      );
-
-      await expectDbRejection(`select status from public.issue_document($1)`, [overReturnDocumentId]);
+      const source = await client.query("select id from public.document_lines where document_id=$1", [originDocumentId]);
+      await expectDbRejection("select public.save_remito_return_atomic($1,$2,null,$3::jsonb,'exceso',true,$4)",
+        [companyId, originDocumentId, JSON.stringify([{ origin_line_id: source.rows[0].id, quantity: 2 }]), crypto.randomUUID()]);
+      expect((await client.query("select count(*)::int n from public.documents where origin_document_id=$1", [originDocumentId])).rows[0].n).toBe(1);
     });
   }, 15000);
 
@@ -923,6 +919,8 @@ describeCriticalDb("critical database rules", () => {
       await seedCompany(companyId);
       const companyUserId = await seedActor(companyId, userId);
       await seedPermission(companyUserId, "documents.issue");
+      await seedPermission(companyUserId, "documents.view");
+      await seedPermission(companyUserId, "documents.create");
 
       const itemId = await seedItem(companyId, userId);
       await client.query(
@@ -944,19 +942,8 @@ describeCriticalDb("critical database rules", () => {
       );
       await client.query(`select status from public.issue_document($1)`, [originDocumentId]);
 
-      const returnDocumentId = crypto.randomUUID();
-      await client.query(
-        `insert into public.documents (id, doc_type, status, point_of_sale, issue_date, subtotal, discount_total, total, tax_total, customer_kind, origin_document_id, created_by, created_at, updated_at, company_id)
-         values ($1, 'REMITO_DEVOLUCION', 'BORRADOR', 1, current_date, 50, 0, 50, 0, 'GENERAL', $2, $3, now(), now(), $4)`,
-        [returnDocumentId, originDocumentId, userId, companyId],
-      );
-      await client.query(
-        `insert into public.document_lines (id, document_id, line_order, item_id, description, quantity, unit_price, discount_pct, line_total, created_by, created_at, updated_at, tax_pct, pricing_mode, suggested_unit_price)
-         values ($1, $2, 1, $3, 'Commercial return', 1, 50, 0, 50, $4, now(), now(), 0, 'MANUAL_PRICE', 50)`,
-        [crypto.randomUUID(), returnDocumentId, itemId, userId],
-      );
-
-      const issued = await client.query(`select status, technician_id from public.issue_document($1)`, [returnDocumentId]);
+      const returnDocumentId = await saveIssuedReturn(companyId, originDocumentId, 1);
+      const issued = await client.query("select status,technician_id from public.documents where id=$1", [returnDocumentId]);
       expect(issued.rows[0]).toMatchObject({ status: "EMITIDO", technician_id: null });
 
       const stock = await client.query(
@@ -1047,6 +1034,8 @@ describeCriticalDb("critical database rules", () => {
       await seedCompany(companyId);
       const companyUserId = await seedActor(companyId, userId);
       await seedPermission(companyUserId, "documents.issue");
+      await seedPermission(companyUserId, "documents.view");
+      await seedPermission(companyUserId, "documents.create");
       await seedPermission(companyUserId, "documents.cancel");
       await seedPermission(companyUserId, "customers.view");
       await seedPermission(companyUserId, "customers.create");
@@ -1078,18 +1067,7 @@ describeCriticalDb("critical database rules", () => {
       );
       await client.query(`select status from public.issue_document($1)`, [originDocumentId]);
 
-      const returnDocumentId = crypto.randomUUID();
-      await client.query(
-        `insert into public.documents (id, doc_type, status, point_of_sale, issue_date, subtotal, discount_total, total, tax_total, customer_id, customer_name, customer_kind, payment_terms, technician_id, origin_document_id, created_by, created_at, updated_at, company_id)
-         values ($1, 'REMITO_DEVOLUCION', 'BORRADOR', 1, current_date, 50, 0, 50, 0, $2, 'Cliente Devolucion', 'GENERAL', 'CUENTA_CORRIENTE', $3, $4, $5, now(), now(), $6)`,
-        [returnDocumentId, customerId, technicianId, originDocumentId, userId, companyId],
-      );
-      await client.query(
-        `insert into public.document_lines (id, document_id, line_order, item_id, description, quantity, unit_price, discount_pct, line_total, created_by, created_at, updated_at, tax_pct, pricing_mode, suggested_unit_price)
-         values ($1, $2, 1, $3, 'Return', 1, 50, 0, 50, $4, now(), now(), 0, 'MANUAL_PRICE', 50)`,
-        [crypto.randomUUID(), returnDocumentId, itemId, userId],
-      );
-      await client.query(`select status from public.issue_document($1)`, [returnDocumentId]);
+      const returnDocumentId = await saveIssuedReturn(companyId, originDocumentId, 1);
       await client.query(`select public.register_customer_account_credit_from_document($1)`, [returnDocumentId]);
 
       const entries = await client.query(
@@ -1150,7 +1128,7 @@ describeCriticalDb("critical database rules", () => {
     });
   });
 
-  it("registra cash_adjustment negativo para remito devolucion y bloquea duplicados", async () => {
+  it("rechaza ajuste de devolución huérfana sin cobro ni líneas vinculadas", async () => {
     await withRollback(async () => {
       const userId = crypto.randomUUID();
       const companyId = crypto.randomUUID();
@@ -1168,18 +1146,9 @@ describeCriticalDb("critical database rules", () => {
         [returnDocumentId, userId, companyId],
       );
 
-      const adjustment = await client.query(
-        `select amount_total, signed_amount, payment_method, adjustment_kind from public.register_cash_adjustment_from_return($1, current_date, 'QA')`,
-        [returnDocumentId],
-      );
-      expect(Number(adjustment.rows[0].amount_total)).toBe(80);
-      expect(Number(adjustment.rows[0].signed_amount)).toBe(-80);
-      expect(adjustment.rows[0].payment_method).toBe("SERVICIOS_REMITO");
-      expect(adjustment.rows[0].adjustment_kind).toBe("REMITO_DEVOLUCION");
-
-      await expect(
-        client.query(`select public.register_cash_adjustment_from_return($1, current_date, 'duplicado')`, [returnDocumentId]),
-      ).rejects.toThrow();
+      await expectDbRejection("select public.register_cash_adjustment_from_return($1,current_date,'QA')", [returnDocumentId]);
+      await expectDbRejection("select public.register_remito_return_refund($1,$2,80,current_date,'QA',$3)", [companyId, returnDocumentId, crypto.randomUUID()]);
+      expect((await client.query("select count(*)::int n from public.cash_adjustments where document_id=$1", [returnDocumentId])).rows[0].n).toBe(0);
     });
   });
 
@@ -1196,24 +1165,44 @@ describeCriticalDb("critical database rules", () => {
       await seedPermission(companyUserId, "cash.close");
       await seedPermission(companyUserId, "cash.cancel");
 
-      const returnDocumentId = crypto.randomUUID();
+      for (const permission of ["documents.view", "documents.create", "documents.issue"]) await seedPermission(companyUserId, permission);
+      const customerId = await seedCustomer(companyId, "Cliente Cierre QA");
+      const itemId = await seedItem(companyId, userId);
+      const origin = crypto.randomUUID();
       await client.query(
-        `insert into public.documents (id, doc_type, status, point_of_sale, document_number, issue_date, subtotal, discount_total, total, tax_total, customer_name, customer_kind, payment_terms, created_by, created_at, updated_at, company_id)
-         values ($1, 'REMITO_DEVOLUCION', 'EMITIDO', 1, 23, current_date, 90, 0, 90, 0, 'Cliente Cierre', 'GENERAL', 'CONTADO', $2, now(), now(), $3)`,
-        [returnDocumentId, userId, companyId],
-      );
-
-      const adjustment = await client.query(
-        `select id from public.register_cash_adjustment_from_return($1, current_date, 'QA')`,
-        [returnDocumentId],
-      );
+        "insert into public.stock_movements(id,company_id,item_id,type,quantity,reference,notes,created_by,created_at) values($1,$2,$3,'IN',5,'seed','QA',$4,now())",
+        [crypto.randomUUID(),companyId,itemId,userId]);
+      await client.query(
+        "insert into public.documents(id,company_id,doc_type,status,point_of_sale,issue_date,subtotal,tax_total,total,discount_total,customer_id,customer_name,customer_kind,payment_terms,created_by,created_at,updated_at) values($1,$2,'REMITO','BORRADOR',1,current_date,90,0,90,0,$3,'Cliente Cierre QA','GENERAL','CONTADO',$4,now(),now())",
+        [origin,companyId,customerId,userId]);
+      await client.query(
+        "insert into public.document_lines(id,document_id,line_order,item_id,description,quantity,unit_price,discount_pct,line_total,created_by,created_at,updated_at,tax_pct,pricing_mode,suggested_unit_price) values($1,$2,1,$3,'Line',2,45,0,90,$4,now(),now(),0,'MANUAL_PRICE',45)",
+        [crypto.randomUUID(),origin,itemId,userId]);
+      await client.query("select public.issue_document($1)",[origin]);
+      const sale = (await client.query("select (public.register_cash_sale_from_remito($1,$2,'EFECTIVO_REMITO')).id id",[companyId,origin])).rows[0].id;
+      const returnDocumentId = await saveIssuedReturn(companyId,origin,1);
+      await expectDbRejection("select public.register_cash_adjustment_from_return($1,current_date,'QA')",[returnDocumentId]);
+      const request = crypto.randomUUID();
+      const query = "select public.register_remito_return_refund($1,$2,45,current_date,'reintegro QA confirmado',$3) as result";
+      const args = [companyId,returnDocumentId,request];
+      const refund = (await client.query(query,args)).rows[0].result;
+      expect((await client.query(query,args)).rows[0].result).toEqual(refund);
+      const adjustment = await client.query("select id,amount_total,signed_amount,payment_method,adjustment_kind,refund_origin_cash_sale_id from public.cash_adjustments where document_id=$1",[returnDocumentId]);
+      expect(adjustment.rowCount).toBe(1);
+      expect(adjustment.rows[0]).toMatchObject({id:refund.adjustmentId,payment_method:"SERVICIOS_REMITO",adjustment_kind:"REMITO_DEVOLUCION",refund_origin_cash_sale_id:sale});
+      expect(Number(adjustment.rows[0].signed_amount)).toBe(-45);
+      expect((await client.query("select (public.register_cash_adjustment_from_return($1,current_date,'QA')).id id",[returnDocumentId])).rows[0].id).toBe(refund.adjustmentId);
       const closure = await client.query(
-        `select id from public.cash_closures where company_id = $1 and business_date = current_date`,
+        `select id,expected_sales_total,expected_cash_to_render,expected_services_remito_total from public.cash_closures where company_id = $1 and business_date = current_date`,
         [companyId],
       );
+      expect(Number(closure.rows[0].expected_sales_total)).toBe(45);
+      expect(Number(closure.rows[0].expected_cash_to_render)).toBe(90);
+      expect(Number(closure.rows[0].expected_services_remito_total)).toBe(-45);
       await client.query(`select public.close_cash_closure($1, null, null, null, 'QA')`, [closure.rows[0].id]);
 
-      await expect(client.query(`select public.cancel_cash_adjustment($1, 'QA')`, [adjustment.rows[0].id])).rejects.toThrow();
+      await expectDbRejection(`select public.cancel_cash_adjustment($1, 'QA')`, [adjustment.rows[0].id]);
+      expect((await client.query('select cancelled_at from public.cash_adjustments where id=$1',[adjustment.rows[0].id])).rows[0].cancelled_at).toBeNull();
     });
   });
 

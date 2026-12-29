@@ -47,7 +47,7 @@ export function RemitoReturnStatusPanel(props: Props) {
   const canEdit = Boolean(isReturn && ready && document.status === "BORRADOR" && capability.can_edit && data.capabilities.edit && originId);
   const hasActiveAdjustment = Boolean(data.financial.adjustment_id && (data.financial.refundRegistered ?? 0) > 0);
   const canAnnul = Boolean(ready && capability.can_annul && data.capabilities.annul && document.status !== "ANULADO" && (isReturn ? !hasActiveAdjustment : issued.length === 0));
-  const canRefund = Boolean(isReturn && document.status === "EMITIDO" && !internal && ready && capability.can_refund && data.capabilities.cash && data.financial.kind === "CASH_REFUND" && data.financial.can_refund === true && (data.financial.refundAvailable ?? 0) > 0 && !hasActiveAdjustment && document.issue_date);
+  const canRefund = Boolean(isReturn && document.status === "EMITIDO" && !internal && ready && props.cashView && capability.can_refund && data.capabilities.cash && data.financial.kind === "CASH_REFUND" && data.financial.can_refund === true && (data.financial.refundAvailable ?? 0) > 0 && !hasActiveAdjustment && document.issue_date);
   const canCancel = Boolean(isReturn && ready && data.capabilities.cash && data.financial.can_cancel_refund === true && hasActiveAdjustment);
   const refresh = () => { void query.refetch(); props.onRefresh(); };
   const returnStatus = available ? issued.length ? "Parcial" : "Sin devolución" : partiallyBlocked ? "Por verificar" : "Total";
@@ -84,10 +84,10 @@ export function RemitoReturnStatusPanel(props: Props) {
       </div> : null}
       <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-2"><p className="text-xs text-muted-foreground">{!isReturn && issued.length ? "No se puede anular el origen mientras tenga devoluciones emitidas." : isReturn && hasActiveAdjustment ? "El reintegro activo debe resolverse antes de anular." : "La anulación requiere permiso y revalidación del origen, stock y efectos registrados."}</p>{canAnnul ? <Button type="button" size="sm" variant="outline" className="text-destructive" onClick={() => props.onAnnul(document.id)}>Revisar anulación</Button> : null}</div>
     </Card>
-    {mode ? <RefundDialog key={mode} mode={mode} companyId={companyId} document={document} context={data} isCurrentScope={props.isCurrentScope} onClose={() => setMode(null)} onSuccess={() => { toast({ title: mode === "refund" ? "Ajuste de Caja registrado" : "Registro de ajuste cancelado", description: "No genera un pago externo ni modifica un medio de pago o efectivo físico." }); setMode(null); refresh(); }} /> : null}
+    {mode ? <RefundDialog key={mode} mode={mode} companyId={companyId} document={document} context={data} canRegister={canRefund} isCurrentScope={props.isCurrentScope} onClose={() => setMode(null)} onSuccess={() => { toast({ title: mode === "refund" ? "Ajuste de Caja registrado" : "Registro de ajuste cancelado", description: "No genera un pago externo ni modifica un medio de pago o efectivo físico." }); setMode(null); refresh(); }} /> : null}
   </>;
 }
-function RefundDialog({ mode, companyId, document, context, isCurrentScope, onClose, onSuccess }: { mode: "refund" | "cancel"; companyId: string; document: DocRow; context: ReturnContext; isCurrentScope: () => boolean; onClose: () => void; onSuccess: () => void }) {
+function RefundDialog({ mode, companyId, document, context, canRegister, isCurrentScope, onClose, onSuccess }: { mode: "refund" | "cancel"; companyId: string; document: DocRow; context: ReturnContext; canRegister: boolean; isCurrentScope: () => boolean; onClose: () => void; onSuccess: () => void }) {
   const [confirmed, setConfirmed] = useState(false), [notes, setNotes] = useState(""), [busy, setBusy] = useState(false), [error, setError] = useState<string | null>(null);
   const pending = useRef(false), requestId = useRef(crypto.randomUUID());
   const amount = mode === "refund" ? context.financial.refundAvailable : context.financial.refundRegistered;
@@ -96,7 +96,7 @@ function RefundDialog({ mode, companyId, document, context, isCurrentScope, onCl
     pending.current = true; setBusy(true); setError(null);
     try {
       if (mode === "refund") {
-        if (context.financial.can_refund !== true || context.financial.kind !== "CASH_REFUND" || !document.issue_date) return;
+        if (!canRegister || !context.capabilities.cash || context.financial.can_refund !== true || context.financial.kind !== "CASH_REFUND" || !document.issue_date) return;
         await registerReturnRefund({ companyId, documentId: document.id, amount, date: document.issue_date, notes, requestId: requestId.current });
       } else {
         if (context.financial.can_cancel_refund !== true || !context.financial.adjustment_id) return;
@@ -106,7 +106,7 @@ function RefundDialog({ mode, companyId, document, context, isCurrentScope, onCl
     } catch (err) { if (isCurrentScope()) setError(getErrorMessage(err, "No se confirmó la operación. Consultá el estado antes de repetir.")); }
     finally { pending.current = false; setBusy(false); }
   };
-  return <EntityDialog open onOpenChange={open => { if (!open) onClose(); }} title={mode === "refund" ? "Registrar ajuste de Caja por reintegro" : "Cancelar registro del ajuste"} description="Este ajuste comercial negativo no registra salida de efectivo físico ni se atribuye a un medio de pago." busy={busy} mobileFullScreen contentClassName="domain-commercial sm:max-w-lg" footer={<><Button variant="outline" disabled={busy} onClick={onClose}>Volver</Button><Button disabled={!confirmed || !amount || amount <= 0 || busy || (mode === "cancel" && !notes.trim())} onClick={() => void submit()}>{busy ? "Procesando…" : mode === "refund" ? "Registrar ajuste confirmado" : "Cancelar registro"}</Button></>}>
+  return <EntityDialog open onOpenChange={open => { if (!open) onClose(); }} title={mode === "refund" ? "Registrar ajuste de Caja por reintegro" : "Cancelar registro del ajuste"} description="Este ajuste comercial negativo no registra salida de efectivo físico ni se atribuye a un medio de pago." busy={busy} mobileFullScreen contentClassName="domain-commercial sm:max-w-lg" footer={<><Button variant="outline" disabled={busy} onClick={onClose}>Volver</Button><Button disabled={!confirmed || !amount || amount <= 0 || busy || (mode === "refund" && !canRegister) || (mode === "cancel" && !notes.trim())} onClick={() => void submit()}>{busy ? "Procesando…" : mode === "refund" ? "Registrar ajuste confirmado" : "Cancelar registro"}</Button></>}>
     <div className="space-y-3"><div className="rounded-md border p-3"><p className="text-xs text-muted-foreground">Importe verificado · fecha {formatBusinessDate(document.issue_date)}</p><p className="text-xl font-semibold tabular-nums">{amount === null || amount === undefined ? "Sin verificar" : formatMoney(amount)}</p></div>
       {error ? <p role="alert" className="rounded-md border border-destructive/25 p-2 text-sm text-destructive">{error}</p> : null}
       <div className="flex items-start gap-2"><Checkbox id="confirm-actual-refund" checked={confirmed} disabled={busy} onCheckedChange={value => setConfirmed(value === true)} /><Label htmlFor="confirm-actual-refund" className="leading-5">{mode === "refund" ? "Confirmo que el dinero ya fue efectivamente reintegrado y que corresponde registrar este ajuste comercial sin atribuir medio de pago ni salida de efectivo físico." : "Confirmo que el registro es incorrecto o ya se revirtió el reintegro real. Entiendo que no se modifica un cierre cerrado."}</Label></div>
