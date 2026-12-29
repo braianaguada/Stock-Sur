@@ -1,3 +1,4 @@
+import { invalidatePricingQueries } from "@/lib/invalidate";
 import { useNavigationRisk } from "@/hooks/use-navigation-risk";
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -217,7 +218,7 @@ export function useSettingsManagement({
       logoUpload.current = null;
       if (!mounted.current) return;
       qc.setQueryData(["company-settings", companyId], saved);
-      await qc.invalidateQueries({ queryKey: ["company-settings", companyId] });
+      await Promise.all([qc.invalidateQueries({ queryKey: ["company-settings", companyId] }), invalidatePricingQueries(qc)]);
       toast({ title: "Configuración guardada" });
     },
     onError: (error: unknown) => {

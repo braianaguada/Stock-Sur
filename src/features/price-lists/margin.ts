@@ -50,7 +50,7 @@ export const summarizePriceListMargins = ({
   let marginTotal = 0;
 
   for (const row of rows) {
-    const margin = calculateGrossMargin({
+    const margin = row.needs_recalculation ? null : calculateGrossMargin({
       baseCost: Number(row.base_cost),
       grossPrice: resolveOperationalPrice(row),
       freightPct,

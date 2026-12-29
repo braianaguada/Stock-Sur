@@ -2,6 +2,12 @@ import { describe, expect, it } from "vitest";
 import { roundPrice } from "./rounding";
 
 describe("roundPrice", () => {
+  it("preserves low positive prices instead of rounding to zero", () => {
+    expect(roundPrice(245.57, { enabled: true, increment: 500 })).toBe(245.57);
+    expect(roundPrice(245.57, { enabled: true, increment: 1000 })).toBe(245.57);
+    expect(roundPrice(23.96, { enabled: true, increment: 100 })).toBe(23.96);
+    expect(roundPrice(250, { enabled: true, increment: 500 })).toBe(500);
+  });
   it("returns the original price when disabled", () => {
     expect(roundPrice(1256.35, { enabled: false, increment: 500 })).toBe(1256.35);
   });

@@ -1,5 +1,3 @@
-import { InfoBadge } from "@/components/common/VisualSystem";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { getOperationalPrice } from "@/features/pricing/operational-price";
 import type { PriceRoundingConfig } from "@/features/pricing/rounding";
 import { cn } from "@/lib/utils";
@@ -38,27 +36,9 @@ export function OperationalPriceDisplay({
     <div className={cn("flex min-w-0 flex-col items-end gap-0.5", className)}>
       <span className={valueClassName}>{formatValue(operationalPrice)}</span>
       {wasRounded ? (
-        <div className="flex max-w-full flex-wrap justify-end gap-1">
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <span
-                aria-label={roundedFromLabel}
-              >
-                <InfoBadge className="cursor-default">
-                  Redondeado
-                </InfoBadge>
-              </span>
-            </TooltipTrigger>
-            <TooltipContent side="top" className="text-xs">
-              {roundedFromLabel}
-            </TooltipContent>
-          </Tooltip>
-          {showOriginal && originalText ? (
-            <span className={cn("truncate text-[10px] text-muted-foreground", originalClassName)}>
-              Original {originalText}
-            </span>
-          ) : null}
-        </div>
+        <span aria-label={roundedFromLabel} title={roundedFromLabel} className={cn("whitespace-nowrap text-xs text-muted-foreground", originalClassName)}>
+          {showOriginal && originalText ? "Original " + originalText : "Redondeado"}
+        </span>
       ) : null}
     </div>
   );

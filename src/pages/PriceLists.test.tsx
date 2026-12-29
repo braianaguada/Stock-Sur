@@ -212,32 +212,13 @@ describe("PriceListsPage", () => {
     expect(screen.getByText("Consulta rápida de precios abierta")).toBeInTheDocument();
   });
 
-  it("explains automatic pricing and preserves the manual recovery action", () => {
+  it("explains automatic pricing without any manual recalculation action", () => {
     render(<PriceListsPage />);
-
     expect(screen.getByText(/Los precios por fórmula se actualizan/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Ver lista" }));
     expect(screen.getByText("Detalle de Mayorista")).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("button", { name: /Recalcular/i }));
+    expect(screen.queryByRole("button", { name: /Recalcular/i })).not.toBeInTheDocument();
     expect(recalculateMutate).not.toHaveBeenCalled();
-    expect(screen.getByText(/servidor verificará las altas faltantes/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", {name: "Confirmar recálculo"}));
-    expect(recalculateMutate).toHaveBeenCalledWith("list-1");
-  });
-
-  it("keeps manual repair available when no pending snapshot is registered", () => {
-    const list = priceListsData.priceLists[0];
-    list.pending_items_count = 0;
-    try {
-      render(<PriceListsPage />);
-      fireEvent.click(screen.getByRole("button", { name: /Recalcular/i }));
-      expect(screen.getByText(/no hay pendientes registrados/)).toBeInTheDocument();
-      fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
-      expect(recalculateMutate).not.toHaveBeenCalled();
-    } finally {
-      list.pending_items_count = 1;
-    }
   });
 
   it("keeps view available but hides write actions for a readonly pricing role", () => {

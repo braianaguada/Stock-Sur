@@ -27,6 +27,10 @@ const row = (overrides: Partial<PriceListProductRow> = {}): PriceListProductRow 
 });
 
 describe("price-list margin helpers", () => {
+  it("omits a potentially stale snapshot from margin aggregates", () => {
+    const summary = summarizePriceListMargins({ rows:[row({needs_recalculation:true}),row({item_id:"item-2"})],freightPct:10,taxPct:10,targetMarginPct:20,resolveOperationalPrice:r=>r.calculated_price });
+    expect(summary.evaluableCount).toBe(1); expect(summary.missingCostCount).toBe(1);
+  });
   it("converts markup over cost into gross margin over net sales", () => {
     expect(markupToGrossMargin(20)).toBeCloseTo(16.6667, 3);
   });

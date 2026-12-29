@@ -41,6 +41,19 @@ function renderTable(priceRoundingConfig: { enabled: boolean; increment: number 
 }
 
 describe("PriceListProductsTable", () => {
+  it("uses the final rounded amount in the margin, never the raw formula", () => {
+    render(<TooltipProvider><PriceListProductsTable rows={[{...row, calculated_price: 1452}]} columnVisibility={{}} freightPct={10} taxPct={10} priceRoundingConfig={{enabled: true, increment: 500}} /></TooltipProvider>);
+    expect(screen.getByText("$1.500,00")).toBeInTheDocument();
+    expect(screen.getByText("19,3%")).toBeInTheDocument();
+  });
+  it("keeps positive low prices and distinguishes missing or pending pricing", () => {
+    render(<TooltipProvider><PriceListProductsTable rows={[{...row, base_cost: 100, calculated_price: 245.57},{...row,item_id:"second",base_cost:0,calculated_price:0},{...row,item_id:"third",needs_recalculation:true}]} columnVisibility={{}} priceRoundingConfig={{enabled: true, increment: 500}} /></TooltipProvider>);
+    expect(screen.getByText("$245,57")).toBeInTheDocument();
+    expect(screen.getByText("Sin precio")).toBeInTheDocument();
+    expect(screen.getAllByText("Sin verificar")).toHaveLength(2);
+    expect(screen.getAllByText("Actualizado")).toHaveLength(1);
+  });
+
   it("shows the rounded operational price when rounding is enabled", () => {
     renderTable({ enabled: true, increment: 500 });
 

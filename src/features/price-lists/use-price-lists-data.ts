@@ -313,24 +313,6 @@ export function usePriceListsData({
       toast({ title: "No se pudo guardar la configuración", description: getErrorMessage(error), variant: "destructive" }),
   });
 
-  const recalculateMutation = useMutation({
-    meta: { uxFlow: "prices.recalculate" },
-    mutationFn: async (priceListId: string) => {
-      const { data, error } = await supabase.rpc("recalculate_price_list", {
-        p_price_list_id: priceListId,
-        p_actor: user?.id ?? null,
-      });
-      if (error) throw error;
-      return Number(data ?? 0);
-    },
-    onSuccess: async (updatedCount) => {
-      await invalidatePricingQueries(queryClient);
-      toast({ title: "Revisión de precios completada", description: updatedCount === 0 ? "No se recalcularon productos. Verificá los pendientes en la lista." : `${updatedCount} ${updatedCount === 1 ? "producto actualizado" : "productos actualizados"}. Verificá los pendientes restantes en la lista.` });
-    },
-    onError: (error: unknown) =>
-      toast({ title: "No se pudo recalcular la lista", description: getErrorMessage(error), variant: "destructive" }),
-  });
-
   const updateProductOverrideMutation = useMutation({
     meta: { uxFlow: "prices.override" },
     mutationFn: async ({
@@ -427,7 +409,6 @@ export function usePriceListsData({
     updateBaseCostMutation,
     createListMutation,
     updateListConfigMutation,
-    recalculateMutation,
     updateProductOverrideMutation,
     deleteListMutation,
     itemIdentity: itemIdentityQuery.data,

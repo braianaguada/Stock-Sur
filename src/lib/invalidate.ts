@@ -67,6 +67,8 @@ export async function invalidateStockQueries(queryClient: QueryClient) {
 
 export async function invalidatePricingQueries(queryClient: QueryClient) {
   await Promise.all([
+    queryClient.invalidateQueries({ queryKey: ["item-operational-sheet"] }),
+    queryClient.invalidateQueries({ queryKey: ["price-list-items"] }),
     queryClient.invalidateQueries({ queryKey: ["items-catalog"] }),
     queryClient.invalidateQueries({ queryKey: queryKeys.pricing.quickSearchAll() }),
     queryClient.invalidateQueries({ queryKey: queryKeys.pricing.catalogItemsAll() }),

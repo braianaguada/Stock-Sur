@@ -18,5 +18,7 @@ export function roundPrice<T extends number | null | undefined>(
   const increment = Number(config.increment);
   if (!VALID_INCREMENTS.has(increment)) return value;
 
-  return (Math.round(value / increment) * increment) as T;
+  // Never turn a positive price into a free product. Keep its formula.
+  const rounded = Math.round(value / increment) * increment;
+  return (rounded === 0 ? value : rounded) as T;
 }
