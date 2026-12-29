@@ -30,7 +30,7 @@ begin
 
   select * into v_row from public.stock_movements where id=p_operation_id and company_id=p_company_id;
   if not found then
-    perform 1 from public.items where id=p_item_id and company_id=p_company_id and is_active for share;
+    perform 1 from public.items where id=p_item_id and company_id=p_company_id and is_active for update;
     if not found then raise exception 'Producto no disponible' using errcode='22023'; end if;
     -- Existing sale-unit validation and FIFO triggers still run. Purchase cost
     -- is intentionally unknown: a selling base cost is not a purchase snapshot.
