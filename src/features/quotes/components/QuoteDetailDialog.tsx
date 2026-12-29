@@ -17,11 +17,12 @@ interface QuoteDetailDialogProps {
   canExport?: boolean;
   onRetry: () => void;
   onExport: () => void;
+  onReturnFocus?: () => void;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }
 
-export function QuoteDetailDialog({ lines, quote, isLoading, isError, exporting, canExport = true, onRetry, onExport, open, onOpenChange }: QuoteDetailDialogProps) {
+export function QuoteDetailDialog({ lines, quote, isLoading, isError, exporting, canExport = true, onRetry, onExport, onReturnFocus, open, onOpenChange }: QuoteDetailDialogProps) {
   return (
     <EntityDialog
       open={open}
@@ -29,7 +30,7 @@ export function QuoteDetailDialog({ lines, quote, isLoading, isError, exporting,
       title={`Presupuesto #${quote.quote_number}`}
       description="Detalle del presupuesto y sus importes guardados."
       contentClassName="sm:max-w-3xl"
-      focusHeading mobileFullScreen
+      focusHeading mobileFullScreen onReturnFocus={onReturnFocus}
       footer={<><Button variant="outline" onClick={() => onOpenChange(false)}>Cerrar</Button>{canExport ? <Button disabled={isLoading || isError || !lines.length || exporting} onClick={onExport}>{exporting ? <Loader2 className="animate-spin" /> : <FileDown />} {exporting ? "Preparando…" : "Imprimir / PDF"}</Button> : null}</>}
     >
       <div className="space-y-4">

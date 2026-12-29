@@ -17,7 +17,7 @@ type QuotesTableProps = {
   canExport: boolean;
   canDelete: boolean;
   onRetry: () => void;
-  onView: (quote: QuoteListRow) => void;
+  onView: (quote: QuoteListRow, trigger: HTMLButtonElement) => void;
   onExport: (quote: QuoteListRow) => void;
   onDelete: (quote: QuoteListRow) => void;
 };
@@ -87,7 +87,7 @@ export function QuotesTable({
       header: () => "Acciones",
       cell: ({ row }) => (
         <RowActions>
-          <RowActionButton label={`Ver presupuesto #${row.original.quote_number}`} tone="view" onClick={() => onView(row.original)}>
+          <RowActionButton id={`quote-view-${row.original.id}`} label={`Ver presupuesto #${row.original.quote_number}`} tone="view" onClick={(event) => onView(row.original,event.currentTarget)}>
             <Eye className="h-4 w-4" />
           </RowActionButton>
           {canExport ? <RowActionButton label={`Preparar PDF #${row.original.quote_number}`} disabled={Boolean(exportingId)} onClick={() => onExport(row.original)}>

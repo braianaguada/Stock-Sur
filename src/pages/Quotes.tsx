@@ -34,7 +34,7 @@ export default function QuotesPage() {
   const canDelete = canView && hasPermission("quotes.delete");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
-  const restoreFocus = useRef<HTMLElement | null>(null);
+  const restoreFocus = useRef<string | null>(null);
   const {
     addLine,
     currentCompanyId,
@@ -72,7 +72,13 @@ export default function QuotesPage() {
   const pagination = usePaginationSlice({ items: quotes, page, pageSize });
   const closeDetail = (open: boolean) => {
     setDetailDialogOpen(open);
-    if (!open) { setSelectedQuoteId(null); requestAnimationFrame(() => restoreFocus.current?.focus()); }
+    if (!open) {
+      setSelectedQuoteId(null);
+      // The lazy dialog unmounts when closed; restore to the current row node,
+      // even if the table re-rendered while the portal was open.
+      const targetId = restoreFocus.current;
+      window.setTimeout(() => { if (targetId && document.activeElement === document.body && !document.querySelector('[role="dialog"][data-state="open"]')) document.getElementById(targetId)?.focus(); }, 100);
+    }
   };
 
   return (
@@ -92,8 +98,8 @@ export default function QuotesPage() {
             canExport={canExport}
             canDelete={canDelete}
             onRetry={() => void retryQuotes()}
-            onView={(quote) => {
-              restoreFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+            onView={(quote, trigger) => {
+              restoreFocus.current = trigger.id;
               setSelectedQuoteId(quote.id);
               setDetailDialogOpen(true);
             }}
@@ -140,7 +146,7 @@ export default function QuotesPage() {
 
       {detailDialogOpen && selectedQuote ? (
         <Suspense fallback={<QuotesDialogLoader />}>
-          <QuoteDetailDialog open={detailDialogOpen} onOpenChange={closeDetail} quote={selectedQuote} lines={quoteLines} isLoading={quoteLinesLoading} isError={quoteLinesError} onRetry={() => void retryQuoteLines()} exporting={Boolean(exportingId)} canExport={canExport} onExport={() => { if (canExport) void exportPDF(selectedQuote); }} />
+          <QuoteDetailDialog open={detailDialogOpen} onOpenChange={closeDetail} onReturnFocus={() => { if (restoreFocus.current) document.getElementById(restoreFocus.current)?.focus(); }} quote={selectedQuote} lines={quoteLines} isLoading={quoteLinesLoading} isError={quoteLinesError} onRetry={() => void retryQuoteLines()} exporting={Boolean(exportingId)} canExport={canExport} onExport={() => { if (canExport) void exportPDF(selectedQuote); }} />
         </Suspense>
       ) : null}
     </AppLayout>

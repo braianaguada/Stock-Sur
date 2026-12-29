@@ -23,6 +23,7 @@ type EntityDialogProps = {
   mobileFullScreen?: boolean;
   busy?: boolean;
   focusHeading?: boolean;
+  onReturnFocus?: () => void;
 };
 
 export function EntityDialog({
@@ -38,6 +39,7 @@ export function EntityDialog({
   mobileFullScreen = false,
   busy = false,
   focusHeading = false,
+  onReturnFocus,
 }: EntityDialogProps) {
   const titleRef = useRef<HTMLHeadingElement>(null);
   return (
@@ -47,6 +49,7 @@ export function EntityDialog({
         className={cn("flex max-h-[min(92dvh,900px)] flex-col gap-0 overflow-hidden", mobileFullScreen && "max-sm:inset-0 max-sm:h-[100dvh] max-sm:max-h-[100dvh] max-sm:w-full max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-none max-sm:border-0", contentClassName)}
         aria-busy={busy || undefined}
         onOpenAutoFocus={focusHeading ? event => { event.preventDefault(); titleRef.current?.focus({ preventScroll: true }); } : undefined}
+        onCloseAutoFocus={onReturnFocus ? event => { event.preventDefault(); onReturnFocus(); } : undefined}
       >
         <DialogHeader className={cn("shrink-0 border-b border-border pb-4 pr-10", headerClassName)}>
           <DialogTitle ref={titleRef} tabIndex={focusHeading ? -1 : undefined} className={focusHeading ? "focus:outline-none" : undefined}>{title}</DialogTitle>
