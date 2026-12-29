@@ -58,6 +58,7 @@ interface DocumentsPreviewDialogProps {
   onOpenPrint: (document: DocRow) => void;
   onDownloadPdf?: (document: DocRow) => void;
   downloadingDocumentId?: string | null;
+  printingDocumentId?: string | null;
   onDuplicateDocument: (document: DocRow) => void;
   isDuplicatingDocument: boolean;
   canDuplicateDocument: boolean;
@@ -159,6 +160,7 @@ export function DocumentsPreviewDialog(props: DocumentsPreviewDialogProps) {
     onOpenPrint,
     onDownloadPdf,
     downloadingDocumentId,
+    printingDocumentId,
     onDuplicateDocument,
     isDuplicatingDocument,
     canDuplicateDocument,
@@ -444,12 +446,12 @@ export function DocumentsPreviewDialog(props: DocumentsPreviewDialogProps) {
             onClick={() => {
               if (selectedDocument) onOpenPrint(selectedDocument);
             }}
-            disabled={!detailReady || !canPrintDocument}
+            disabled={!detailReady || !canPrintDocument || Boolean(printingDocumentId || downloadingDocumentId)}
           >
-            Abrir impresion
+            {printingDocumentId ? "Preparando impresión..." : "Abrir impresion"}
           </Button>
           {onDownloadPdf && selectedDocument ? (
-            <Button type="button" size="sm" variant="outline" onClick={() => onDownloadPdf(selectedDocument)} disabled={!detailReady || !canPrintDocument || downloadingDocumentId === selectedDocument.id}>
+            <Button type="button" size="sm" variant="outline" onClick={() => onDownloadPdf(selectedDocument)} disabled={!detailReady || !canPrintDocument || Boolean(printingDocumentId || downloadingDocumentId)}>
               {downloadingDocumentId === selectedDocument.id ? "Descargando..." : "Descargar PDF"}
             </Button>
           ) : null}

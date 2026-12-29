@@ -42,3 +42,36 @@ export function writePrintWindow(win: Window, html: string) {
   win.document.close();
   win.focus();
 }
+
+/** The popup must be reserved in the original click, before async data access.
+ * Print only after the final content and its resources are ready. Keep a real
+ * retry button inside the popup even when the browser suppresses automatic print. */
+export async function requestPrintWhenReady(win: Window, isCurrent: () => boolean = () => true) {
+  if (win.closed) return;
+  const assertCurrent = () => {
+    if (!isCurrent()) { if (!win.closed) win.close(); return false; }
+    return !win.closed;
+  };
+  if (!assertCurrent()) return;
+  const doc = win.document;
+  for (const button of doc.querySelectorAll<HTMLButtonElement>('button[onclick="window.print()"]')) {
+    button.removeAttribute("onclick");
+    button.addEventListener("click", () => { if (assertCurrent()) { win.focus(); win.print(); } });
+  }
+  const ready = Promise.all([
+    doc.fonts?.ready,
+    ...Array.from(doc.images, (image) => image.complete ? Promise.resolve() : new Promise<void>((resolve) => {
+      image.addEventListener("load", () => resolve(), { once: true });
+      image.addEventListener("error", () => resolve(), { once: true });
+    })),
+  ]);
+  let timeout: number | undefined;
+  try {
+    await Promise.race([ready, new Promise<void>(resolve => { timeout = window.setTimeout(resolve, 3000); })]);
+  } finally {
+    if (timeout !== undefined) window.clearTimeout(timeout);
+  }
+  if (!assertCurrent()) return;
+  win.focus();
+  win.print();
+}

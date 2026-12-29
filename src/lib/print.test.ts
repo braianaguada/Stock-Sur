@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { PRINT_FAVICON_TAG, renderOptionalPrintMeta, withPrintFavicon, writePrintWindow } from "./print";
+import { PRINT_FAVICON_TAG, renderOptionalPrintMeta, requestPrintWhenReady, withPrintFavicon, writePrintWindow } from "./print";
 
 describe("withPrintFavicon", () => {
   it("adds the Stock Sur favicon to printable HTML", () => {
@@ -54,5 +54,38 @@ describe("writePrintWindow", () => {
     );
     expect(printWindow.document.close).toHaveBeenCalledOnce();
     expect(printWindow.focus).toHaveBeenCalledOnce();
+  });
+});
+
+describe("requestPrintWhenReady", () => {
+  it("waits for final assets, requests print once and leaves a manual retry", async () => {
+    const doc = document.implementation.createHTMLDocument("print");
+    doc.body.innerHTML = '<button onclick="window.print()">Imprimir</button><img />';
+    const img = doc.querySelector("img")!;
+    Object.defineProperty(img, "complete", { value: false });
+    const print = vi.fn(); const focus = vi.fn();
+    const popup = { closed: false, document: doc, print, focus, close: vi.fn() } as unknown as Window;
+    const pending = requestPrintWhenReady(popup);
+    expect(print).not.toHaveBeenCalled();
+    img.dispatchEvent(new Event("load"));
+    await pending;
+    expect(print).toHaveBeenCalledOnce();
+    expect(focus).toHaveBeenCalledOnce();
+    const button = doc.querySelector("button")!;
+    expect(button.getAttribute("onclick")).toBeNull();
+    button.click();
+    expect(print).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not print after identity changes during asset loading", async () => {
+    const doc = document.implementation.createHTMLDocument("print");
+    doc.body.innerHTML = "<img />";
+    const img = doc.querySelector("img")!; Object.defineProperty(img, "complete", { value: false });
+    const print = vi.fn(), close = vi.fn();
+    const popup = { closed: false, document: doc, focus: vi.fn(), print, close } as unknown as Window;
+    let current = true;
+    const pending = requestPrintWhenReady(popup, () => current);
+    current = false; img.dispatchEvent(new Event("load")); await pending;
+    expect(print).not.toHaveBeenCalled(); expect(close).toHaveBeenCalledOnce();
   });
 });

@@ -28,7 +28,7 @@ export function DocumentsListFilters({ search, onSearchChange, criteria, onChang
   const invalid = Boolean(draft.from && draft.to && draft.from > draft.to);
   return <div className="space-y-2">
     <FilterToolbar className="[&&]:flex-row [&&]:flex-wrap [&&]:items-center">
-      <div className="min-w-[min(100%,10rem)] flex-1"><ClearableSearchInput aria-label="Buscar documentos" placeholder="Buscar cliente, CUIT o número…" value={search} onValueChange={onSearchChange} /></div>
+      <div className="min-w-[min(100%,10rem)] flex-1"><ClearableSearchInput aria-label="Buscar documentos" placeholder="Buscar número, cliente, CUIT o producto…" maxLength={300} value={search} onValueChange={onSearchChange} /></div>
       <div className="hidden min-w-40 md:block"><Select value={criteria.type} onValueChange={(value) => onChange({ ...criteria, type: value as DocumentListCriteria["type"] })}>
         <SelectTrigger aria-label="Tipo de documento"><SelectValue /></SelectTrigger><SelectContent>{Object.entries(types).map(([value,label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}</SelectContent>
       </Select></div>

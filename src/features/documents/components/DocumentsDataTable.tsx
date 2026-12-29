@@ -33,6 +33,7 @@ interface DocumentsDataTableProps {
   onPrint: (document: DocRow) => void;
   onDownloadPdf: (document: DocRow) => void;
   downloadingDocumentId?: string | null;
+  printingDocumentId?: string | null;
   onShare: (document: DocRow) => void;
   onEditDraft: (documentId: string) => void;
   openingDraftId?: string | null;
@@ -64,6 +65,7 @@ export function DocumentsDataTable({
   onPrint,
   onDownloadPdf,
   downloadingDocumentId,
+  printingDocumentId,
   onShare,
   onEditDraft,
   openingDraftId,
@@ -279,9 +281,9 @@ export function DocumentsDataTable({
             <RowActionButton label="Ver detalle" tone="view" onClick={() => onOpenDetail(doc.id)}>
               <Eye className="h-4 w-4" />
             </RowActionButton>
-            {canPrintDocument ? <RowActionButton label="Imprimir" onClick={() => onPrint(doc)}><Printer className="h-4 w-4" /></RowActionButton> : null}
+            {canPrintDocument ? <RowActionButton label="Imprimir" onClick={() => onPrint(doc)} disabled={Boolean(printingDocumentId || downloadingDocumentId)}>{printingDocumentId === doc.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Printer className="h-4 w-4" />}</RowActionButton> : null}
             {canPrintDocument ? (
-              <RowActionButton label="Descargar PDF" onClick={() => onDownloadPdf(doc)} disabled={downloadingDocumentId === doc.id}>
+              <RowActionButton label="Descargar PDF" onClick={() => onDownloadPdf(doc)} disabled={Boolean(printingDocumentId || downloadingDocumentId)}>
                 {downloadingDocumentId === doc.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
               </RowActionButton>
             ) : null}
@@ -301,6 +303,7 @@ export function DocumentsDataTable({
     onPrint,
     onDownloadPdf,
     downloadingDocumentId,
+    printingDocumentId,
     technicianNamesById,
     renderDocumentActionMenu,
   ]);
@@ -322,8 +325,8 @@ export function DocumentsDataTable({
               <div className="grid grid-cols-2 gap-3 text-sm"><div><p className="text-xs text-muted-foreground">Fecha</p><p>{formatBusinessDate(doc.issue_date)}</p></div><div className="text-right"><p className="text-xs text-muted-foreground">Total</p><MoneyCell value={Number(doc.total)} /></div></div>
               <div className="flex flex-wrap justify-end gap-1 border-t border-border/60 pt-3">
                 <RowActionButton label="Ver detalle" tone="view" onClick={() => onOpenDetail(doc.id)}><Eye className="h-4 w-4" /></RowActionButton>
-                {canPrintDocument ? <RowActionButton label="Imprimir / PDF" onClick={() => onPrint(doc)}><Printer className="h-4 w-4" /></RowActionButton> : null}
-                {canPrintDocument ? <RowActionButton label="Descargar PDF" onClick={() => onDownloadPdf(doc)} disabled={downloadingDocumentId === doc.id}>{downloadingDocumentId === doc.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}</RowActionButton> : null}
+                {canPrintDocument ? <RowActionButton label="Imprimir" onClick={() => onPrint(doc)} disabled={Boolean(printingDocumentId || downloadingDocumentId)}>{printingDocumentId === doc.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Printer className="h-4 w-4" />}</RowActionButton> : null}
+                {canPrintDocument ? <RowActionButton label="Descargar PDF" onClick={() => onDownloadPdf(doc)} disabled={Boolean(printingDocumentId || downloadingDocumentId)}>{downloadingDocumentId === doc.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}</RowActionButton> : null}
                 {renderDocumentActionMenu(doc)}
                 {doc.doc_type === "REMITO" && doc.status === "EMITIDO" && doc.customer_kind !== "INTERNO" && Number(doc.total) > 0 && canRegisterInCash && !cashRegisteredDocumentIds.has(doc.id) ? <RowActionButton label="Registrar en Caja" onClick={() => onRegisterInCash(doc)}><Banknote className="h-4 w-4" /></RowActionButton> : null}
               </div>

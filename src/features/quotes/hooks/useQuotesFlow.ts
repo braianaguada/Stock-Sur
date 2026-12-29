@@ -4,7 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { deleteByStrategy } from "@/lib/deleteStrategy";
 import { invalidateQuoteQueries } from "@/lib/invalidate";
 import { queryKeys } from "@/lib/query-keys";
-import { escapeHtml, escapeHtmlWithLineBreaks, openPrintWindow, writePrintWindow } from "@/lib/print";
+import { escapeHtml, escapeHtmlWithLineBreaks, openPrintWindow, requestPrintWhenReady, writePrintWindow } from "@/lib/print";
 import { businessDateFromTimestamp, formatBusinessDate } from "@/lib/formatters";
 import { OCCASIONAL_CUSTOMER_DISPLAY_NAME } from "@/features/documents/utils";
 import { fetchAllPages } from "@/lib/supabase-pagination";
@@ -200,6 +200,7 @@ export function useQuotesFlow(params: {
           <p class="total">Total: $${Number(quote.total).toLocaleString("es-AR", { minimumFractionDigits: 2 })}</p>
           <button onclick="window.print()" style="margin-top:20px;padding:8px 16px;cursor:pointer">Imprimir / Guardar PDF</button>
           </body></html>`);
+        await requestPrintWhenReady(windowRef, () => activeCompany.current === currentCompanyId);
     } catch (error) {
       if (!windowRef.closed) windowRef.close();
       toast({title: "No se pudo preparar el PDF", description: getErrorMessage(error), variant: "destructive"});
