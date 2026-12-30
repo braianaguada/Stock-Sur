@@ -79,7 +79,7 @@ export function AnalysisProducts(props: ProductProps) {
     {(enhanced || canFallback) ? <MetricGrid columns={4}>
       <MetricCard label="Venta neta de productos" value={moneyOrUnknown(revenue)} format="plain" helper={`${scopeLabel} · sin IVA`} />
       <MetricCard label={options.page === 1 && options.rank === "revenue" ? "Venta de los 10 principales" : "Venta de los resultados visibles"} value={moneyOrUnknown(visibleSum)} format="plain" helper={visibleShare === null ? scopeLabel : `${percentage(visibleShare)} del ingreso neto filtrado`} />
-      <MetricCard label="Ganancia bruta conocida" value={moneyOrUnknown(known !== null && known > 0 ? numeric("knownGrossProfit" in totals ? totals.knownGrossProfit : totals.grossProfit) : null)} format="plain" helper={coverage !== null && coverage < 100 ? "Parcial; sólo líneas con costo conocido" : "Sólo líneas con costo histórico"} />
+      <MetricCard label="Ganancia bruta conocida" value={moneyOrUnknown(known !== null && known > 0 ? numeric("knownGrossProfit" in totals ? totals.knownGrossProfit : totals.grossProfit) : null)} format="plain" helper={coverage !== null && coverage < 100 ? "Parcial; costo base registrado al emitir" : "Costo base al emitir; no es costo FIFO"} />
       <MetricCard label="Cobertura de costos" value={percentage(coverage)} format="plain" helper={`${intLabel(known)} de ${intLabel(lineCount)} líneas`} />
     </MetricGrid> : null}
     <Card className="min-w-0 border-border/70 shadow-none">
@@ -140,7 +140,7 @@ function ProductDetail({ ctx, selected, select, canViewDocuments, canViewStock }
         <MetricCard label="Cantidad neta" value={row.quantity === null && row.unitBreakdown.length ? "Por unidad" : qtyLabel(row.quantity, row.unit)} format="plain" helper={row.quantity === null && row.unitBreakdown.length ? row.unitBreakdown.map(part => qtyLabel(part.quantity, part.unit)).join(" · ") : `${qtyLabel(row.quantityIssued, row.unit)} emitidas · ${qtyLabel(row.quantityReturned, row.unit)} devueltas`} />
         <MetricCard label="Ingreso neto sin IVA" value={moneyOrUnknown(row.revenue)} format="plain" helper={ctx.comparison ? changeLabel(ratioChange(row.revenue, row.previousRevenue)) : "Remitos menos devoluciones"} />
         <MetricCard label="Costo histórico conocido" value={moneyOrUnknown(row.cost)} format="plain" helper={`${intLabel(row.knownCostLines)}/${intLabel(row.lineCount)} líneas con costo`} />
-        <MetricCard label="Ganancia bruta conocida" value={moneyOrUnknown(row.grossProfit)} format="plain" helper={margin !== null ? `${percentage(margin)} margen sobre ingresos con costo` : "Falta cobertura verificable"} />
+        <MetricCard label="Ganancia bruta conocida" value={moneyOrUnknown(row.grossProfit)} format="plain" helper={margin !== null ? `${percentage(margin)} según costo base al emitir; no FIFO` : "Falta cobertura verificable"} />
       </MetricGrid>
       <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
         <AnalysisTrend title="Evolución del producto" subtitle="Ingreso neto sin IVA · días comparables" points={makeTrend(records(data.buckets), undefined, "revenue")} />
