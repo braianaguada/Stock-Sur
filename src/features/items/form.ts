@@ -16,7 +16,7 @@ export function createItemForm(item?: Item) {
     weight: item?.weight?.toString() ?? '', weight_unit: item?.weight_unit ?? 'kg',
     length: item?.length?.toString() ?? '', width: item?.width?.toString() ?? '', height: item?.height?.toString() ?? '',
     dimension_unit: item?.dimension_unit ?? 'cm',
-    duplicate_source_sku: '', initial_operation_id: '', initial_cost: '', initial_stock: '', initial_aliases: '', initial_supplier_code: '', initial_unknown_cost_confirmed: false as boolean | undefined, initial_prices: {} as Record<string, string>,
+    duplicate_source_sku: '', initial_operation_id: '', initial_cost: '', initial_lot_cost: '' as string | undefined, initial_lot_supplier_id: '' as string | undefined, initial_lot_supplier_name: '', initial_stock: '', initial_aliases: '', initial_supplier_code: '', initial_unknown_cost_confirmed: false as boolean | undefined, initial_prices: {} as Record<string, string>,
   };
 }
 export type ItemFormState = ReturnType<typeof createItemForm>;
@@ -26,6 +26,8 @@ export function hydrateItemCreationForm(saved: Partial<ItemFormState>, isPending
   // Preserve wire shape of a pending attempt created before these optional fields.
   if (isPending && !Object.prototype.hasOwnProperty.call(saved, 'characteristics_v2')) hydrated.characteristics_v2 = undefined;
   if (isPending && !Object.prototype.hasOwnProperty.call(saved, 'initial_unknown_cost_confirmed')) hydrated.initial_unknown_cost_confirmed = undefined;
+  if (isPending && !Object.prototype.hasOwnProperty.call(saved, 'initial_lot_cost')) hydrated.initial_lot_cost = undefined;
+  if (isPending && !Object.prototype.hasOwnProperty.call(saved, 'initial_lot_supplier_id')) hydrated.initial_lot_supplier_id = undefined;
   // An unsent legacy draft must retain its old commercial attributes.
   if (!isPending && !Object.prototype.hasOwnProperty.call(saved, 'characteristics_v2') && (saved.attributes?.trim() || saved.structured_attributes?.trim())) { hydrated.characteristics_v2 = null; hydrated.legacy_characteristics_confirmed = false; }
   return hydrated;

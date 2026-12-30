@@ -16,12 +16,13 @@ import type { Item } from "../types";
 import { parsePriceDraft } from "@/features/price-lists/utils";
 import { getOperationalPrice } from "@/features/pricing/operational-price";
 import type { PriceRoundingConfig } from "@/features/pricing/rounding";
-import { previewListPrice, registerItemStockEntry, type ItemListSnapshot, type StockEntryAttempt } from "../item-operations";
-import { validateSaleQuantity, normalizeSaleUnit } from "@/lib/stock-quantity";
+import { previewListPrice, registerItemStockEntry, recoverStockEntryAttempt, validateStockEntryAttempt, type ItemListSnapshot, type StockEntryAttempt } from "../item-operations";
+import { normalizeSaleUnit } from "@/lib/stock-quantity";
 import { calculateGrossMargin } from "@/features/price-lists/margin";
 import { formatDateTime } from "@/lib/formatters";
 import { ItemReadOnlyDetails } from "./ItemReadOnlyDetails";
 import { ItemPurchaseCostsTab } from "./ItemPurchaseCostsTab";
+import { ItemSupplierSelect } from "./ItemSupplierSelect";
 
 const money = (value: number | null | undefined) => value == null ? "Sin dato" : value.toLocaleString("es-AR", { style: "currency", currency: "ARS" });
 
@@ -33,18 +34,18 @@ type Props = {
 
 export function ItemOperationsDialog({ item, companyId, userId, canPrice, canPriceEdit, canStock, canStockEdit, stock, rounding, onClose, canReadAliases = false, canReadPurchaseSources = false, onEdit }: Props) {
   const qc = useQueryClient();
-  const [activeSection,setActiveSection]=useState<"summary"|"stock"|"prices"|"suppliers"|"history">("summary");
   const key = ["item-operational-sheet", companyId, item.id] as const;
   const [costDraft, setCostDraft] = useState("");
   const [priceDraft, setPriceDraft] = useState<{listId: string; value: string; manual: boolean} | null>(null);
   const entryKey = `item-entry-attempt:${userId}:${companyId}:${item.id}`;
-  const [attempt, setAttempt] = useState<StockEntryAttempt | null>(() => {
-    try {
-      const candidate = JSON.parse(sessionStorage.getItem(entryKey) || "null") as StockEntryAttempt | null;
-      return candidate && candidate.companyId === companyId && candidate.itemId === item.id && candidate.userId === userId && candidate.quantity > 0 ? candidate : null;
-    } catch { return null; }
-  });
-  const [quantity, setQuantity] = useState(attempt ? String(attempt.quantity) : "");
+  const [recovery] = useState(()=>{try{return {attempt:recoverStockEntryAttempt(sessionStorage.getItem(entryKey),{companyId,itemId:item.id,userId}),blocked:false};}catch{return {attempt:null,blocked:true};}});
+  const [attempt,setAttempt]=useState<StockEntryAttempt|null>(recovery.attempt);
+  const [activeSection,setActiveSection]=useState<"summary"|"stock"|"prices"|"suppliers"|"history">(recovery.attempt||recovery.blocked?"stock":"summary");
+  const [quantity,setQuantity]=useState(attempt?String(attempt.quantity):"");
+  const [entryLotCost,setEntryLotCost]=useState(attempt?.unitCostArs==null?"":String(attempt.unitCostArs));
+  const [entrySupplierId,setEntrySupplierId]=useState(attempt?.supplierId??"");
+  const [entrySupplierName,setEntrySupplierName]=useState(attempt?.supplierName??"");
+  const [entryUnknownConfirmed,setEntryUnknownConfirmed]=useState(attempt?.costUnknownConfirmed===true);
   const [busy, setBusy] = useState(false);
   const running = useRef(false);
   const [error, setError] = useState("");
@@ -81,6 +82,8 @@ export function ItemOperationsDialog({ item, companyId, userId, canPrice, canPri
   };
   const parsedCost = parsePriceDraft(costDraft);
   const parsedQuantity = parsePriceDraft(quantity);
+  const parsedEntryLotCost=parsePriceDraft(entryLotCost);
+  const entryValid=Boolean(!recovery.blocked&&parsedQuantity&&parsedQuantity>0&&(normalizeSaleUnit(item.unit)!=="un"||Number.isInteger(parsedQuantity))&&(attempt||(entryLotCost.trim()?parsedEntryLotCost!==null:entryUnknownConfirmed)));
   const parsedOverride = priceDraft && parsePriceDraft(priceDraft.value);
   const currentCost = prices.data?.base?.base_cost;
   async function saveCost() {
@@ -106,19 +109,20 @@ export function ItemOperationsDialog({ item, companyId, userId, canPrice, canPri
     }, "Precio de lista actualizado.");
   }
   async function saveStock() {
-    if (!canStockEdit || !parsedQuantity || parsedQuantity <= 0) return;
+    if (!canStockEdit || !entryValid || !parsedQuantity) return;
     // Persist before any request to protect against reload or uncertain commit.
-    const operation = attempt ?? { id: crypto.randomUUID(), companyId, itemId: item.id, userId, quantity: parsedQuantity };
+    const operation:StockEntryAttempt = attempt ?? { id: crypto.randomUUID(), companyId, itemId:item.id,userId,quantity:parsedQuantity,version:2,unitCostArs:parsedEntryLotCost,supplierId:entrySupplierId||null,supplierName:entrySupplierName,costUnknownConfirmed:parsedEntryLotCost===null&&entryUnknownConfirmed };
     await execute(async () => {
-      validateSaleQuantity(operation.quantity, item.unit);
+      validateStockEntryAttempt(operation,item.unit);
       sessionStorage.setItem(entryKey, JSON.stringify(operation)); setAttempt(operation);
       await registerItemStockEntry(operation, item.unit);
-      sessionStorage.removeItem(entryKey); setAttempt(null); setQuantity("");
+      sessionStorage.removeItem(entryKey); setAttempt(null); setQuantity("");setEntryLotCost("");setEntrySupplierId("");setEntrySupplierName("");setEntryUnknownConfirmed(false);
       await Promise.all([invalidateStockQueries(qc), movements.refetch()]);
     }, "Entrada de stock registrada.");
   }
-  const hasDraft = Boolean(costDraft || priceDraft || quantity);
-  const hasUnsavedDraft = Boolean(costDraft || priceDraft || (quantity && !attempt));
+  const hasEntryDraft=Boolean(quantity||entryLotCost||entrySupplierId||entryUnknownConfirmed);
+  const hasDraft=Boolean(costDraft||priceDraft||hasEntryDraft);
+  const hasUnsavedDraft=Boolean(costDraft||priceDraft||(hasEntryDraft&&!attempt));
   useNavigationRisk({ dirty: hasUnsavedDraft, busy, protectReload: true });
   const [confirmClose, setConfirmClose] = useState(false);
   function close(force = false) {
@@ -145,7 +149,7 @@ export function ItemOperationsDialog({ item, companyId, userId, canPrice, canPri
   const visibleSection=tabs.some(tab=>tab.id===activeSection)?activeSection:"summary";
   const stockLabel=stock==null?"Sin datos":formatStockBalance(stock)+" "+item.unit;
   const listLabel=mainList?.price_lists.name??"Sin lista";
-  const costState=(lotsQuery.isError?"Sin verificar":lotsQuery.isLoading?"Consultando":!lotsQuery.data?.length?"Sin partidas":lotTotals.knownQuantity>0?money(lotTotals.knownValue):lotTotals.unvaluedQuantity>0?"Sin costo confirmado":"Sin saldo positivo");
+  const costState=(lotsQuery.isError?"Sin verificar":lotsQuery.isLoading?"Consultando":!lotsQuery.data?.length?"Sin partidas":lotTotals.knownQuantity>0?money(lotTotals.knownValue):lotTotals.unvaluedQuantity>0||lotTotals.estimatedQuantity>0?"Sin costo confirmado":"Sin saldo positivo");
   return <EntityDialog open onOpenChange={open=>{if(!open)close();}}
     title={item.name} description={"SKU "+item.sku+" · Unidad de venta "+item.unit+" · Cada operación se confirma por separado."}
     contentClassName="sm:max-w-[1280px]" mobileFullScreen focusHeading busy={busy}
@@ -164,7 +168,7 @@ export function ItemOperationsDialog({ item, companyId, userId, canPrice, canPri
       </nav>
       {(canStock||canPrice)&&<MetricGrid columns={4}>
         {canStock&&<MetricCard label="Existencia" value={stockLabel} format="plain" helper="Stock informado por catálogo"/>}
-        {canStock&&<MetricCard label="Valor con costo registrado" value={costState} format="plain" helper={lotTotals.unvaluedQuantity>0?formatStockBalance(lotTotals.unvaluedQuantity)+" "+item.unit+" sin costo confirmado":"Valuación histórica por partida"}/>}
+        {canStock&&<MetricCard label="Valor con costo registrado" value={costState} format="plain" helper={lotTotals.estimatedQuantity>0?formatStockBalance(lotTotals.estimatedQuantity)+" "+item.unit+" estimados (separados)":lotTotals.unvaluedQuantity>0?formatStockBalance(lotTotals.unvaluedQuantity)+" "+item.unit+" sin costo confirmado":"Valuación histórica por partida"}/>}
         {canPrice&&<MetricCard label="Costo base vigente" value={prices.isLoading?"Consultando":prices.isError?"Sin verificar":money(currentCost)} format="plain" helper="Referencia actual para venta; no revaloriza partidas"/>}
         {canPrice&&<MetricCard label="Precio efectivo" value={money(mainPrice)} format="plain" helper={listLabel+(mainEffective?.isProductOverride?" · Particular":" · Fórmula")+(mainMargin==null?" · Margen sin verificar":" · Margen "+mainMargin.toLocaleString("es-AR",{maximumFractionDigits:1})+"%")}/>}
       </MetricGrid>}
@@ -185,12 +189,21 @@ export function ItemOperationsDialog({ item, companyId, userId, canPrice, canPri
       {visibleSection==="stock"&&canStock&&<section className="rounded-lg border p-4 space-y-3">
           <div className="flex flex-wrap justify-between gap-2"><h3 className="text-lg font-semibold">Stock y movimientos</h3>{canStock && <span className="text-sm">Stock en catálogo: {stock == null ? "Sin datos" : `${formatStockBalance(stock)} ${item.unit}`}</span>}</div>
           {!canStock ? <p className="text-sm text-muted-foreground">Sin permiso para consultar stock.</p> : <>
-            {canStockEdit && item.is_active && <div className="flex flex-wrap items-end gap-3 rounded-lg border p-3">
-              <div className="space-y-1"><Label htmlFor="item-entry-quantity">Cantidad de entrada ({item.unit})</Label><Input id="item-entry-quantity" type="number" min={0} step={normalizeSaleUnit(item.unit) === "un" ? 1 : "any"} value={quantity} disabled={busy || !!attempt} onChange={e => setQuantity(e.target.value)} /></div>
-              <Button data-ux-control="items.stock" disabled={busy || !parsedQuantity || (normalizeSaleUnit(item.unit) === "un" && !Number.isInteger(parsedQuantity))} onClick={() => void saveStock()}>{attempt ? "Verificar / reintentar entrada" : "Registrar entrada"}</Button>
-              <p className="w-full text-xs text-muted-foreground">{attempt ? "Hay una operación pendiente de confirmación. Se comprobará el mismo identificador para evitar duplicados." : "La entrada suma unidades; no sustituye la existencia actual ni modifica el costo base."}</p>
-            </div>}
-            {movements.isLoading ? <p role="status" className="text-sm">Consultando movimientos…</p> : movements.isError ? <div role="alert"><p>No se pudieron consultar los movimientos.</p><Button variant="outline" onClick={() => void movements.refetch()}>Reintentar</Button></div> : <div>
+            {canStockEdit&&item.is_active&&<section aria-label="Entrada rápida con costo de partida" className="space-y-3 rounded-lg border p-3">
+              <div><h4 className="font-semibold">Registrar entrada de stock</h4><p className="text-xs text-muted-foreground">La cantidad se suma al inventario. El costo real neto de la partida no modifica el costo base vigente ni las listas de precios.</p></div>
+              {recovery.blocked&&<p role="alert" className="text-sm text-destructive">No se pudo recuperar una entrada anterior. Revisá sus movimientos; no se enviará otra operación mientras no pueda verificarse.</p>}
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="space-y-1"><Label htmlFor="item-entry-quantity">Cantidad de entrada ({item.unit})</Label><Input id="item-entry-quantity" type="number" min={0} step={normalizeSaleUnit(item.unit)==="un"?1:"any"} value={quantity} disabled={busy||!!attempt||recovery.blocked} onChange={e=>setQuantity(e.target.value)}/></div>
+                {attempt?.version===undefined&&attempt?<p className="text-sm text-muted-foreground">Entrada anterior pendiente: conservamos su solicitud original sin deducir un costo.</p>:<div className="space-y-1"><Label htmlFor="item-entry-lot-cost">Costo real unitario neto (ARS por {item.unit})</Label><Input id="item-entry-lot-cost" placeholder="Sin confirmar" type="number" min={0} step="any" value={entryLotCost} disabled={busy||!!attempt||recovery.blocked} onChange={e=>{setEntryLotCost(e.target.value);setEntryUnknownConfirmed(false);}}/></div>}
+              </div>
+              {attempt?.version===2&&canReadPurchaseSources&&entrySupplierId&&<p className="text-sm">Proveedor de la entrada pendiente: {entrySupplierName||"Seleccionado"}</p>}
+              {!attempt&&canReadPurchaseSources&&!recovery.blocked&&<div className="space-y-1"><Label htmlFor="item-entry-supplier">Proveedor de esta entrada (opcional)</Label><ItemSupplierSelect inputId="item-entry-supplier" inputLabel="Proveedor de esta entrada" companyId={companyId} value={entrySupplierId} onChange={(id,name)=>{if(!running.current){setEntrySupplierId(id);setEntrySupplierName(name);}}}/></div>}
+              {!attempt&&!entryLotCost.trim()&&<label className="flex items-start gap-2 rounded-md border border-warning/30 bg-warning/5 p-2 text-sm"><input type="checkbox" checked={entryUnknownConfirmed} disabled={busy||recovery.blocked} onChange={e=>setEntryUnknownConfirmed(e.target.checked)}/>Confirmo que esta entrada queda sin costo real confirmado; no equivale a $0.</label>}
+              {parsedEntryLotCost!==null&&parsedQuantity!==null&&<p className="text-sm tabular-nums">Valor neto de esta partida: <strong>{money(parsedEntryLotCost*parsedQuantity)}</strong></p>}
+              <div className="flex flex-wrap items-center gap-2"><Button data-ux-control="items.stock" disabled={busy||!entryValid} onClick={()=>void saveStock()}>{attempt?"Verificar / reintentar entrada":"Registrar entrada"}</Button></div>
+              {attempt&&<p className="text-xs text-muted-foreground">Hay una operación pendiente. Se comprobará el mismo identificador con las mismas cantidades, costo y proveedor para evitar duplicados.</p>}
+            </section>}
+          {movements.isLoading ? <p role="status" className="text-sm">Consultando movimientos…</p> : movements.isError ? <div role="alert"><p>No se pudieron consultar los movimientos.</p><Button variant="outline" onClick={() => void movements.refetch()}>Reintentar</Button></div> : <div>
               <p className="text-sm font-medium">Últimos 10 movimientos</p>
               {(movements.data ?? []).map(row => <div key={row.id} className="flex flex-wrap items-center justify-between gap-2 border-b py-2 text-sm"><span>{formatDateTime(row.created_at)} · {row.reference ?? "Sin referencia"}</span><span className="tabular-nums">{row.type === "IN" ? "Entrada" : row.type === "OUT" ? "Salida" : "Ajuste"} · {row.quantity.toLocaleString("es-AR")} {item.unit}</span></div>)}
               {!movements.data?.length && <p className="py-2 text-sm text-muted-foreground">Sin movimientos registrados.</p>}
@@ -237,7 +250,7 @@ export function ItemOperationsDialog({ item, companyId, userId, canPrice, canPri
             </details>
           </>}
         </section>
-        {canStock&&<section className="rounded-lg border p-4"><h3 className="mb-3 font-semibold">Lotes y costo real</h3><StockCostLotsPanel companyId={companyId} item={{item_id:item.id,item_name:item.name,item_sku:item.sku,item_unit:item.unit,total:stock??null}} canReadPurchaseSources={canReadPurchaseSources}/></section>}
+        {canStock&&<section className="rounded-lg border p-4"><h3 className="mb-3 font-semibold">Lotes y costo real</h3><StockCostLotsPanel companyId={companyId} item={{item_id:item.id,item_name:item.name,item_sku:item.sku,item_unit:item.unit,total:stock??null}} canReadPurchaseSources={canReadPurchaseSources} canCorrectCosts={canStock&&canStockEdit} actorId={userId}/></section>}
       </div>}
       {visibleSection==="suppliers"&&<div className="grid min-w-0 gap-4 xl:grid-cols-2">
         <ItemReadOnlyDetails item={item} companyId={companyId} canReadAliases={canReadAliases} section="suppliers"/>

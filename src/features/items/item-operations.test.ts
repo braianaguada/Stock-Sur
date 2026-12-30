@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { catalogOperationalMeta, previewListPrice, registerItemStockEntry, type ItemListSnapshot, type StockEntryAttempt } from "./item-operations";
+import { catalogOperationalMeta, previewListPrice, registerItemStockEntry, recoverStockEntryAttempt, type ItemListSnapshot, type StockEntryAttempt } from "./item-operations";
 import type { CatalogPageItem } from "./catalog-page";
 import { parsePriceDraft, parseNonNegative } from "@/features/price-lists/utils";
 
@@ -48,6 +48,22 @@ describe("item stock entry idempotency", () => {
     await registerItemStockEntry(attempt, "un");
     expect(mocks.rpc.mock.calls[0]).toEqual(mocks.rpc.mock.calls[1]);
     expect(mocks.rpc).toHaveBeenCalledWith("register_item_stock_entry_atomic", {p_company_id:"company",p_item_id:"item",p_operation_id:"operation",p_quantity:3});
+  });
+  it("uses v2 for a real zero-cost entry and preserves all arguments across a lost response",async()=>{
+    const operation:StockEntryAttempt={...attempt,version:2,unitCostArs:0,supplierId:"supplier",costUnknownConfirmed:false};
+    mocks.rpc.mockRejectedValueOnce(new Error("network")).mockResolvedValueOnce({...found,data:{...found.data,unit_cost_ars:0,purchase_supplier:"Proveedor"}});
+    await expect(registerItemStockEntry(operation,"un")).rejects.toThrow("network");
+    await registerItemStockEntry(recoverStockEntryAttempt(JSON.stringify(operation),{companyId:"company",itemId:"item",userId:"actor"})!,"un");
+    expect(mocks.rpc.mock.calls[0]).toEqual(mocks.rpc.mock.calls[1]);
+    expect(mocks.rpc).toHaveBeenCalledWith("register_item_stock_entry_atomic_v2",{p_company_id:"company",p_item_id:"item",p_operation_id:"operation",p_quantity:3,p_unit_cost_ars:0,p_supplier_id:"supplier",p_cost_unknown_confirmed:false});
+  });
+  it("does not send an unknown v2 entry until explicitly confirmed",async()=>{
+    const operation:StockEntryAttempt={...attempt,version:2,unitCostArs:null,supplierId:null,costUnknownConfirmed:false};
+    await expect(registerItemStockEntry(operation,"un")).rejects.toThrow(/Confirmá/);
+    expect(mocks.rpc).not.toHaveBeenCalled();
+    mocks.rpc.mockResolvedValueOnce({...found,data:{...found.data,unit_cost_ars:null}});
+    await registerItemStockEntry({...operation,costUnknownConfirmed:true},"un");
+    expect(mocks.rpc.mock.calls[0][0]).toBe("register_item_stock_entry_atomic_v2");
   });
   it("preserves the same ID after a lost response", async () => {
     mocks.rpc.mockRejectedValueOnce(new Error("network")).mockResolvedValueOnce(found);

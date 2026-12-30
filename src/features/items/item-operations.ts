@@ -31,19 +31,38 @@ export function previewListPrice(row: ItemListSnapshot, cost: number, config: Pr
 
 // Keep the client-generated movement id across ambiguous network failures.
 // The RPC validates identity and permissions and preserves the FIFO trigger.
-export type StockEntryAttempt = { id: string; companyId: string; itemId: string; userId: string; quantity: number };
+export type StockEntryAttempt = { id: string; companyId: string; itemId: string; userId: string; quantity: number; version?:2;unitCostArs?:number|null;supplierId?:string|null;supplierName?:string;costUnknownConfirmed?:boolean };
 
+export function validateStockEntryAttempt(attempt:StockEntryAttempt,unit:string){
+  if(!Number.isFinite(attempt.quantity)||attempt.quantity<=0||attempt.quantity>1e15)throw new Error("Ingresá una cantidad positiva");
+  validateSaleQuantity(attempt.quantity,unit);
+  if(attempt.version===2){
+    const cost=attempt.unitCostArs;
+    if(cost===undefined||(cost!==null&&(!Number.isFinite(cost)||cost<0||cost>1e15)))throw new Error("Ingresá un costo unitario neto válido.");
+    if(cost===null&&attempt.costUnknownConfirmed!==true)throw new Error("Confirmá expresamente que esta entrada queda sin costo real.");
+  }
+}
+export function recoverStockEntryAttempt(raw:string|null,scope:{companyId:string;itemId:string;userId:string}):StockEntryAttempt|null{
+  if(!raw)return null;
+  const candidate=JSON.parse(raw) as StockEntryAttempt|null;
+  if(!candidate||typeof candidate.id!=="string"||!candidate.id||candidate.companyId!==scope.companyId||candidate.itemId!==scope.itemId||candidate.userId!==scope.userId||!Number.isFinite(candidate.quantity)||candidate.quantity<=0)throw new Error("No se pudo recuperar la entrada previa.");
+  if(candidate.version!==undefined&&candidate.version!==2)throw new Error("Versión de entrada no disponible.");
+  if(candidate.version===2&&(candidate.unitCostArs===undefined||candidate.supplierId===undefined||typeof candidate.costUnknownConfirmed!=="boolean"))throw new Error("La entrada anterior está incompleta.");
+  return candidate;
+}
 export async function registerItemStockEntry(attempt: StockEntryAttempt, unit: string) {
-  if (attempt.quantity <= 0) throw new Error("Ingresá una cantidad positiva");
-  validateSaleQuantity(attempt.quantity, unit);
-  const { data, error } = await supabase.rpc("register_item_stock_entry_atomic", {
-    p_company_id: attempt.companyId, p_item_id: attempt.itemId,
-    p_operation_id: attempt.id, p_quantity: attempt.quantity,
-  });
+  validateStockEntryAttempt(attempt,unit);
+  const args={p_company_id:attempt.companyId,p_item_id:attempt.itemId,p_operation_id:attempt.id,p_quantity:attempt.quantity};
+  // Only recover a pre-v2 attempt through the old endpoint. New entries never
+  // downgrade after an ambiguous response or omit the chosen cost/supplier.
+  const modernRpc=supabase.rpc.bind(supabase) as unknown as (name:string,args:Record<string,unknown>)=>Promise<{data:Record<string,unknown>|null;error:unknown}>;
+  const {data,error}=attempt.version===2
+    ?await modernRpc("register_item_stock_entry_atomic_v2",{...args,p_unit_cost_ars:attempt.unitCostArs,p_supplier_id:attempt.supplierId,p_cost_unknown_confirmed:attempt.costUnknownConfirmed})
+    :await supabase.rpc("register_item_stock_entry_atomic",args);
   if (error) throw error;
   if (!data || data.id !== attempt.id || data.company_id !== attempt.companyId
       || data.item_id !== attempt.itemId || Number(data.quantity) !== attempt.quantity
-      || data.created_by !== attempt.userId || data.type !== "IN") {
+      || data.created_by !== attempt.userId || data.type !== "IN" || (attempt.version===2&&(data.unit_cost_ars===null?null:Number(data.unit_cost_ars))!==attempt.unitCostArs)) {
     throw new Error("La operación existente no coincide. Revisá sus movimientos.");
   }
 }

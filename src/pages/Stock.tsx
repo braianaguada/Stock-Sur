@@ -425,7 +425,7 @@ export default function StockPage() {
         onCreateMovement={detailStock && canEditStock ? () => startMovement(detailStock) : undefined}
         onViewMovements={detailStock?.item_sku ? () => viewMovements(detailStock) : undefined}
         onViewStock={detailMovement && allStockRows.some(row => row.item_id === detailMovement.item_id) ? () => viewStock(detailMovement) : undefined} />}
-      {costItem && currentCompany ? <StockCostLotsDialog key={`${currentCompany.id}:${costItem.item_id}`} companyId={currentCompany.id} item={costItem} canReadPurchaseSources={auth.roles.includes("superadmin")||auth.roles.includes("admin")||auth.companyPermissionCodes.includes("suppliers.view")} onClose={() => setCostLotDetail(null)} /> : null}
+      {costItem && currentCompany ? <StockCostLotsDialog key={`${currentCompany.id}:${costItem.item_id}`} companyId={currentCompany.id} item={costItem} canCorrectCosts={canEditStock&&canViewCostLots} actorId={auth.user?.id} canReadPurchaseSources={auth.roles.includes("superadmin")||auth.roles.includes("admin")||auth.companyPermissionCodes.includes("suppliers.view")} onClose={() => setCostLotDetail(null)} /> : null}
       <UnsavedChangesDialog open={pendingTab !== null} onOpenChange={open => { if (!open) setPendingTab(null); }}
         description="No se guardaron los cambios locales del inventario. Si cambiás de sección, se perderán."
         onDiscard={() => { if (pendingTab && getNavigationRisk() !== "busy") setTab(pendingTab); setPendingTab(null); }} />

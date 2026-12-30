@@ -79,6 +79,18 @@ describe("item operational sheet", () => {
     expect(mocks.from).not.toHaveBeenCalledWith("price_list_items");
     expect(mocks.from).not.toHaveBeenCalledWith("stock_movements");
   });
+  it("quick entry confirms missing cost, preserves pending UUID across a lost response, and retries without changing price",async()=>{
+    let request:Record<string,unknown>|null=null;let first=true;
+    mocks.rpc.mockImplementation(async(name,args)=>{if(name==="register_item_stock_entry_atomic_v2"){if(first){first=false;request=args;throw new Error("network");}return {data:{id:args.p_operation_id,company_id:"fixture-company",item_id:"fixture-item",created_by:"fixture-user",type:"IN",quantity:2,unit_cost_ars:null},error:null};}return {data:[],error:null};});
+    const {user}=setup();await user.click(screen.getByRole("button",{name:"Stock y movimientos"}));
+    await user.type(screen.getByLabelText("Cantidad de entrada (m)"),"2");expect(screen.getByRole("button",{name:"Registrar entrada"})).toBeDisabled();
+    await user.click(screen.getByRole("checkbox",{name:/Confirmo que esta entrada/}));await user.click(screen.getByRole("button",{name:"Registrar entrada"}));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/No se pudo confirmar/);
+    expect(screen.getByLabelText("Costo real unitario neto (ARS por m)")).toBeDisabled();
+    await user.click(screen.getByRole("button",{name:"Verificar / reintentar entrada"}));expect(await screen.findByText("Entrada de stock registrada.")).toBeVisible();
+    expect(mocks.rpc.mock.calls.filter(c=>c[0]==="register_item_stock_entry_atomic_v2").map(c=>c[1])).toEqual([request,request]);
+    expect(mocks.rpc.mock.calls.some(c=>c[0]==="update_item_base_cost")).toBe(false);
+  });
   it("does not request pricing data or enable unauthorized controls", async () => {
     const {user,onClose}=setup({canPrice:false,canPriceEdit:false,canStock:false,canStockEdit:false});
     expect(screen.getByText("Sin permiso para consultar precios.")).toBeInTheDocument();

@@ -93,7 +93,7 @@ export function ItemFormDialog(props: ItemFormDialogProps) {
   const steps: Step[] = ["identity","characteristics",...(initialOperations && !editingItem ? ["operations" as const] : []),"review"];
   const current = steps.includes(form.editor_step) ? form.editor_step : "identity";
   const stepIndex = steps.indexOf(current);
-  const hasInitialOps = [form.initial_cost,form.initial_stock,form.initial_aliases].some(value=>value.trim()) || Object.values(form.initial_prices).some(value=>value.trim());
+  const hasInitialOps = [form.initial_cost,form.initial_lot_cost??"",form.initial_stock,form.initial_aliases].some(value=>value.trim()) || Object.values(form.initial_prices).some(value=>value.trim());
 
   const identityCheck = () => {
     if (!form.name.trim()) throw new Error("Ingresá el nombre comercial del producto.");
@@ -203,7 +203,7 @@ export function ItemFormDialog(props: ItemFormDialogProps) {
               <div><dt className="text-muted-foreground">Categoría</dt><dd>{form.category || "Sin categoría"}</dd></div>
               <div><dt className="text-muted-foreground">Proveedor habitual</dt><dd>{form.supplier || "Sin vincular"}</dd></div>
               <div><dt className="text-muted-foreground">Características</dt><dd>{Array.isArray(form.characteristics_v2)?`${form.characteristics_v2.length} campos · ${form.characteristics_v2.filter(r=>r.commercial).length} comerciales`:"Texto anterior conservado"}</dd></div>
-              {!editingItem && <><div><dt className="text-muted-foreground">Stock inicial</dt><dd>{form.initial_stock.trim() ? `${form.initial_stock} ${form.unit}` : "Sin entrada"}</dd></div><div><dt className="text-muted-foreground">Costo inicial</dt><dd>{money(form.initial_cost)}</dd></div><div><dt className="text-muted-foreground">Precios particulares</dt><dd>{Object.values(form.initial_prices).filter(value=>value.trim()).length}</dd></div><div><dt className="text-muted-foreground">Código proveedor</dt><dd>{form.initial_supplier_code || "Sin código"}</dd></div></>}
+              {!editingItem && <><div><dt className="text-muted-foreground">Stock inicial</dt><dd>{form.initial_stock.trim() ? `${form.initial_stock} ${form.unit}` : "Sin entrada"}</dd></div><div><dt className="text-muted-foreground">Costo base vigente</dt><dd>{money(form.initial_cost)}</dd></div><div><dt className="text-muted-foreground">Costo real del lote inicial</dt><dd>{Number(form.initial_stock.replace(",","."))>0?(form.initial_lot_cost===undefined?"Intento anterior pendiente":money(form.initial_lot_cost)):"Sin entrada"}</dd></div><div><dt className="text-muted-foreground">Proveedor de entrada inicial</dt><dd>{form.initial_lot_supplier_name||"Sin confirmar"}</dd></div><div><dt className="text-muted-foreground">Precios particulares</dt><dd>{Object.values(form.initial_prices).filter(value=>value.trim()).length}</dd></div><div><dt className="text-muted-foreground">Código proveedor</dt><dd>{form.initial_supplier_code || "Sin código"}</dd></div></>}
             </dl>
             <Button type="button" variant="outline" size="sm" onClick={()=>go("identity")}>Revisar ficha</Button>
           </section>

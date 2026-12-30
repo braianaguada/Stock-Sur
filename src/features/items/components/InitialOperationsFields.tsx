@@ -8,11 +8,12 @@ import { previewListPrice } from "../item-operations";
 import { parsePriceDraft } from "@/features/price-lists/utils";
 import { normalizeSaleUnit } from "@/lib/stock-quantity";
 import type { ItemFormState } from "../form";
+import { ItemSupplierSelect } from "./ItemSupplierSelect";
 import type { PriceRoundingConfig } from "@/features/pricing/rounding";
 
-export function InitialOperationsFields({ companyId, form, onChange, canPrice, rounding }: {
+export function InitialOperationsFields({ companyId, form, onChange, canPrice, canCostStock = true, canSelectLotSupplier=false, rounding }: {
   companyId: string; form: ItemFormState; onChange: (state: ItemFormState) => void;
-  canPrice: boolean; rounding: PriceRoundingConfig;
+  canPrice: boolean; canCostStock?:boolean;canSelectLotSupplier?:boolean; rounding: PriceRoundingConfig;
 }) {
   const lists = useQuery({ queryKey: ["item-creation-lists", companyId], enabled: canPrice && !!companyId, queryFn: async () => {
     const {data,error} = await supabase.from("price_lists").select("id,name,flete_pct,utilidad_pct,impuesto_pct")
@@ -23,13 +24,24 @@ export function InitialOperationsFields({ companyId, form, onChange, canPrice, r
   const cost = parsePriceDraft(form.initial_cost);
   const stock = parsePriceDraft(form.initial_stock);
   const money = (value: number) => value.toLocaleString("es-AR",{style:"currency",currency:"ARS"});
-  const unknownCost = stock !== null && stock > 0 && !form.initial_cost.trim();
+  const legacyPending=form.initial_lot_cost===undefined;
+  const actualLotCost=parsePriceDraft(form.initial_lot_cost??"");
+  const unknownCost = stock !== null && stock > 0 && !legacyPending && !form.initial_lot_cost?.trim();
   return <section className="space-y-4 min-w-0">
-    <div><h3 className="text-base font-semibold">Stock y costo iniciales</h3><p className="text-sm text-muted-foreground">Opcional. Se guardan junto con la ficha en una sola operación, o podés cargarlos después.</p></div>
+    <div><h3 className="text-base font-semibold">Stock inicial y costos</h3><p className="text-sm text-muted-foreground">El costo base es la referencia comercial actual. El costo real de la entrada pertenece a su partida; son independientes.</p></div>
     <div className="grid gap-3 sm:grid-cols-2">
-      <div className={canPrice ? "min-w-0 space-y-1" : "min-w-0 sm:col-span-2 space-y-1"}><Label htmlFor="item-initial-stock">Stock inicial ({form.unit})</Label><Input id="item-initial-stock" placeholder="Sin entrada inicial" type="number" min={0} step={normalizeSaleUnit(form.unit) === "un" ? 1 : "any"} value={form.initial_stock} onChange={e=>onChange({...form,initial_stock:e.target.value,initial_unknown_cost_confirmed:false})}/></div>
-      {canPrice && <div className="min-w-0 space-y-1"><Label htmlFor="item-initial-cost">Costo base inicial (ARS por {form.unit})</Label><Input id="item-initial-cost" placeholder="Sin confirmar" type="number" min={0} step="any" value={form.initial_cost} onChange={e=>onChange({...form,initial_cost:e.target.value,initial_unknown_cost_confirmed:false})}/></div>}
+      <div className={canPrice ? "min-w-0 space-y-1" : "min-w-0 sm:col-span-2 space-y-1"}><Label htmlFor="item-initial-stock">Stock inicial ({form.unit})</Label><Input id="item-initial-stock" placeholder="Sin entrada inicial" type="number" min={0} step={normalizeSaleUnit(form.unit) === "un" ? 1 : "any"} value={form.initial_stock} onChange={e=>onChange({...form,initial_stock:e.target.value,initial_lot_cost:legacyPending?undefined:(parsePriceDraft(e.target.value)??0)>0?form.initial_lot_cost:"",initial_lot_supplier_id:legacyPending?undefined:(parsePriceDraft(e.target.value)??0)>0?form.initial_lot_supplier_id:"",initial_lot_supplier_name:(parsePriceDraft(e.target.value)??0)>0?form.initial_lot_supplier_name:"",initial_unknown_cost_confirmed:false})}/></div>
+      {canPrice && <div className="min-w-0 space-y-1"><Label htmlFor="item-initial-cost">Costo base inicial (ARS por {form.unit})</Label><Input id="item-initial-cost" placeholder="Sin confirmar" type="number" min={0} step="any" value={form.initial_cost} onChange={e=>onChange({...form,initial_cost:e.target.value})}/></div>}
     </div>
+    {legacyPending&&<p role="status" className="rounded-md border p-3 text-sm">Alta anterior pendiente de verificar. Se conservarán sus datos originales: no se deduce un costo de partida ni se cambia una entrada existente.</p>}
+    {!legacyPending&&stock!==null&&stock>0&&<section aria-label="Costo de la partida inicial" className="space-y-3 rounded-lg border p-3">
+      <div><h4 className="font-semibold">Costo real del stock inicial</h4><p className="text-xs text-muted-foreground">Valor neto por unidad, sin IVA. No se usa automáticamente el costo base ni modifica los precios de venta.</p></div>
+      {canCostStock&&<div className="grid sm:grid-cols-[1fr_auto] items-end gap-2"><div className="space-y-1"><Label htmlFor="item-initial-lot-cost">Costo real unitario del lote (ARS por {form.unit})</Label><Input id="item-initial-lot-cost" placeholder="Sin confirmar" type="number" min={0} step="any" value={form.initial_lot_cost??""} onChange={e=>onChange({...form,initial_lot_cost:e.target.value,initial_unknown_cost_confirmed:false})}/></div>
+      {canPrice&&cost!==null&&<Button type="button" variant="outline" onClick={()=>onChange({...form,initial_lot_cost:form.initial_cost,initial_unknown_cost_confirmed:false})}>Copiar costo base al lote</Button>}</div>}
+      {canSelectLotSupplier&&<div className="space-y-1"><Label htmlFor="item-initial-lot-supplier">Proveedor de esta entrada (opcional)</Label><ItemSupplierSelect inputId="item-initial-lot-supplier" inputLabel="Proveedor de esta entrada" companyId={companyId} value={form.initial_lot_supplier_id??""} onChange={(id,name)=>onChange({...form,initial_lot_supplier_id:id,initial_lot_supplier_name:name})}/><p className="text-xs text-muted-foreground">No se asigna automáticamente el proveedor habitual del catálogo.</p></div>}
+      {actualLotCost!==null&&<p className="text-sm tabular-nums">Valor inicial de la partida: <strong>{money(stock*actualLotCost)}</strong></p>}
+      {!canCostStock&&<p className="text-xs text-muted-foreground">Sin permiso para ingresar el costo real de la partida.</p>}
+    </section>}
     {unknownCost && <label className="flex items-start gap-2 rounded-md border border-warning/30 bg-warning/5 p-3 text-sm"><input type="checkbox" checked={form.initial_unknown_cost_confirmed===true} onChange={e=>onChange({...form,initial_unknown_cost_confirmed:e.target.checked})}/>
       Confirmo que el stock inicial ingresa como partida sin costo confirmado. No se interpreta como costo $0.
     </label>}

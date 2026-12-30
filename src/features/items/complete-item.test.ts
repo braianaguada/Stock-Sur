@@ -5,24 +5,23 @@ import { createCompleteItemArgs, loadItemCreationAttempt, saveCompleteItem } fro
 const { rpc } = vi.hoisted(()=>({rpc:vi.fn()}));
 vi.mock("@/integrations/supabase/client",()=>({supabase:{rpc}}));
 const key="test-creation:company:user";
-const form={...createItemForm(),name:"Caño",unit:"m",initial_operation_id:"operation",initial_cost:"10000",initial_stock:"1,5",initial_aliases:" ABC\nDEF",initial_prices:{list:"19900"}};
+const form={...createItemForm(),name:"Caño",unit:"m",initial_operation_id:"operation",initial_cost:"10000",initial_lot_cost:"8000",initial_lot_supplier_id:"supplier",initial_stock:"1,5",initial_aliases:" ABC\nDEF",initial_prices:{list:"19900"}};
 const item={name:"Caño",unit:"m"};
 beforeEach(()=>{localStorage.clear();rpc.mockReset();});
 describe("Alta integral de ítem",()=>{
   it("prepara alias, cantidad y precios sin convertir campos vacíos en cero",()=>{
     const args=createCompleteItemArgs("company",item,form,"operation");
-    expect(args).toMatchObject({p_company_id:"company",p_cost:10000,p_initial_stock:1.5,p_aliases:["abc","def"],p_prices:{list:19900}});
+    expect(args).toMatchObject({p_company_id:"company",p_cost:10000,p_item:{...item,initial_unit_cost_ars:8000,initial_cost_unknown_confirmed:false,initial_supplier_id:"supplier"},p_initial_stock:1.5,p_aliases:["abc","def"],p_prices:{list:19900}});
     expect(createCompleteItemArgs("company",item,createItemForm(),"operation").p_cost).toBeNull();
     expect(()=>createCompleteItemArgs("company",item,{...form,unit:"un"},"operation")).toThrow(/unidad entera/);
   });
-  it("requires explicit acceptance of an unvalued initial lot without recording zero",()=>{
-    const unknown={...form,initial_cost:"",initial_unknown_cost_confirmed:false};
+  it("requires explicit acceptance of an unvalued initial lot even when base cost exists; zero is distinct",()=>{
+    const unknown={...form,initial_lot_cost:"",initial_unknown_cost_confirmed:false};
     expect(()=>createCompleteItemArgs("company",item,unknown,"operation")).toThrow(/sin costo valorado/);
-    expect(createCompleteItemArgs("company",item,{...unknown,initial_unknown_cost_confirmed:true},"operation").p_cost).toBeNull();
-    // Undefined flag occurs only in an old pending attempt; keep identical wire parameters.
-    expect(createCompleteItemArgs("company",item,{...unknown,initial_unknown_cost_confirmed:undefined},"operation"))
-      .toEqual(createCompleteItemArgs("company",item,{...unknown,initial_unknown_cost_confirmed:true},"operation"));
-    expect(createCompleteItemArgs("company",item,{...unknown,initial_cost:"0"},"operation").p_cost).toBe(0);
+    expect(createCompleteItemArgs("company",item,{...unknown,initial_unknown_cost_confirmed:true},"operation")).toMatchObject({p_cost:10000,p_item:{initial_unit_cost_ars:null,initial_cost_unknown_confirmed:true}});
+    expect(createCompleteItemArgs("company",item,{...unknown,initial_lot_cost:"0"},"operation")).toMatchObject({p_cost:10000,p_item:{initial_unit_cost_ars:0,initial_cost_unknown_confirmed:false}});
+    const legacy={...unknown,initial_lot_cost:undefined,initial_lot_supplier_id:undefined,initial_unknown_cost_confirmed:undefined};
+    expect(createCompleteItemArgs("company",item,legacy,"operation").p_item).toEqual(item);
   });
 
   it("reutiliza el intento después de una respuesta perdida y una reapertura",async()=>{

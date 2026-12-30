@@ -21,8 +21,16 @@ describe("InitialOperationsFields",()=>{
     expect(screen.getAllByText(/20.630,50/).length).toBeGreaterThan(0);
     fireEvent.change(override,{target:{value:"19900"}});
     expect(screen.getByText(/Precio efectivo:.*19.900,00/)).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText("Costo base inicial (ARS por m)"),{target:{value:""}});
     fireEvent.change(screen.getByLabelText("Stock inicial (m)"),{target:{value:"500"}});
+    const actual=screen.getByLabelText("Costo real unitario del lote (ARS por m)");
+    expect(actual).toHaveValue(null);
     expect(screen.getByRole("checkbox",{name:/Confir.*sin costo confirmado/})).not.toBeChecked();
+    fireEvent.click(screen.getByRole("button",{name:"Copiar costo base al lote"}));
+    expect(actual).toHaveValue(10000);
+    fireEvent.change(screen.getByLabelText("Costo base inicial (ARS por m)"),{target:{value:"12000"}});
+    expect(actual).toHaveValue(10000);
+    fireEvent.change(actual,{target:{value:"0"}});
+    expect(actual).toHaveValue(0);
+    expect(screen.queryByRole("checkbox",{name:/Confir.*sin costo confirmado/})).not.toBeInTheDocument();
   });
 });

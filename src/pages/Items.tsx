@@ -773,7 +773,7 @@ export default function ItemsPage() {
           runningSave.current = true;
           saveMutation.mutate(undefined, {onSettled: () => { runningSave.current = false; }});
         }}
-        initialOperations={!editingItem && <InitialOperationsFields companyId={currentCompany?.id ?? ""} form={form} onChange={setForm} canPrice={hasPermission("price_lists.edit") && hasPermission("price_lists.view")} rounding={priceRoundingConfig} />}
+        initialOperations={!editingItem && <InitialOperationsFields companyId={currentCompany?.id ?? ""} form={form} onChange={setForm} canPrice={hasPermission("price_lists.edit") && hasPermission("price_lists.view")} canCostStock={hasPermission("stock.edit")&&hasPermission("stock.view")} canSelectLotSupplier={hasPermission("suppliers.view")} rounding={priceRoundingConfig} />}
         onFormChange={setForm}
         onGenerateSku={() => setForm((prev) => ({ ...prev, sku: "" }))}
         onNewAliasChange={setNewAlias}
