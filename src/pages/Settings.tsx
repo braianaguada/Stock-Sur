@@ -1,5 +1,6 @@
 import { AppLayout } from "@/components/AppLayout";
 import { useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -39,7 +40,7 @@ export default function SettingsPage() {
 }
 
 function SettingsWorkspace() {
-  const [activeSection, setActiveSection] = useState<SettingsSection>("company-settings");
+  const [searchParams, setSearchParams] = useSearchParams();
   const [discardOpen, setDiscardOpen] = useState(false);
   const { roles, currentCompany, companyRoleCodes, companyPermissionCodes, isImpersonating } = useAuth();
   const { toast } = useToast();
@@ -70,8 +71,12 @@ function SettingsWorkspace() {
     toast,
   });
   const settingsAccessContext = { companyRoleCodes, companyPermissionCodes };
-  const canAccessSettings = canManage || canViewSettings(roles, settingsAccessContext) || canManageBillingSettings(roles, settingsAccessContext);
-  const canEditBillingSettings = canManageBillingSettings(roles, settingsAccessContext);
+  const canViewCompanySettings = canManage || canViewSettings(roles, settingsAccessContext);
+  const canEditBillingSettings = billingFeatureEnabled && canManageBillingSettings(roles, settingsAccessContext);
+  const sections = (Object.keys(SECTION_LABELS) as SettingsSection[]).filter(section => section === "fiscal-settings" ? canEditBillingSettings : canViewCompanySettings);
+  const requestedSection = searchParams.get("section");
+  const activeSection = sections.find(section => section === requestedSection) ?? sections[0];
+  const canAccessSettings = sections.length > 0;
   const billingSettingsQuery = useBillingSettings(currentCompany?.id ?? null);
   const billingPointsQuery = useBillingPointsOfSale(currentCompany?.id ?? null);
   const billingDiagnosticsQuery = useBillingDiagnostics(canEditBillingSettings ? currentCompany?.id ?? null : null);
@@ -121,11 +126,17 @@ function SettingsWorkspace() {
               <StatusBadge tone={canManage ? "success" : "muted"}>{canManage ? "Edición habilitada" : "Solo lectura"}</StatusBadge>
             </>
           )}
-          tabs={(Object.keys(SECTION_LABELS) as SettingsSection[])
-            .filter((section) => section !== "fiscal-settings" || (billingFeatureEnabled && canEditBillingSettings))
-            .map((value) => ({ label: SECTION_LABELS[value], value }))}
+          tabs={sections.map(value => ({ label: SECTION_LABELS[value], value }))}
           activeTab={activeSection}
-          onTabChange={(value) => { if (!saveMutation.isPending) setActiveSection(value as SettingsSection); }}
+          onTabChange={(value) => {
+            if (saveMutation.isPending || !sections.some(section => section === value)) return;
+            setSearchParams(previous => {
+              const next = new URLSearchParams(previous);
+              next.set("section", value);
+              return next;
+            }, { replace: true });
+          }}
+          wrapTabs
           variant="workspace"
         />
 
@@ -398,7 +409,7 @@ function SettingsWorkspace() {
                 <div className="grid gap-4 md:grid-cols-2">
                   <div className="space-y-2">
                     <Label htmlFor="settings-primary-color">Color principal</Label>
-                    <div className="grid grid-cols-[1fr_56px] gap-2">
+                    <div className="grid grid-cols-[minmax(0,1fr)_56px] gap-2">
                       <Input id="settings-primary-color" value={form.primary_color} onChange={(e) => setForm((prev) => ({ ...prev, primary_color: e.target.value }))} placeholder="#1f4f99" />
                       <Input aria-label="Elegir color principal" type="color" value={form.primary_color} onChange={(e) => setForm((prev) => ({ ...prev, primary_color: e.target.value }))} className="h-10 p-1" />
                     </div>
@@ -408,22 +419,22 @@ function SettingsWorkspace() {
                   </div>
                   <div className="space-y-2">
                     <Label htmlFor="settings-secondary-color">Color secundario</Label>
-                    <div className="grid grid-cols-[1fr_56px] gap-2">
+                    <div className="grid grid-cols-[minmax(0,1fr)_56px] gap-2">
                       <Input id="settings-secondary-color" value={form.secondary_color} onChange={(e) => setForm((prev) => ({ ...prev, secondary_color: e.target.value }))} placeholder="#315a8a" />
                       <Input aria-label="Elegir color secundario" type="color" value={form.secondary_color} onChange={(e) => setForm((prev) => ({ ...prev, secondary_color: e.target.value }))} className="h-10 p-1" />
                     </div>
                   </div>
                 </div>
-                <div className="rounded-3xl border border-border/60 bg-[hsl(var(--panel))]/42 p-4">
+                <div data-testid="settings-visual-preview" className="min-w-0 rounded-3xl border border-border/60 bg-[hsl(var(--panel))]/42 p-3 sm:p-4">
                   <p className="mb-3 text-sm font-medium">Vista previa del sistema</p>
-                  <div className="grid gap-4">
-                    <div className="rounded-2xl border p-4" style={{ backgroundColor: `hsl(${previewTheme.tokens.panel})` }}>
+                  <div className="grid min-w-0 grid-cols-1 gap-3 sm:gap-4">
+                    <div className="min-w-0 rounded-2xl border p-3 sm:p-4" style={{ backgroundColor: `hsl(${previewTheme.tokens.panel})` }}>
                       <div className="mb-3 flex flex-wrap items-center gap-3">
                         <div className="rounded-lg px-4 py-2 text-sm font-semibold" style={{ backgroundColor: previewTheme.primaryColor, color: `hsl(${previewTheme.tokens["primary-foreground"]})` }}>
                           Primario
                         </div>
                         <div className="rounded-lg px-4 py-2 text-sm font-semibold" style={{ backgroundColor: `hsl(${previewTheme.tokens["primary-soft"]})`, color: `hsl(${previewTheme.tokens.primary})` }}>
-                          Soft
+                          Suave
                         </div>
                         <div className="rounded-lg border px-4 py-2 text-sm font-semibold" style={{ borderColor: `hsl(${previewTheme.tokens.border})`, backgroundColor: `hsl(${previewTheme.tokens.card})` }}>
                           Superficie
@@ -433,18 +444,18 @@ function SettingsWorkspace() {
                         <p className="text-sm font-semibold" style={{ color: `hsl(${previewTheme.tokens.primary})` }}>Panel con tono derivado</p>
                       </div>
                     </div>
-                    <div className="rounded-3xl border">
-                      <div className="flex min-h-[160px]">
-                        <div className="w-28 p-4" style={{ backgroundColor: `hsl(${previewTheme.tokens["sidebar-background"]})`, color: `hsl(${previewTheme.tokens["sidebar-foreground"]})` }}>
+                    <div className="min-w-0 rounded-xl border">
+                      <div className="flex min-h-[160px] min-w-0 flex-col sm:flex-row">
+                        <div className="flex w-full flex-wrap items-center gap-2 p-3 sm:block sm:w-28 sm:shrink-0 sm:p-4" style={{ backgroundColor: `hsl(${previewTheme.tokens["sidebar-background"]})`, color: `hsl(${previewTheme.tokens["sidebar-foreground"]})` }}>
                           <div className="rounded-xl border px-3 py-2 text-xs font-semibold">Navegación</div>
-                          <div className="mt-3 rounded-xl px-3 py-2 text-xs font-semibold" style={{ backgroundColor: `hsl(${previewTheme.tokens["sidebar-primary"]})`, color: `hsl(${previewTheme.tokens["sidebar-primary-foreground"]})` }}>
+                          <div className="rounded-xl px-3 py-2 text-xs font-semibold sm:mt-3" style={{ backgroundColor: `hsl(${previewTheme.tokens["sidebar-primary"]})`, color: `hsl(${previewTheme.tokens["sidebar-primary-foreground"]})` }}>
                             Item activo
                           </div>
                         </div>
-                        <div className="flex-1 p-4" style={{ backgroundColor: `hsl(${previewTheme.tokens.background})` }}>
-                          <div className="rounded-2xl border p-4 shadow-sm" style={{ backgroundColor: `hsl(${previewTheme.tokens.card})`, borderColor: `hsl(${previewTheme.tokens.border})` }}>
-                            <p className="text-xs uppercase tracking-[0.18em]" style={{ color: `hsl(${previewTheme.tokens["muted-foreground"]})` }}>Preview de interfaz</p>
-                            <p className="mt-2 text-lg font-bold" style={{ color: `hsl(${previewTheme.tokens.primary})` }}>{form.app_name || "Tu empresa"}</p>
+                        <div className="min-w-0 flex-1 p-3 sm:p-4" style={{ backgroundColor: `hsl(${previewTheme.tokens.background})` }}>
+                          <div className="min-w-0 rounded-xl border p-3 shadow-sm sm:p-4" style={{ backgroundColor: `hsl(${previewTheme.tokens.card})`, borderColor: `hsl(${previewTheme.tokens.border})` }}>
+                            <p className="text-xs uppercase tracking-[0.18em]" style={{ color: `hsl(${previewTheme.tokens["muted-foreground"]})` }}>Vista de interfaz</p>
+                            <p className="mt-2 break-words text-lg font-bold" style={{ color: `hsl(${previewTheme.tokens.primary})` }}>{form.app_name || "Tu empresa"}</p>
                           </div>
                         </div>
                       </div>
@@ -477,15 +488,15 @@ function SettingsWorkspace() {
           />
         </section> : null}
         {canManage && (activeSection !== "fiscal-settings" || dirty) && (
-          <div className="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-3 border-t bg-background px-4 py-3">
+          <div className="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-2 border-t bg-background p-3 sm:gap-3 sm:px-4">
             <div role="status" className="text-sm">
               {conflict ? <p className="text-destructive">La configuración cambió en el servidor. Descartá y revisá los valores actuales antes de guardar.</p> : dirty ? "Hay cambios sin guardar" : "Sin cambios pendientes"}
               {dirty && validationError && <p role="alert" className="text-destructive">{validationError}</p>}
             </div>
-            <div className="flex flex-wrap gap-2">
-              <Button variant="outline" disabled={!dirty || saveMutation.isPending || !ready} onClick={() => setDiscardOpen(true)}>Descartar cambios</Button>
-              <Button data-ux-control="settings.save" disabled={!dirty || saveMutation.isPending || !ready || Boolean(conflict || validationError)} onClick={() => saveMutation.mutate()}>
-                {saveMutation.isPending ? "Guardando..." : "Guardar configuración"}
+            <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap">
+              <Button variant="outline" className="min-h-11 sm:min-h-10" aria-label="Descartar cambios" disabled={!dirty || saveMutation.isPending || !ready} onClick={() => setDiscardOpen(true)}><span className="sm:hidden">Descartar</span><span className="hidden sm:inline">Descartar cambios</span></Button>
+              <Button data-ux-control="settings.save" className="min-h-11 sm:min-h-10" aria-label={saveMutation.isPending ? "Guardando configuración" : "Guardar configuración"} disabled={!dirty || saveMutation.isPending || !ready || Boolean(conflict || validationError)} onClick={() => saveMutation.mutate()}>
+                {saveMutation.isPending ? "Guardando..." : <><span className="sm:hidden">Guardar</span><span className="hidden sm:inline">Guardar configuración</span></>}
               </Button>
             </div>
           </div>

@@ -89,7 +89,7 @@ export function BasePricesTable({
     {
       accessorKey: "sku",
       header: () => "SKU",
-      cell: ({ row }) => <OverflowTooltip text={row.original.sku} className="block break-words text-xs text-muted-foreground md:whitespace-nowrap" />,
+      cell: ({ row }) => <OverflowTooltip text={row.original.sku} className="block break-all text-xs text-muted-foreground md:whitespace-nowrap" />,
       meta: {
         className: "min-w-[6rem]",
       },

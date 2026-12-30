@@ -20,10 +20,9 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useCompanyBrand } from "@/contexts/company-brand-context";
 import { useToast } from "@/hooks/use-toast";
 import { getErrorMessage } from "@/lib/errors";
-import { canManageUsers, canViewBilling, canViewSettings, canViewSettlements } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
 import { billingFeatureEnabled } from "@/lib/features";
-import { appNavGroups, appNavItems } from "@/components/app-navigation";
+import { appNavGroups, visibleAppNavItems } from "@/components/app-navigation";
 import { uxNavigationControl } from "@/features/ux-analytics/catalog";
 import { OperationalNotificationCenter } from "@/features/notifications/components/OperationalNotificationCenter";
 import { GlobalQuickPriceConsultation } from "@/features/price-lists/components/GlobalQuickPriceConsultation";
@@ -46,6 +45,7 @@ export function AppSidebar({ showOperations = true }: { showOperations?: boolean
   const location = useLocation();
   const [modulesOpen, setModulesOpen] = useState(false);
   const [moduleSearch, setModuleSearch] = useState("");
+  const [failedLogoUrl, setFailedLogoUrl] = useState<string | null>(null);
   const [pendingNavigation, setPendingNavigation] = useState<(() => void) | null>(null);
   const moduleTriggerRef = useRef<HTMLElement | null>(null);
   const navigatingFromModuleRef = useRef(false);
@@ -63,11 +63,13 @@ export function AppSidebar({ showOperations = true }: { showOperations?: boolean
     companyPermissionCodes,
     switchCompany,
     switchingCompany,
+    loading,
     isImpersonating,
     impersonationMeta,
     stopImpersonation,
   } = useAuth();
   const { settings } = useCompanyBrand();
+  const brandLogo = settings.logo_url && settings.logo_url !== failedLogoUrl ? settings.logo_url : null;
 
   const waitForOperation = () => toast({ title: "Hay una operación en curso", description: "Esperá a que termine antes de cambiar de módulo o empresa.", variant: "destructive" });
   const requestNavigation = (action: () => void) => {
@@ -128,17 +130,10 @@ export function AppSidebar({ showOperations = true }: { showOperations?: boolean
     }
   };
 
-  const visibleNavItems = appNavItems.filter((item) => {
-    if (item.requiresSuperadmin) return canManageUsers(roles);
-    if (item.requiresAdmin) return canViewSettings(roles, { companyRoleCodes, companyPermissionCodes });
-    if (item.requiresBilling) {
-      return billingFeatureEnabled && canViewBilling(roles, { companyRoleCodes, companyPermissionCodes });
-    }
-    if (item.requiresSettlements) {
-      return canViewSettlements(roles, { companyRoleCodes, companyPermissionCodes });
-    }
-    return true;
-  });
+  const companyReady = showOperations && Boolean(currentCompany) && !loading && !switchingCompany;
+  const visibleNavItems = visibleAppNavItems({ roles, companyRoleCodes, companyPermissionCodes, billingEnabled: billingFeatureEnabled, companyReady });
+  const canViewPrices = visibleNavItems.some(item => item.url === "/price-lists");
+  const canViewPurchases = visibleNavItems.some(item => item.url === "/purchase-orders");
 
   const userInitial = (user?.email?.[0] ?? currentCompany?.name?.[0] ?? "S").toUpperCase();
 
@@ -184,7 +179,7 @@ export function AppSidebar({ showOperations = true }: { showOperations?: boolean
     <>
       <aside className="app-sidebar fixed inset-y-0 left-0 z-40 hidden w-56 flex-col border-r lg:flex" aria-label="Accesos principales">
         <Link to="/" onClick={event => guardLink(event, "/")} data-ux-control="nav.home" className="mx-4 mt-5 flex items-center gap-2.5 rounded-md px-2 py-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-          {settings.logo_url ? <img key={settings.logo_url} src={settings.logo_url} alt="" className="h-9 w-9 shrink-0 rounded-lg bg-white object-contain" onError={event => { event.currentTarget.hidden = true; }} /> : null}
+          {brandLogo ? <img key={brandLogo} src={brandLogo} alt="" className="h-9 w-9 shrink-0 rounded-lg bg-white object-contain" onError={() => setFailedLogoUrl(brandLogo)} /> : null}
           <span className="min-w-0 break-words text-base font-bold leading-tight tracking-tight text-foreground" title={settings.app_name ?? "Stock Sur"}>{settings.app_name ?? "Stock Sur"}</span>
         </Link>
         <nav aria-label="Navegación de escritorio" className="min-h-0 flex-1 overflow-y-auto px-3 pt-4 pb-2">
@@ -228,11 +223,11 @@ export function AppSidebar({ showOperations = true }: { showOperations?: boolean
               <Button type="button" variant="outline" size="sm" onClick={() => requestNavigation(() => void handleStopImpersonation())}>Volver a mi sesión</Button>
             </div>
           ) : null}
-          <div className="flex min-h-[58px] min-w-0 items-center gap-1 py-1.5 lg:gap-3">
-            <nav aria-label="Navegación principal" className="flex shrink-0 items-center gap-1 lg:hidden">
-              <Link to="/" onClick={event => guardLink(event, "/")} data-ux-control="nav.home" aria-label="Inicio" title={settings.app_name ?? "Stock Sur"} aria-current={location.pathname === "/" ? "page" : undefined} className="flex min-h-11 max-w-[140px] shrink-0 items-center gap-1.5 rounded-md px-1 hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                {settings.logo_url ? <img key={settings.logo_url} src={settings.logo_url} alt="" className="h-8 w-8 shrink-0 rounded-md bg-white object-contain" onError={event => { event.currentTarget.hidden = true; }} /> : null}
-                <span className="min-w-0 max-w-[88px] break-words text-[11px] font-bold leading-tight sm:max-w-[142px] sm:text-sm">{settings.app_name || currentCompany?.name || "Stock Sur"}</span>
+          <div className="grid min-h-[58px] min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-1 py-1.5 lg:flex lg:gap-3">
+            <nav aria-label="Navegación principal" className="flex min-w-0 items-center gap-1 lg:hidden">
+              <Link to="/" onClick={event => guardLink(event, "/")} data-ux-control="nav.home" aria-label="Inicio" title={settings.app_name ?? "Stock Sur"} aria-current={location.pathname === "/" ? "page" : undefined} className="flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-md px-1 hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:justify-start">
+                {brandLogo ? <img key={brandLogo} src={brandLogo} alt="" className="h-8 w-8 shrink-0 rounded-md bg-white object-contain" onError={() => setFailedLogoUrl(brandLogo)} /> : <Home className="h-5 w-5 shrink-0 text-foreground" aria-hidden="true" />}
+                <span className="hidden min-w-0 break-words text-sm font-bold leading-tight sm:inline">{settings.app_name || "Stock Sur"}</span>
               </Link>
               <Dialog open={modulesOpen} onOpenChange={(open) => { setModulesOpen(open); if (!open) setModuleSearch(""); }}>
                 <DialogTrigger asChild>
@@ -342,24 +337,24 @@ export function AppSidebar({ showOperations = true }: { showOperations?: boolean
               <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
               <span className="truncate font-semibold text-foreground">{activeItem?.title ?? "Operación"}</span>
             </div>
-            <div className="flex min-w-0 flex-1 items-center justify-end gap-1 sm:gap-2 lg:flex-none">
+            <div className="order-last col-span-2 min-w-0 lg:order-none lg:flex lg:flex-none lg:max-w-[min(25vw,20rem)]">
               {companies.length > 1 ? (
-                <div className="order-first min-w-0 flex-1 sm:max-w-[200px] lg:order-none lg:w-[200px] lg:flex-none">
-                  <Select value={currentCompany?.id ?? undefined} onValueChange={(companyId) => { if (companyId !== currentCompany?.id) requestNavigation(() => void handleCompanyChange(companyId)); }} disabled={switchingCompany}>
-                    <SelectTrigger aria-label="Empresa activa" title={currentCompany?.name} className="h-11 min-w-0 rounded-md bg-card px-2 text-xs shadow-none [&>span]:line-clamp-2 [&>span]:break-words [&>span]:text-left [&>span]:leading-4 sm:px-3 sm:text-sm lg:h-9">
-                      <SelectValue placeholder={switchingCompany ? "Cambiando empresa…" : "Empresa activa"} />
-                    </SelectTrigger>
-                    <SelectContent>{companies.map((company) => <SelectItem key={company.id} value={company.id}>{company.name}</SelectItem>)}</SelectContent>
-                  </Select>
-                </div>
+                <Select value={currentCompany?.id ?? undefined} onValueChange={(companyId) => { if (companyId !== currentCompany?.id) requestNavigation(() => void handleCompanyChange(companyId)); }} disabled={switchingCompany}>
+                  <SelectTrigger aria-label="Empresa activa" title={currentCompany?.name} className="h-auto min-h-11 min-w-0 gap-2 rounded-md bg-card px-3 text-sm shadow-none [&>span]:line-clamp-none [&>span]:break-words [&>span]:text-left [&>span]:leading-5 [&>svg]:shrink-0 lg:min-h-9 lg:w-[min(25vw,20rem)]">
+                    <SelectValue placeholder={switchingCompany ? "Cambiando empresa." : "Empresa activa"} />
+                  </SelectTrigger>
+                  <SelectContent>{companies.map((company) => <SelectItem key={company.id} value={company.id}>{company.name}</SelectItem>)}</SelectContent>
+                </Select>
               ) : currentCompany ? (
-                <div className="hidden min-w-0 flex-1 line-clamp-2 break-words text-xs font-medium leading-4 sm:max-w-[180px] sm:text-sm lg:block lg:flex-none" title={currentCompany.name}>{currentCompany.name}</div>
+                <div className="min-w-0 break-words rounded-md bg-muted/30 px-2 py-1.5 text-sm font-semibold leading-5 lg:bg-transparent lg:px-0" title={currentCompany.name}>{currentCompany.name}</div>
               ) : (
                 <StatusBadge tone="danger">Sin empresa activa</StatusBadge>
               )}
-              {showOperations ? <GlobalQuickPriceConsultation placement="header" /> : null}
-              {showOperations ? <SupplierCartTrigger /> : null}
-              {showOperations ? <OperationalNotificationCenter /> : null}
+            </div>
+            <div className="flex min-w-0 items-center justify-end gap-1 sm:gap-2 lg:flex-none">
+              {companyReady && canViewPrices ? <GlobalQuickPriceConsultation placement="header" /> : null}
+              {companyReady && canViewPurchases ? <SupplierCartTrigger /> : null}
+              {companyReady ? <OperationalNotificationCenter /> : null}
               <div className="hidden shrink-0 items-center gap-1.5 border-l pl-2 lg:flex">
                 <div className="flex h-8 w-8 items-center justify-center rounded-full bg-muted text-xs font-bold text-foreground" title={user?.email ?? "Usuario"} aria-hidden="true">{userInitial}</div>
                 <p className="hidden max-w-[145px] truncate text-sm text-foreground xl:block" title={user?.email ?? undefined}>{user?.email ?? "Usuario"}</p>

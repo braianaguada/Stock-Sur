@@ -4,7 +4,7 @@ import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 import { AppLayout } from "@/components/AppLayout";
-import { appNavGroups, appNavItems } from "@/components/app-navigation";
+import { appNavGroups, appNavItems, visibleAppNavItems } from "@/components/app-navigation";
 import { useNavigationRisk } from "@/hooks/use-navigation-risk";
 
 const baseCompany = { id: "company-1", name: "Empresa Demo", slug: "empresa-demo", status: "ACTIVE" };
@@ -233,6 +233,21 @@ describe("AppLayout", () => {
     expect(screen.getAllByText("Empresa Demo").length).toBeGreaterThan(0);
   });
 
+  it("hides unpermitted modules in both navigation surfaces without hiding authorized ones", async () => {
+    authState = {...authState, roles:["user"], companyPermissionCodes:["cash.view", "documents.view"]};
+    renderLayout("/cash");
+    const desktop = screen.getByRole("navigation", {name: "Navegación de escritorio"});
+    expect(within(desktop).getByRole("link",{name:"Caja"})).toBeInTheDocument();
+    expect(within(desktop).getByRole("link",{name:"Documentos"})).toBeInTheDocument();
+    expect(within(desktop).queryByRole("link",{name:"Stock"})).not.toBeInTheDocument();
+    expect(within(desktop).queryByRole("link",{name:"Proveedores"})).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button",{name:/Abrir módulos/i}));
+    const popup = await screen.findByRole("dialog");
+    expect(within(popup).getByRole("link",{name:"Caja"})).toBeInTheDocument();
+    expect(within(popup).queryByRole("link",{name:"Stock"})).not.toBeInTheDocument();
+    expect(within(popup).queryByRole("link",{name:"Precios"})).not.toBeInTheDocument();
+  });
+
   it("blocks operational content when the user has no active company", () => {
     authState = {
       ...authState,
@@ -256,4 +271,13 @@ describe("AppSidebar navigation configuration", () => {
     expect(modules.every((item) => item.group !== null && groupIds.has(item.group))).toBe(true);
     expect(appNavGroups.every((group) => modules.some((item) => item.group === group.id))).toBe(true);
   });
+});
+
+it("uses exact view permission families and hides old context during company selection", () => {
+  const input={roles:["user"] as const,companyRoleCodes:[],companyPermissionCodes:["stock.view","customers.view"],billingEnabled:false,companyReady:true};
+  const urls=(ready:boolean)=>visibleAppNavItems({...input,roles:[...input.roles],companyReady:ready}).map(item=>item.url);
+  expect(urls(true)).toEqual(expect.arrayContaining(["/items","/stock","/combos","/customers","/technicians","/service-jobs","/customer-account"]));
+  expect(urls(true)).not.toContain("/cash");
+  expect(urls(false)).toEqual(["/"]);
+  expect(visibleAppNavItems({...input,roles:[...input.roles],companyRoleCodes:["admin"]}).map(item=>item.url)).not.toContain("/cash");
 });

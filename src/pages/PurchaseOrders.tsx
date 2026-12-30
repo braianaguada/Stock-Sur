@@ -180,11 +180,15 @@ export default function PurchaseOrders() {
           onDirect={() => requestExit(() => setSearchParams({ intake: "direct" }))}
           onCatalog={() => requestExit(() => navigate("/suppliers"))}
           onCompare={() => requestExit(() => navigate("/suppliers?view=comparison"))}
-          operations={hasPermission("suppliers.view") && (hasPermission("stock.view") || hasPermission("suppliers.account.view")) ? <>
-            {hasPermission("suppliers.view") && hasPermission("stock.view") && <Button variant="outline" onClick={() => requestExit(() => setSearchParams({ intake: "costs" }))}>Facturas y costos</Button>}
-            {hasPermission("suppliers.view") && hasPermission("suppliers.account.view") && <Button variant="outline" onClick={() => requestExit(() => setSearchParams({ intake: "payables" }))}>Cuenta de proveedor</Button>}
-            {hasPermission("suppliers.view") && hasPermission("stock.view") && <Button variant="outline" onClick={() => requestExit(() => setSearchParams({ intake: "returns" }))}>Devoluciones a proveedor</Button>}
-          </> : undefined}
+          operations={[
+            ...(hasPermission("suppliers.view") && hasPermission("stock.view") ? [
+              {label: "Facturas y costos", onSelect: () => requestExit(() => setSearchParams({ intake: "costs" }))},
+              {label: "Devoluciones a proveedor", onSelect: () => requestExit(() => setSearchParams({ intake: "returns" }))},
+            ] : []),
+            ...(hasPermission("suppliers.view") && hasPermission("suppliers.account.view") ? [
+              {label: "Cuenta de proveedor", onSelect: () => requestExit(() => setSearchParams({ intake: "payables" }))},
+            ] : []),
+          ]}
           templates={<PrintModelButton key={companyId}/>}
         />
       </PageContainer>
