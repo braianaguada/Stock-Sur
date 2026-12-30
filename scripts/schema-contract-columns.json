@@ -990,6 +990,10 @@
     },
     {
       "table_name": "document_lines",
+      "column_name": "base_cost_snapshot_known"
+    },
+    {
+      "table_name": "document_lines",
       "column_name": "created_at"
     },
     {
@@ -1315,6 +1319,10 @@
     {
       "table_name": "item_pricing_base",
       "column_name": "company_id"
+    },
+    {
+      "table_name": "item_pricing_base",
+      "column_name": "cost_known"
     },
     {
       "table_name": "item_pricing_base",

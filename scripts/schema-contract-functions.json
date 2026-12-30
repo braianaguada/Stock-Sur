@@ -1002,6 +1002,23 @@
       "auth_exec": true
     },
     {
+      "proname": "register_manual_stock_movement_atomic",
+      "signature": "p_company_id uuid, p_item_id uuid, p_operation_id uuid, p_type movement_type, p_quantity numeric, p_reference text, p_unit_cost_ars numeric, p_purchase_supplier text",
+      "proargnames": [
+        "p_company_id",
+        "p_item_id",
+        "p_operation_id",
+        "p_type",
+        "p_quantity",
+        "p_reference",
+        "p_unit_cost_ars",
+        "p_purchase_supplier"
+      ],
+      "pronargdefaults": 0,
+      "pronargs": 8,
+      "auth_exec": true
+    },
+    {
       "proname": "register_purchase_order_receipt",
       "signature": "p_company_id uuid, p_order_id uuid, p_request_id uuid, p_reference text, p_lines jsonb",
       "proargnames": [
