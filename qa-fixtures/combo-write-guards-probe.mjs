@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
 const { PGlite } = await import(process.env.PGLITE_MODULE ?? "@electric-sql/pglite");
 const db = new PGlite(); // Synthetic in-memory database. No remote connection.
 const a="00000000-0000-0000-0000-00000000000a", b="00000000-0000-0000-0000-00000000000b";
@@ -26,13 +27,29 @@ try {
   await db.exec(readFileSync("supabase/migrations/20260508170000_product_combos_rpc.sql","utf8"));
   await db.exec("grant select,insert,update,delete on public.product_combos,public.product_combo_lines to authenticated; grant select on public.items to authenticated;");
   await db.exec(readFileSync("supabase/migrations/20261230081100_product_combo_write_guards.sql","utf8"));
+  await db.exec(readFileSync("supabase/migrations/20261230081110_idempotent_combo_creation.sql","utf8"));
   async function actor(id) { await db.exec("reset role"); await db.query("select set_config('qa.actor',$1,false)",[id]); await db.exec("set role authenticated"); }
   async function catalog(company=a,all=true) { return (await db.query("select public.get_product_combo_catalog_v2($1,$2) as data",[company,all])).rows[0].data; }
-  async function create(company,name,desc,lines) { return (await db.query("select public.upsert_product_combo_with_lines_v2($1,null,$2,$3,true,$4::jsonb,null,'{}') as id",[company,name,desc,JSON.stringify(lines)])).rows[0].id; }
+  async function attempt(company,request,name,desc,lines,cancel=false) { return (await db.query("select public.create_product_combo_atomic_v3($1,$2,$3,$4,true,$5::jsonb,$6) as result",[company,request,name,desc,JSON.stringify(lines),cancel])).rows[0].result; }
+  async function create(company,name,desc,lines) { const r=await attempt(company,randomUUID(),name,desc,lines); assert.equal(r.state,"CREATED"); return r.comboId; }
   async function save(company,id,name,desc,lines,revision,ids,active=true) { return (await db.query("select public.upsert_product_combo_with_lines_v2($1,$2,$3,$4,$5,$6::jsonb,$7,$8::uuid[]) as id",[company,id,name,desc,active,JSON.stringify(lines),revision,ids])).rows[0].id; }
   async function toggle(company,id,active,revision) {return db.query("select public.set_product_combo_active_v2($1,$2,$3,$4)",[company,id,active,revision]);}
   await actor(editor);
-  const id=await create(a,"Combo original","Descripción histórica",[line(i1,2,"Nota 1"),line(i2,3,"Nota 2")]);
+  const request=randomUUID(), originalLines=[line(i1,2,"Nota 1"),line(i2,3,"Nota 2")];
+  const created=await attempt(a,request,"Combo original","Descripción histórica",originalLines);
+  assert.equal(created.state,"CREATED"); const id=created.comboId;
+  // Simulate that the first response never arrived: replay exact payload.
+  assert.deepEqual(await attempt(a,request,"Combo original","Descripción histórica",originalLines),created);
+  assert.deepEqual(await attempt(a,request,"Combo original","Descripción histórica",originalLines,true),created);
+  await assert.rejects(attempt(a,request,"Otro nombre","Descripción histórica",originalLines),/datos diferentes/);
+  const cancelId=randomUUID();
+  const cancelled=await attempt(a,cancelId,"Pendiente sin guardar",null,[line(i1,1)],true);
+  assert.deepEqual(cancelled,{state:"CANCELLED",comboId:null});
+  // A delayed request after cancellation cannot create a second combo.
+  assert.deepEqual(await attempt(a,cancelId,"Pendiente sin guardar",null,[line(i1,1)]),cancelled);
+  await assert.rejects(db.query("select public.upsert_product_combo_with_lines_v2($1,null,'Viejo',null,true,$2::jsonb,null,'{}')",[a,JSON.stringify([line(i1,1)])]),/creación identificada/);
+  await assert.rejects(db.query("select public._upsert_product_combo_with_lines_impl($1,null,'Interno',null,true,$2::jsonb,null,'{}')",[a,JSON.stringify([line(i1,1)])]),/permission denied/);
+  await assert.rejects(db.query("select * from public.product_combo_create_requests"),/permission denied/);
   const initial=await catalog();
   assert.equal(initial.comboCount,1);assert.equal(initial.lineCount,2);
   const version=initial.combos[0].updated_at, ids=initial.lines.map(l=>l.id);
@@ -94,5 +111,5 @@ try {
   const header=complete.combos.find(c=>c.id===large);
   await assert.rejects(save(a,large,"Truncado",null,full.slice(0,1000),header.updated_at,full.slice(0,1000).map(l=>l.id)),/no se cargaron completos/);
   assert.equal((await catalog()).lineCount,1003);
-  console.log("PASS exact combo migration: stock edit/view; sales active-only; restricted and cross-tenant; legacy/direct write denied; stale/version/partial rejection; preserved description/notes/IDs; atomic status; 1001-line snapshot.");
+  console.log("PASS exact combo migrations: same-attempt replay and cancel tombstone, mismatch blocked, private receipts denied; stock edit/view; sales active-only; restricted and cross-tenant; legacy/direct write denied; stale/version/partial rejection; preserved description/notes/IDs; atomic status; 1001-line snapshot.");
 } finally { await db.close(); }

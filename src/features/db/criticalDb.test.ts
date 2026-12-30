@@ -656,7 +656,7 @@ describeCriticalDb("critical database rules", () => {
       );
 
       await expectDbRejection(
-        `select public.upsert_product_combo_with_lines_v2($1, null, $2, null, true, $3::jsonb, null, '{}'::uuid[])`,
+        `select public.create_product_combo_atomic_v3($1, gen_random_uuid(), $2, null, true, $3::jsonb, false)`,
         [
           companyB,
           "Combo no permitido",
@@ -1634,7 +1634,7 @@ describeCriticalDb("critical database rules", () => {
       const item3 = await seedItem(companyId, userId);
 
       const created = await client.query(
-        `select public.upsert_product_combo_with_lines_v2($1, null, $2, $3, true, $4::jsonb, null, '{}'::uuid[]) as id`,
+        `select public.create_product_combo_atomic_v3($1, gen_random_uuid(), $2, $3, true, $4::jsonb, false) as id`,
         [
           companyId,
           "Kit AT",
@@ -1645,7 +1645,7 @@ describeCriticalDb("critical database rules", () => {
           ]),
         ],
       );
-      const comboId = created.rows[0].id as string;
+      const comboId = created.rows[0].id.comboId as string;
       const createdLines = await client.query(
         `select id, item_id, quantity, line_order from public.product_combo_lines where combo_id = $1 order by line_order`,
         [comboId],
@@ -1705,7 +1705,7 @@ describeCriticalDb("critical database rules", () => {
       const otherItem = await seedItem(otherCompany, userId);
 
       await expectDbRejection(
-        `select public.upsert_product_combo_with_lines_v2($1, null, $2, $3, true, $4::jsonb, null, '{}'::uuid[])`,
+        `select public.create_product_combo_atomic_v3($1, gen_random_uuid(), $2, $3, true, $4::jsonb, false)`,
         [
           companyId,
           "Combo invalido",
@@ -1715,7 +1715,7 @@ describeCriticalDb("critical database rules", () => {
       );
 
       await expectDbRejection(
-        `select public.upsert_product_combo_with_lines_v2($1, null, $2, $3, true, $4::jsonb, null, '{}'::uuid[])`,
+        `select public.create_product_combo_atomic_v3($1, gen_random_uuid(), $2, $3, true, $4::jsonb, false)`,
         [
           companyId,
           "Combo otro item",

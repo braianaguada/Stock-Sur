@@ -35,6 +35,7 @@ import { buildItemDisplayMeta, buildItemDisplayName } from "@/lib/item-display";
 import type { ProductComboFormLine, ProductComboLine } from "@/features/combos/types";
 import { createComboFormLineState, buildComboFormFromData, buildEmptyComboForm, type ComboFormState } from "@/features/combos/lib/comboForm";
 import { EMPTY_COMBO_CATALOG, parseComboCatalog } from "@/features/combos/lib/comboCatalog";
+import { clearComboCreate, parseComboCreateResult, persistComboCreate, recoverComboCreate, restoreComboCreateForm } from "@/features/combos/lib/comboCreateAttempt";
 import { buildComboUpsertPayload } from "@/features/combos/lib/buildComboUpsertPayload";
 import { filterComboProductOptions, hasComboProductLine } from "@/features/combos/lib/comboProductSearch";
 
@@ -81,14 +82,18 @@ function CombosWorkspace({ canEdit }: { canEdit: boolean }) {
   const mobileEditor = useSyncExternalStore(subscribeComboMobile, isComboMobile, () => false);
   const { toast } = useToast();
   const qc = useQueryClient();
+  const [creationRecovery] = useState(() => recoverComboCreate(currentCompany?.id ?? "", user?.id ?? ""));
+  const [pendingCreation, setPendingCreation] = useState(creationRecovery.attempt);
+  const pendingCreationRef = useRef(creationRecovery.attempt);
+  const saveClickLock = useRef(false);
   const [search, setSearch] = useState("");
   const [productSearch, setProductSearch] = useState("");
   const deferredProductSearch = useDeferredValue(productSearch);
   const [selectedComboId, setSelectedComboId] = useState<string | null>(null);
-  const [formMode, setFormMode] = useState<"create" | "edit">("edit");
+  const [formMode, setFormMode] = useState<"create" | "edit">(creationRecovery.attempt ? "create" : "edit");
   const [formLoadedForComboId, setFormLoadedForComboId] = useState<string | null>(null);
   const [isDirty, setIsDirty] = useState(false);
-  const [form, setForm] = useState<ComboFormState>(buildEmptyComboForm);
+  const [form, setForm] = useState<ComboFormState>(() => creationRecovery.attempt ? restoreComboCreateForm(creationRecovery.attempt) : buildEmptyComboForm());
   const editorRef = useRef<HTMLDivElement>(null);
   const catalogRef = useRef<HTMLDivElement>(null);
   const focusEditor = () => requestAnimationFrame(() => { editorRef.current?.focus({ preventScroll: true }); editorRef.current?.scrollIntoView?.({ block: "nearest" }); });
@@ -198,30 +203,52 @@ function CombosWorkspace({ canEdit }: { canEdit: boolean }) {
   }, [combos, form.id, form.lines, formMode, linesByComboId, selectedComboId]);
 
   const saveMutation = useMutation({
-    mutationFn: async () => {
-      if (!currentCompany?.id || !canEdit || !snapshotReady || staleDraft) throw new Error("No se puede guardar esta versión del combo. Revisá tus permisos o volvé a cargarlo.");
-      const normalizedLines = form.lines
-        .map(({ clientId: _clientId, ...line }, index) => ({ ...line, line_order: index + 1 }))
-        .filter((line) => line.item_id);
-      if (!form.name.trim()) throw new Error("El combo necesita un nombre");
-      if (normalizedLines.length === 0) throw new Error("El combo necesita al menos un producto");
-      if (normalizedLines.some((line) => !Number.isFinite(Number(line.quantity)) || Number(line.quantity) <= 0)) throw new Error("Las cantidades deben ser mayores a cero");
-      if (new Set(normalizedLines.map((line) => line.item_id)).size !== normalizedLines.length) throw new Error("No se permiten productos duplicados en el combo");
-      const payload = buildComboUpsertPayload({
-        companyId: currentCompany.id,
-        comboId: form.id,
-        name: form.name,
-        description: form.description,
-        isActive: form.is_active,
-        lines: normalizedLines,
-        expectedUpdatedAt: form.expectedUpdatedAt,
-        expectedLineIds: form.expectedLineIds,
+    mutationFn: async (cancelIfMissing: boolean) => {
+      if (!currentCompany?.id || !canEdit || !user?.id) throw new Error("No tenés permiso para guardar este combo.");
+      let attempt = pendingCreationRef.current;
+      if (!attempt) {
+        if (cancelIfMissing || !snapshotReady || staleDraft) throw new Error("No se puede guardar esta versión del combo. Volvé a cargarlo.");
+        const normalizedLines = form.lines
+          .map(({ clientId: _clientId, ...line }, index) => ({ ...line, line_order: index + 1 }))
+          .filter((line) => line.item_id);
+        if (!form.name.trim()) throw new Error("El combo necesita un nombre");
+        if (normalizedLines.length === 0) throw new Error("El combo necesita al menos un producto");
+        if (normalizedLines.some((line) => !Number.isFinite(Number(line.quantity)) || Number(line.quantity) <= 0)) throw new Error("Las cantidades deben ser mayores a cero");
+        if (new Set(normalizedLines.map((line) => line.item_id)).size !== normalizedLines.length) throw new Error("No se permiten productos duplicados en el combo");
+        const payload = buildComboUpsertPayload({
+          companyId: currentCompany.id, comboId: form.id, name: form.name, description: form.description,
+          isActive: form.is_active, lines: normalizedLines, expectedUpdatedAt: form.expectedUpdatedAt, expectedLineIds: form.expectedLineIds,
+        });
+        if (form.id) {
+          const { data, error } = await supabase.rpc("upsert_product_combo_with_lines_v2", payload);
+          if (error) throw error;
+          if (typeof data !== "string" || !data) throw new Error("No se pudo confirmar la edición del combo.");
+          return data;
+        }
+        if (creationRecovery.broken) throw new Error("No se pudo recuperar una creación anterior. No vamos a crear otro combo.");
+        // Store the immutable payload and UUID before the first request.
+        attempt = persistComboCreate(payload, user.id);
+        pendingCreationRef.current = attempt;
+        setPendingCreation(attempt);
+        setIsDirty(false);
+      }
+      if (attempt.actorId !== user.id || attempt.payload.p_company_id !== currentCompany.id) throw new Error("La solicitud no corresponde a la empresa o usuario actual.");
+      const { data, error } = await supabase.rpc("create_product_combo_atomic_v3", {
+        ...attempt.payload, p_cancel_if_missing: cancelIfMissing,
       });
-      const { data, error } = await supabase.rpc("upsert_product_combo_with_lines_v2", payload);
       if (error) throw error;
-      return data as string;
+      const result = parseComboCreateResult(data);
+      clearComboCreate(attempt);
+      pendingCreationRef.current = null;
+      setPendingCreation(null);
+      return result.comboId;
     },
     onSuccess: async (comboId) => {
+      if (comboId === null) {
+        setIsDirty(true);
+        toast({ title: "Intento cancelado", description: "No se creó otro combo. Podés revisar los datos y volver a guardar." });
+        return;
+      }
       await qc.invalidateQueries({ queryKey: queryKeys.combos.all() });
       await qc.invalidateQueries({ queryKey: queryKeys.combos.linesAll() });
       setSelectedComboId(comboId);
@@ -232,9 +259,15 @@ function CombosWorkspace({ canEdit }: { canEdit: boolean }) {
     },
     onError: (error) => {
       void qc.invalidateQueries({ queryKey: queryKeys.combos.all() });
-      toast({ title: "No se pudo guardar", description: getErrorMessage(error), variant: "destructive" });
+      toast({ title: pendingCreationRef.current ? "Creación pendiente de confirmación" : "No se pudo guardar", description: getErrorMessage(error), variant: "destructive" });
     },
+    onSettled: () => { saveClickLock.current = false; },
   });
+  const submitCombo = (cancelIfMissing: boolean) => {
+    if (saveClickLock.current) return;
+    saveClickLock.current = true;
+    saveMutation.mutate(cancelIfMissing);
+  };
 
   const toggleActiveMutation = useMutation({
     mutationFn: async ({ comboId, nextValue }: { comboId: string; nextValue: boolean }) => {
@@ -258,7 +291,7 @@ function CombosWorkspace({ canEdit }: { canEdit: boolean }) {
 
   useNavigationRisk({ dirty: isDirty, busy: saveMutation.isPending || toggleActiveMutation.isPending, protectReload: true });
   const busy = saveMutation.isPending || toggleActiveMutation.isPending;
-  const editingDisabled = !canEdit || !snapshotReady || busy || staleDraft;
+  const editingDisabled = !canEdit || !snapshotReady || busy || staleDraft || Boolean(pendingCreation);
   const reloadVersion = () => {
     setIsDirty(false);
     setFormLoadedForComboId(null);
@@ -314,7 +347,7 @@ function CombosWorkspace({ canEdit }: { canEdit: boolean }) {
   };
 
   const requestSelection = (selection: string | "new") => {
-    if (busy || (selection === "new" && !canEdit)) return;
+    if (busy || pendingCreation || (selection === "new" && (!canEdit || creationRecovery.broken))) return;
     if (selection === "new" && formMode === "create" && !isDirty) { focusEditor(); return; }
     if (selection === selectedComboId && formMode === "edit") { focusEditor(); return; }
     if (isDirty) {
@@ -375,7 +408,7 @@ function CombosWorkspace({ canEdit }: { canEdit: boolean }) {
   return (
     <AppLayout>
       <PageContainer archetype="workspace" className="page-shell domain-inventory">
-      <PageHeader title="Combos" meta={combosError || combosLoading ? undefined : <span className="text-sm text-muted-foreground tabular-nums">{activeComboCount} combo{activeComboCount === 1 ? "" : "s"} activo{activeComboCount === 1 ? "" : "s"}</span>} actions={canEdit ? <Button type="button" disabled={busy || combosLoading || combosFetching || combosError} onClick={() => requestSelection("new")}><Plus /> Nuevo combo</Button> : undefined} />
+      <PageHeader title="Combos" meta={combosError || combosLoading ? undefined : <span className="text-sm text-muted-foreground tabular-nums">{activeComboCount} combo{activeComboCount === 1 ? "" : "s"} activo{activeComboCount === 1 ? "" : "s"}</span>} actions={canEdit ? <Button type="button" disabled={busy || combosLoading || combosFetching || combosError || Boolean(pendingCreation) || creationRecovery.broken} onClick={() => requestSelection("new")}><Plus /> Nuevo combo</Button> : undefined} />
       <div className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(280px,360px)_minmax(0,1fr)]">
         <Card ref={catalogRef} tabIndex={-1} aria-label="Catálogo de combos" className="overflow-hidden border-border/70 shadow-none xl:sticky xl:top-[4.5rem]">
           <CardHeader className="space-y-2 border-b p-3 sm:p-4">
@@ -404,7 +437,7 @@ function CombosWorkspace({ canEdit }: { canEdit: boolean }) {
                     className={`rounded-lg border p-3 transition-colors ${selectedComboId === combo.id && formMode === "edit" ? "border-primary bg-primary/5 shadow-sm" : "border-border/60 bg-background hover:border-border"}`}
                   >
                     <div className="flex items-start justify-between gap-3">
-                      <button type="button" onClick={() => requestSelection(combo.id)} className="min-w-0 flex-1 rounded-sm text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2">
+                      <button type="button" disabled={Boolean(pendingCreation) || busy} onClick={() => requestSelection(combo.id)} className="min-w-0 flex-1 rounded-sm text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2">
                         <span className="block break-words font-medium">{combo.name}</span>
                         <span className="block text-sm text-muted-foreground">
                           {comboLines.length} producto{comboLines.length === 1 ? "" : "s"}
@@ -417,7 +450,7 @@ function CombosWorkspace({ canEdit }: { canEdit: boolean }) {
                           variant="ghost"
                           size="sm"
                           className="h-11 px-2 md:h-9"
-                          disabled={busy || combosFetching || (isDirty && form.id === combo.id)}
+                          disabled={busy || combosFetching || Boolean(pendingCreation) || (isDirty && form.id === combo.id)}
                           onClick={() => toggleActiveMutation.mutate({ comboId: combo.id, nextValue: !combo.is_active })}
                         >
                           {combo.is_active ? "Desactivar" : "Activar"}
@@ -468,6 +501,15 @@ function CombosWorkspace({ canEdit }: { canEdit: boolean }) {
           </CardHeader>
 
           <CardContent className="space-y-5 p-4 sm:p-6">
+            {pendingCreation && <div role="alert" className="space-y-3 rounded-lg border border-warning/50 p-3 text-sm">
+              <strong>Creación pendiente de confirmación</strong>
+              <p>El intento quedó guardado en este navegador. Reintentá la misma solicitud sin duplicar el combo. Si elegís cancelar, primero se verifica si ya quedó creado; un combo guardado nunca se elimina.</p>
+              <div className="flex flex-wrap gap-2">
+                <Button type="button" disabled={!canEdit || busy} onClick={() => submitCombo(false)}>Verificar / reintentar</Button>
+                <Button type="button" variant="outline" disabled={!canEdit || busy} onClick={() => submitCombo(true)}>Verificar y cancelar intento</Button>
+              </div>
+            </div>}
+            {creationRecovery.broken && <div role="alert" className="text-sm text-destructive">No se pudo recuperar un intento de creación anterior. No se permiten nuevas creaciones desde este navegador hasta revisar el estado.</div>}
             {!canEdit && <div role="status" className="text-sm text-muted-foreground">Solo lectura. Podés consultar el catálogo, pero no modificarlo.</div>}
             {staleDraft && <div role="alert" className="space-y-2 rounded-lg border border-warning/50 p-3 text-sm">El combo fue modificado desde que lo abriste. Tus cambios siguen en este formulario; volvé a cargar la versión actual antes de editar.
               <div><Button type="button" variant="outline" onClick={() => setPendingSelection("reload")}>Recargar versión</Button></div>
@@ -595,10 +637,10 @@ function CombosWorkspace({ canEdit }: { canEdit: boolean }) {
             </div>
 
             {canEdit && <div className="flex items-center justify-end gap-2">
-              <Button type="button" variant="outline" disabled={busy || combosError || combosFetching} onClick={() => requestSelection("new")}>
+              <Button type="button" variant="outline" disabled={busy || combosError || combosFetching || Boolean(pendingCreation) || creationRecovery.broken} onClick={() => requestSelection("new")}>
                 Limpiar
               </Button>
-              <Button type="button" onClick={() => saveMutation.mutate()} disabled={editingDisabled || itemsError || itemsLoading || !form.name.trim() || !form.lines.some(line => line.item_id) || form.lines.some(line => line.item_id && (!Number.isFinite(Number(line.quantity)) || Number(line.quantity) <= 0))}>
+              <Button type="button" onClick={() => submitCombo(false)} disabled={editingDisabled || (formMode === "create" && creationRecovery.broken) || itemsError || itemsLoading || !form.name.trim() || !form.lines.some(line => line.item_id) || form.lines.some(line => line.item_id && (!Number.isFinite(Number(line.quantity)) || Number(line.quantity) <= 0))}>
                 {saveMutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
                 Guardar combo
               </Button>

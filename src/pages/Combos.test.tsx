@@ -6,7 +6,7 @@ import CombosPage from "./Combos";
 const { invalidateQueries, toast, rpc, access, catalogState } = vi.hoisted(() => ({
   invalidateQueries: vi.fn(async () => undefined),
   toast: vi.fn(),
-  rpc: vi.fn(async () => ({ data: "combo-1", error: null })),
+  rpc: vi.fn(async (_name: string, _payload: unknown) => ({ data: "combo-1" as unknown, error: null as unknown })),
   access: { codes: ["stock.view", "stock.edit"] as string[] },
   catalogState: { error: false, fetching: false, version: "2026-12-30T20:00:00Z" },
 }));
@@ -123,17 +123,18 @@ vi.mock("@tanstack/react-query", async () => {
       return { data: [], isLoading: false };
     },
     useMutation: (options: {
-      mutationFn: () => Promise<string>;
-      onSuccess?: (value: string) => void | Promise<void>;
+      mutationFn: (cancelIfMissing?: boolean) => Promise<string | null>;
+      onSuccess?: (value: string | null) => void | Promise<void>;
       onError?: (error: unknown) => void;
+      onSettled?: () => void;
     }) => ({
-      mutate: async () => {
+      mutate: async (cancelIfMissing?: boolean) => {
         try {
-          const value = await options.mutationFn();
+          const value = await options.mutationFn(cancelIfMissing);
           await options.onSuccess?.(value);
         } catch (error) {
           options.onError?.(error);
-        }
+        } finally { options.onSettled?.(); }
       },
       isPending: false,
     }),
@@ -146,7 +147,9 @@ vi.mock("@tanstack/react-query", async () => {
 describe("CombosPage", () => {
   beforeEach(() => {
     invalidateQueries.mockClear();
-    rpc.mockClear();
+    rpc.mockReset();
+    rpc.mockImplementation(async () => ({ data: "combo-1", error: null }));
+    localStorage.clear();
     toast.mockClear();
     access.codes = ["stock.view", "stock.edit"];
     catalogState.error = false;
@@ -191,6 +194,42 @@ describe("CombosPage", () => {
     expect(screen.getAllByRole("button", { name: "Desactivar" })).toHaveLength(2);
   });
 
+  it("persists the exact new-combo attempt and resumes it after an uncertain response and F5", async () => {
+    rpc.mockImplementationOnce(async () => ({ data: null, error: { message: "503 respuesta perdida" } }));
+    const first = render(<CombosPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Nuevo combo" }));
+    fireEvent.change(screen.getByLabelText("Nombre *"), { target: { value: "Nuevo kit" } });
+    fireEvent.change(screen.getByLabelText("Descripción (opcional)"), { target: { value: "Con referencia" } });
+    fireEvent.change(screen.getByLabelText("Buscar productos del combo"), { target: { value: "Producto A" } });
+    fireEvent.click(await screen.findByRole("button", { name: "Agregar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Guardar combo" }));
+    await screen.findByRole("button", { name: "Verificar / reintentar" });
+    const key = "stock-sur.combo-create.v1:company-1:user-1";
+    const persisted = JSON.parse(localStorage.getItem(key)!);
+    const firstArgs = rpc.mock.calls[0][1];
+    expect(firstArgs).toEqual({ ...persisted.payload, p_cancel_if_missing: false });
+    expect(screen.getByLabelText("Nombre *")).toBeDisabled();
+    first.unmount();
+    rpc.mockImplementationOnce(async () => ({ data: { state: "CREATED", comboId: "combo-1" }, error: null }));
+    render(<CombosPage />);
+    expect(await screen.findByDisplayValue("Nuevo kit")).toBeDisabled();
+    expect(screen.getByDisplayValue("Con referencia")).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Verificar / reintentar" }));
+    await waitFor(() => expect(localStorage.getItem(key)).toBeNull());
+    expect(rpc.mock.calls[1]).toEqual(["create_product_combo_atomic_v3",firstArgs]);
+  });
+  it("verifies cancellation of a pending attempt and unlocks only after the server confirms", async () => {
+    const key = "stock-sur.combo-create.v1:company-1:user-1";
+    const payload = { p_company_id:"company-1",p_request_id:"11111111-1111-4111-8111-111111111111",p_name:"Pendiente",p_description:null,p_is_active:true,p_lines:[{item_id:"item-1",quantity:1,line_order:1,notes:null}] };
+    localStorage.setItem(key,JSON.stringify({actorId:"user-1",payload}));
+    rpc.mockImplementationOnce(async () => ({data:{state:"CANCELLED",comboId:null},error:null}));
+    render(<CombosPage />);
+    expect(await screen.findByDisplayValue("Pendiente")).toBeDisabled();
+    fireEvent.click(screen.getByRole("button",{name:"Verificar y cancelar intento"}));
+    await waitFor(()=>expect(screen.getByDisplayValue("Pendiente")).toBeEnabled());
+    expect(rpc).toHaveBeenCalledWith("create_product_combo_atomic_v3",{...payload,p_cancel_if_missing:true});
+    expect(localStorage.getItem(key)).toBeNull();
+  });
   it("allows stock viewers to consult but not modify combos", async () => {
     access.codes = ["stock.view"];
     render(<CombosPage />);
