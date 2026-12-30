@@ -119,10 +119,3 @@ export async function invalidateSupplierCatalogQueries(
 
   await Promise.all(invalidations);
 }
-
-export async function invalidateQuoteQueries(queryClient: QueryClient) {
-  await Promise.all([
-    queryClient.invalidateQueries({ queryKey: queryKeys.quotes.all() }),
-    queryClient.invalidateQueries({ queryKey: queryKeys.quotes.linesAll() }),
-  ]);
-}
