@@ -1,3 +1,4 @@
+import { requireStockEntryCapability, StockSchemaUnavailable } from "./entry-capabilities";
 import { z } from "zod";
 import { supabase } from "@/integrations/supabase/client";
 import { getErrorMessage } from "@/lib/errors";
@@ -93,7 +94,7 @@ export function exactMovementReadback(row:Record<string,unknown>,p:MovementPaylo
     row.purchase_supplier===p.purchase_supplier;
 }
 const db:MovementIO={
-  insert:payload=>supabase.rpc("register_manual_stock_movement_atomic",{p_company_id:payload.company_id,p_item_id:payload.item_id,p_operation_id:payload.id,p_type:payload.type,p_quantity:payload.quantity,p_reference:payload.reference,p_unit_cost_ars:payload.unit_cost_ars,p_purchase_supplier:payload.purchase_supplier}),
+  insert:async payload=>{await requireStockEntryCapability(payload.company_id,"manual"); return supabase.rpc("register_manual_stock_movement_atomic",{p_company_id:payload.company_id,p_item_id:payload.item_id,p_operation_id:payload.id,p_type:payload.type,p_quantity:payload.quantity,p_reference:payload.reference,p_unit_cost_ars:payload.unit_cost_ars,p_purchase_supplier:payload.purchase_supplier});},
   read:async payload=>{
     const {data,error}=await supabase.from("stock_movements")
       .select("id,company_id,item_id,type,quantity,reference,created_by,unit_cost_ars,purchase_supplier")
@@ -144,6 +145,7 @@ export async function resolveMovementAttempt(scope:MovementAttemptScope,attempt:
     throw new Error(getErrorMessage(insertError,"El servidor rechazó el movimiento."));
   }
   if(await readback(attempt,io))return confirmed(scope,attempt,storage);
+  if(insertError instanceof StockSchemaUnavailable)throw new MovementPendingError(insertError.message);
   // A duplicate UUID is never success on its own. Only exact readback proves it.
   throw new MovementPendingError("No se pudo confirmar el movimiento. Conservamos el mismo identificador; verificá o reintentá la solicitud.");
 }

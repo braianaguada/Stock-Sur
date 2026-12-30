@@ -13,6 +13,8 @@ create function public.is_company_member(uuid,uuid) returns boolean language sql
 create function public.has_company_permission(uuid,uuid,text) returns boolean language sql as $$ select coalesce(current_setting('app.allow_cost',true),'yes')='yes' $$;
 create function public.register_item_stock_entry_atomic(uuid,uuid,uuid,numeric) returns void language sql as $$ select $$;
 create function public.register_item_stock_entry_atomic_v2(uuid,uuid,uuid,numeric,numeric,uuid,boolean) returns void language sql as $$ select $$;
+create type public.movement_type as enum (\u0027IN\u0027,\u0027OUT\u0027,\u0027ADJUSTMENT\u0027);
+create function public.register_manual_stock_movement_atomic(uuid,uuid,uuid,public.movement_type,numeric,text,numeric,text) returns void language sql as $$ select $$;
 create table public.documents(id uuid primary key, company_id uuid not null, doc_type text, status text, origin_document_id uuid);
 create table public.document_lines(id uuid primary key, document_id uuid, item_id uuid, quantity numeric);
 create table public.stock_movements(id uuid primary key, company_id uuid,item_id uuid,cost_document_id uuid,cost_is_cancellation boolean default false);
@@ -43,8 +45,8 @@ r=await fetch([2,3,4,5,6,7,8,9]);assert.deepEqual(r.map(x=>[x.document_id,x.know
 await assert.rejects(fetch([7],false,D),/Sin permiso/);
 await db.exec("set app.allow_cost='no'");await assert.rejects(fetch([1]),/Sin permiso/);
 await db.exec("set app.allow_cost='yes'");
-assert.deepEqual((await db.query("select stock_entry_capabilities($1) v",[C])).rows[0].v,{legacy:true,v2:true});
+assert.deepEqual((await db.query("select stock_entry_capabilities($1) v",[C])).rows[0].v,{legacy:true,v2:true,manual:true});
 await db.exec("drop function public.register_item_stock_entry_atomic_v2(uuid,uuid,uuid,numeric,numeric,uuid,boolean)");
-assert.deepEqual((await db.query("select stock_entry_capabilities($1) v",[C])).rows[0].v,{legacy:true,v2:false});
+assert.deepEqual((await db.query("select stock_entry_capabilities($1) v",[C])).rows[0].v,{legacy:true,v2:false,manual:true});
 console.log("PASS: synthetic FIFO 550m = $560000; 50m return = $60000; grouped duplicates, unknown/zero, missing movements, cross-tenant, estimated revision, permission, absent v2 capability.");
 await db.close();

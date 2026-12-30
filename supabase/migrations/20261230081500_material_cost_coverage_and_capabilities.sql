@@ -9,7 +9,8 @@ begin
  raise exception 'Sin permiso para registrar stock' using errcode='42501'; end if;
  return jsonb_build_object(
   'legacy',to_regprocedure('public.register_item_stock_entry_atomic(uuid,uuid,uuid,numeric)') is not null,
-  'v2',to_regprocedure('public.register_item_stock_entry_atomic_v2(uuid,uuid,uuid,numeric,numeric,uuid,boolean)') is not null);
+  'v2',to_regprocedure('public.register_item_stock_entry_atomic_v2(uuid,uuid,uuid,numeric,numeric,uuid,boolean)') is not null,
+  'manual',to_regprocedure('public.register_manual_stock_movement_atomic(uuid,uuid,uuid,public.movement_type,numeric,text,numeric,text)') is not null);
 end $$;
 revoke all on function public.stock_entry_capabilities(uuid) from public,anon,authenticated;
 grant execute on function public.stock_entry_capabilities(uuid) to authenticated;

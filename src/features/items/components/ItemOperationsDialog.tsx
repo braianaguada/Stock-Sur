@@ -1,3 +1,4 @@
+import { loadStockEntryCapabilities } from "@/features/stock/entry-capabilities";
 import { formatStockBalance } from "@/lib/stock-existence";
 import { useState, useRef, useMemo } from "react";
 import { MetricCard, MetricGrid } from "@/components/common/VisualSystem";
@@ -52,9 +53,7 @@ export function ItemOperationsDialog({ item, companyId, userId, canPrice, canPri
   const [success, setSuccess] = useState("");
   const stockCapabilities = useQuery({
     queryKey:[...key,"entry-capabilities",userId],enabled:canStockEdit&&item.is_active,retry:false,staleTime:0,
-    queryFn:async()=>{
-      const {data,error}=await supabase.rpc("stock_entry_capabilities",{p_company_id:companyId}); if(error)throw error;
-      const capabilities=data as {legacy?:boolean;v2?:boolean}|null;return {legacy:capabilities?.legacy===true,v2:capabilities?.v2===true};}
+    queryFn:()=>loadStockEntryCapabilities(companyId)
   });
   const entryReady=!stockCapabilities.isError&&(attempt&&attempt.version===undefined?stockCapabilities.data?.legacy===true:stockCapabilities.data?.v2===true);
   const prices = useQuery({

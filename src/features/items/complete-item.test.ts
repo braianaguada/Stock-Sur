@@ -2,12 +2,13 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { createItemForm } from "./form";
 import { createCompleteItemArgs, loadItemCreationAttempt, saveCompleteItem } from "./complete-item";
 
-const { rpc } = vi.hoisted(()=>({rpc:vi.fn()}));
+const { rpc,capability } = vi.hoisted(()=>({rpc:vi.fn(),capability:vi.fn()}));
+vi.mock("@/features/stock/entry-capabilities",()=>({requireStockEntryCapability:capability}));
 vi.mock("@/integrations/supabase/client",()=>({supabase:{rpc}}));
 const key="test-creation:company:user";
 const form={...createItemForm(),name:"Caño",unit:"m",initial_operation_id:"operation",initial_cost:"10000",initial_lot_cost:"8000",initial_lot_supplier_id:"supplier",initial_stock:"1,5",initial_aliases:" ABC\nDEF",initial_prices:{list:"19900"}};
 const item={name:"Caño",unit:"m"};
-beforeEach(()=>{localStorage.clear();rpc.mockReset();});
+beforeEach(()=>{localStorage.clear();rpc.mockReset();capability.mockReset();capability.mockResolvedValue(undefined);});
 describe("Alta integral de ítem",()=>{
   it("prepara alias, cantidad y precios sin convertir campos vacíos en cero",()=>{
     const args=createCompleteItemArgs("company",item,form,"operation");
@@ -46,6 +47,11 @@ describe("Alta integral de ítem",()=>{
     await expect(saveCompleteItem(key,"company",item,form)).rejects.toThrow("El intento queda conservado");
     expect(loadItemCreationAttempt(key)).toEqual(original);
     expect(rpc.mock.calls[0][1]).toEqual(rpc.mock.calls[1][1]);
+  });
+  it("no envía un alta moderna de stock a una base incompatible",async()=>{
+    capability.mockRejectedValue(new Error("Versión de stock no disponible"));
+    await expect(saveCompleteItem(key,"company",item,form)).rejects.toThrow(/stock no disponible/);
+    expect(rpc).not.toHaveBeenCalled();expect(loadItemCreationAttempt(key)).toBeNull();
   });
   it("permite corregir una validación SQL que rechazó la transacción",async()=>{
     rpc.mockResolvedValueOnce({data:null,error:{code:"22023",message:"Lista inválida"}});

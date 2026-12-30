@@ -28,6 +28,7 @@ async function mockContext(browser,variant){
   const resource=u.pathname.split('/').at(-1),select=u.searchParams.get('select');let payload=[]; if(r.method()!=='GET'&&u.pathname.includes('/rest/v1')&&resource!=='open_cash_closure'&&(!u.pathname.includes('/rpc/')||resource==='get_or_create_cash_closure'||!/^(get_|list_|search_|lookup_|operational_workspace_alerts)/.test(resource))){unexpected.push(resource);return route.fulfill({status:403,headers:h,body:JSON.stringify({message:'QA no write allowed'})});}
   if(r.method()!=='GET' && u.pathname.includes('/rest/v1/')) writeResources.push(resource);
   switch(resource){
+   case 'stock_entry_capabilities':payload={legacy:true,v2:true,manual:true};break;
    case 'user_roles':payload=variant.permissions?[{role:'user'}]:[{role:'superadmin'}];break;
    case 'company_users':payload=select==='id'?{id:'member-1'}:[{id:'member-1',company_id:company},{id:'member-2',company_id:company2}];break;
    case 'companies':payload=[{id:company,name:'Empresa Demo',slug:'empresa-demo',status:'ACTIVE'},{id:company2,name:'Empresa Segunda',slug:'segunda',status:'ACTIVE'}];break;

@@ -1,3 +1,4 @@
+import { requireStockEntryCapability } from "@/features/stock/entry-capabilities";
 import { supabase } from "@/integrations/supabase/client";
 import type { Database, Json } from "@/integrations/supabase/types";
 import { parsePriceDraft } from "@/features/price-lists/utils";
@@ -58,6 +59,9 @@ async function executeCompleteItem(key: string, companyId: string, item: Json, f
   const pending = loadItemCreationAttempt(key);
   const args = createCompleteItemArgs(companyId,item,form,pending?.args.p_operation_id ?? (form.initial_operation_id || crypto.randomUUID()));
   if (pending && JSON.stringify(pending.args) !== JSON.stringify(args)) throw new Error("Hay un alta pendiente de confirmación. Volvé a abrir Nuevo ítem para recuperar los datos enviados.");
+  // The old function accepted JSON fields it did not understand. A positive
+  // initial lot cannot be sent until the schema explicitly supports its cost.
+  if(form.initial_lot_cost!==undefined && Number(args.p_initial_stock)>0) await requireStockEntryCapability(companyId,"v2");
   if (!pending) localStorage.setItem(key,JSON.stringify({ form: {...form,initial_operation_id:args.p_operation_id}, args }));
   const { data, error } = await supabase.rpc("create_item_complete", args);
   if (error) {
