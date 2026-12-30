@@ -37,7 +37,7 @@ export function BudgetConversionDialog({ companyId, document, lines, onOpenChang
     queryFn: async () => {
       const [allItems, priceRows] = await Promise.all([
         fetchAllPages(() => supabase.from("items").select("id,sku,name,unit").eq("company_id", companyId).eq("is_active", true).order("id")),
-        fetchAllPages(() => supabase.from("price_list_items").select("item_id").eq("company_id", companyId).eq("price_list_id", priceListId).eq("is_active", true).order("id")),
+        fetchAllPages(() => supabase.from("price_list_items").select("item_id").eq("company_id", companyId).eq("price_list_id", priceListId).eq("is_active", true).order("item_id")),
       ]);
       const ids = new Set(priceRows.map(row => row.item_id));
       return allItems.filter(item => ids.has(item.id)) as BudgetConversionItem[];

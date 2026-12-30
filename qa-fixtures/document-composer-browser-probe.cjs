@@ -35,7 +35,7 @@ async function mockContext(browser,variant){
    case 'list_items_page':payload={items:[item],total:1,page:1,stats:{total:1,active:1,inStock:1,noStock:0},categories:['Cañería'],suppliers:['Proveedor Demo']};break;
    case 'suppliers':payload=[{id:'supplier-demo',company_id:company,name:'Proveedor Demo',is_active:true}];break;
    case 'price_lists':payload=[{id:listId,name:'Principal',flete_pct:10,utilidad_pct:55,impuesto_pct:21,round_mode:'none',round_to:null},{id:list2,name:'Segunda lista',flete_pct:10,utilidad_pct:55,impuesto_pct:21,round_mode:'none',round_to:null}];break;
-   case 'price_list_items':if(priceFail)return route.fulfill({status:503,headers:h,body:JSON.stringify({message:'Lista temporalmente no disponible'})});payload=[{item_id:item.id,is_active:true,base_cost:10000,calculated_price:20630.5,flete_pct:10,utilidad_pct:55,impuesto_pct:21,final_price_override:u.searchParams.get('price_list_id')==='eq.'+list2?23000:currentPrice,manual_price_enabled:true,needs_recalculation:false}];break;
+   case 'price_list_items':if(u.searchParams.get('order')!=='item_id.asc')return route.fulfill({status:400,headers:h,body:JSON.stringify({code:'42703',message:'column price_list_items.id does not exist'})});if(priceFail)return route.fulfill({status:503,headers:h,body:JSON.stringify({message:'Lista temporalmente no disponible'})});payload=[{item_id:item.id,is_active:true,base_cost:10000,calculated_price:20630.5,flete_pct:10,utilidad_pct:55,impuesto_pct:21,final_price_override:u.searchParams.get('price_list_id')==='eq.'+list2?23000:currentPrice,manual_price_enabled:true,needs_recalculation:false}];break;
    case 'list_document_salespeople':case 'documents_page_cash_usage':payload=[];break;
    case 'list_documents_page':payload={rows:stored?[stored]:[],total:stored?1:0,page:1};break;
    case 'save_document_draft_atomic':{
@@ -138,6 +138,27 @@ const assert=require('node:assert/strict');
   assert(!writeResources.some(resource=>['issue_document','approve_budget_create_remito','stock_movements','register_cash_sale_from_remito'].includes(resource)));
   results.push({viewport,mixed:true,preview:true,vatPresentation:true,priceReview:viewport==='desktop'?'keep':'update after list change',total:stored.total,saveCount:savedRequests.length,errors});
   await ctx.close();
+  // Regress the same real catalog query in Nuevo remito -> Entrega comercial.
+  const remitoCtx=await mockContext(browser,variant);
+  const remitoPage=await remitoCtx.newPage();const remitoErrors=[];remitoPage.on('pageerror',e=>remitoErrors.push(e.message));
+  await remitoPage.goto(origin+'/documents',{waitUntil:'domcontentloaded'});
+  await remitoPage.getByRole('button',{name:'Nuevo remito',exact:true}).click({timeout:15000});
+  await remitoPage.getByRole('button',{name:/Entrega comercial/}).click({timeout:15000});
+  await remitoPage.waitForFunction(()=>Array.from(document.querySelectorAll('[role=combobox]')).some(el=>el.textContent.includes('Principal')));
+  const remitoSearch=remitoPage.getByPlaceholder(/Buscar por SKU, nombre, alias/);
+  await remitoSearch.fill('Caño de cobre');
+  await remitoPage.getByRole('button',{name:'Agregar',exact:true}).click({timeout:15000});
+  await remitoPage.getByRole('button',{name:'Guardar borrador'}).click();
+  await remitoPage.waitForFunction(()=>new URL(location.href).searchParams.has('document_id'));
+  assert.equal(savedRequests.length,1);
+  assert.equal(savedRequests[0].p_header.doc_type,'REMITO');
+  assert.equal(savedRequests[0].p_header.total,19900);
+  assert.equal(savedRequests[0].p_lines[0].unit_price,19900);
+  assert.equal(savedRequests[0].p_lines[0].item_id,item.id);
+  assert(!writeResources.some(resource=>['issue_document','stock_movements','register_cash_sale_from_remito'].includes(resource)));
+  assert.deepEqual(remitoErrors,[]);
+  results.push({viewport,remito:true,total:19900,stockCashWrites:0,errors:remitoErrors});
+  await remitoCtx.close();
  }
  console.log(JSON.stringify(results,null,2));
  }finally{await browser.close();server.close();}
