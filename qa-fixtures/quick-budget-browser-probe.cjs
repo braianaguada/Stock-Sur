@@ -18,7 +18,7 @@ const listId='40000000-0000-4000-8000-000000000001', docId='50000000-0000-4000-8
 async function mockContext(browser,variant){
  stored=null;savedLines=[];savedRequests=[];writeResources=[];
  const context=await browser.newContext({viewport:{width:variant.width,height:variant.height},isMobile:variant.isMobile??false,hasTouch:variant.hasTouch??false});
- await context.addInitScript(s=>{window.print=()=>{window.__qaPrintCalled=true;};if(!sessionStorage.getItem('ux-qa-seeded')){localStorage.setItem('sb-stock-sur-tests-auth-token',JSON.stringify(s));sessionStorage.setItem('ux-qa-seeded','yes')}},session);
+ await context.addInitScript(s=>{window.print=()=>{window.__qaPrintCalled=true;};if(window.top!==window)return;if(!sessionStorage.getItem('ux-qa-seeded')){localStorage.setItem('sb-stock-sur-tests-auth-token',JSON.stringify(s));sessionStorage.setItem('ux-qa-seeded','yes')}},session);
  await context.route('**/*',async route=>{
   const r=route.request(),u=new URL(r.url());if(u.hostname==='127.0.0.1')return route.continue();
   if(u.hostname!=='stock-sur-tests.invalid')return route.abort();
@@ -36,6 +36,7 @@ async function mockContext(browser,variant){
    case 'suppliers':payload=[{id:'supplier-demo',company_id:company,name:'Proveedor Demo',is_active:true}];break;
    case 'price_lists':payload=[{id:listId,name:'Principal',flete_pct:10,utilidad_pct:55,impuesto_pct:21,round_mode:'none',round_to:null}];break;
    case 'price_list_items':payload=[{item_id:item.id,is_active:true,base_cost:10000,calculated_price:19900,flete_pct:10,utilidad_pct:55,impuesto_pct:21,final_price_override:null,manual_price_enabled:false}];break;
+   case 'get_remito_workflow_capability':payload={version:1,can_create:true,can_edit:true,can_issue:true,can_annul:true,can_refund:true};break;
    case 'list_document_salespeople':case 'documents_page_cash_usage':payload=[];break;
    case 'list_documents_page':payload={rows:stored?[stored]:[],total:stored?1:0,page:1};break;
    case 'save_document_draft_atomic':{
@@ -70,9 +71,7 @@ const assert=require('node:assert/strict');
  const results=[];
  for(const [viewport,variant] of Object.entries(variants)){
   const ctx=await mockContext(browser,variant);const page=await ctx.newPage();let errors=[];page.on('pageerror',e=>errors.push(e.message));
-  await page.goto(origin+'/documents',{waitUntil:'domcontentloaded'});
-  await page.getByRole('button',{name:'Presupuesto rápido'}).waitFor({timeout:12000});
-  await page.getByRole('button',{name:'Presupuesto rápido'}).click();
+  await page.goto(origin+'/documents?new=quick-budget',{waitUntil:'domcontentloaded'});
   await page.getByPlaceholder('Escribí el producto a cotizar').waitFor({timeout:10000});
   await page.getByPlaceholder('Escribí el producto a cotizar').fill('Equipo de internet QA');
   await page.getByRole('button',{name:'Agregar línea manual'}).click();
@@ -88,8 +87,6 @@ const assert=require('node:assert/strict');
   assert.equal(savedRequests[0].p_lines[0].item_id,null);
   assert.equal(savedRequests[0].p_lines[0].description,'Equipo de internet QA');
   await page.reload({waitUntil:'domcontentloaded'});
-  await page.locator('button[aria-label="Más acciones"]:visible').first().waitFor({timeout:10000});
-  await page.locator('button[aria-label="Más acciones"]:visible').first().click();
   await page.getByRole('button',{name:'Editar borrador'}).click();
   await page.getByRole('textbox',{name:'Descripción línea manual 1'}).waitFor({timeout:10000});
   const recovered={

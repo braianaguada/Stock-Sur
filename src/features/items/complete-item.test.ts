@@ -15,6 +15,16 @@ describe("Alta integral de ítem",()=>{
     expect(createCompleteItemArgs("company",item,createItemForm(),"operation").p_cost).toBeNull();
     expect(()=>createCompleteItemArgs("company",item,{...form,unit:"un"},"operation")).toThrow(/unidad entera/);
   });
+  it("requires explicit acceptance of an unvalued initial lot without recording zero",()=>{
+    const unknown={...form,initial_cost:"",initial_unknown_cost_confirmed:false};
+    expect(()=>createCompleteItemArgs("company",item,unknown,"operation")).toThrow(/sin costo valorado/);
+    expect(createCompleteItemArgs("company",item,{...unknown,initial_unknown_cost_confirmed:true},"operation").p_cost).toBeNull();
+    // Undefined flag occurs only in an old pending attempt; keep identical wire parameters.
+    expect(createCompleteItemArgs("company",item,{...unknown,initial_unknown_cost_confirmed:undefined},"operation"))
+      .toEqual(createCompleteItemArgs("company",item,{...unknown,initial_unknown_cost_confirmed:true},"operation"));
+    expect(createCompleteItemArgs("company",item,{...unknown,initial_cost:"0"},"operation").p_cost).toBe(0);
+  });
+
   it("reutiliza el intento después de una respuesta perdida y una reapertura",async()=>{
     rpc.mockRejectedValueOnce(new Error("sin conexión")).mockResolvedValueOnce({data:{company_id:"company",id:"item"},error:null});
     await expect(saveCompleteItem(key,"company",item,form)).rejects.toThrow("sin conexión");

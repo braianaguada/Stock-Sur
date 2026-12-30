@@ -3,6 +3,10 @@ import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { queryKeys } from "@/lib/query-keys";
 import { buildItemDisplayName } from "@/lib/item-display";
+import { getOperationalPrice } from "@/features/pricing/operational-price";
+import type { PriceRoundingConfig } from "@/features/pricing/rounding";
+import { normalizedCharacteristicRows } from "@/features/items/characteristics";
+import type { DocumentPickerItem } from "../components/DocumentProductPicker";
 import { fetchAllPages } from "@/lib/supabase-pagination";
 import { DOC_LABEL } from "../constants";
 import type {
@@ -32,6 +36,7 @@ type UseDocumentsDataParams = {
   selectedDocId: string | null;
   selectedPriceListId: string;
   currentCompanyId: string | null;
+  rounding?: PriceRoundingConfig;
 };
 
 export function useDocumentsData({
@@ -48,20 +53,19 @@ export function useDocumentsData({
   selectedDocId,
   selectedPriceListId,
   currentCompanyId,
+  rounding,
 }: UseDocumentsDataParams) {
   const trimmedSearch = search.trim();
-  const { data: customers = [] } = useQuery({
+  const { data: customers = [], error: customersError, refetch: refetchCustomers } = useQuery({
     queryKey: queryKeys.documents.customers(currentCompanyId),
     enabled: Boolean(currentCompanyId),
     queryFn: async () => {
-      const { data, error } = await supabase
+      return fetchAllPages(() => supabase
         .from("customers")
         .select("id, name, cuit, phone, account_due_days")
         .eq("company_id", currentCompanyId!)
         .eq("is_occasional", false)
-        .order("name");
-      if (error) throw error;
-      return data ?? [];
+        .order("name").order("id"));
     },
   });
 
@@ -75,17 +79,16 @@ export function useDocumentsData({
     },
   });
 
-  const { data: allTechnicians = [] } = useQuery({
+  const { data: allTechnicians = [], error: techniciansError, refetch: refetchTechnicians } = useQuery({
     queryKey: queryKeys.documents.technicians(currentCompanyId),
     enabled: Boolean(currentCompanyId),
     queryFn: async () => {
-      const { data, error } = await supabase
+      const data = await fetchAllPages(() => supabase
         .from("technicians")
         .select("*")
         .eq("company_id", currentCompanyId!)
-        .order("name");
-      if (error) throw error;
-      return (data ?? []).map((technician) => ({ ...technician, is_active: technician.is_active ?? true }));
+        .order("name").order("id"));
+      return data.map((technician) => ({ ...technician, is_active: technician.is_active ?? true }));
     },
   });
   const technicians = useMemo(
@@ -93,18 +96,16 @@ export function useDocumentsData({
     [allTechnicians],
   );
 
-  const { data: serviceOptions = [] } = useQuery({
+  const { data: serviceOptions = [], error: servicesError, refetch: refetchServices } = useQuery({
     queryKey: ["documents", "service-options", currentCompanyId],
     enabled: Boolean(currentCompanyId) && (editorOpen || Boolean(selectedDocId)),
     queryFn: async () => {
-      const { data, error } = await supabase
+      const data = await fetchAllPages(() => supabase
         .from("service_job_services")
         .select("id, title, status, job_id, service_jobs(id, title, customer_id, customers(id, name))")
         .eq("company_id", currentCompanyId!)
-        .order("updated_at", { ascending: false })
-        .limit(300);
-      if (error) throw error;
-      return (data ?? []).map((service) => {
+        .order("updated_at", { ascending: false }).order("id"));
+      return data.map((service) => {
         const job = Array.isArray(service.service_jobs) ? service.service_jobs[0] : service.service_jobs;
         const customer = Array.isArray(job?.customers) ? job?.customers[0] : job?.customers;
         return {
@@ -120,16 +121,17 @@ export function useDocumentsData({
     },
   });
 
-  const { data: items = [] } = useQuery({
+  const { data: items = [], isLoading: itemsLoading, error: itemsError, refetch: refetchItems } = useQuery({
     queryKey: queryKeys.documents.items(currentCompanyId),
     enabled: Boolean(currentCompanyId) && editorOpen,
     queryFn: async () => {
-      return fetchAllPages(() => supabase
+      const rows = await fetchAllPages(() => supabase
         .from("items")
-        .select("id, sku, name, supplier, attributes, brand, model, category, unit")
+        .select("id, sku, name, supplier, attributes, brand, model, category, unit, characteristics_v2")
         .eq("company_id", currentCompanyId!)
         .eq("is_active", true)
-        .order("name").order("id"));
+        .order("name").order("id")) as unknown as Array<DocumentPickerItem>;
+      return rows.map(item => ({...item, characteristics_v2: normalizedCharacteristicRows(item.characteristics_v2 ?? null)}));
     },
   });
 
@@ -154,7 +156,7 @@ export function useDocumentsData({
     },
   });
 
-  const { data: priceLists = [] } = useQuery({
+  const { data: priceLists = [], isLoading: priceListsLoading, error: priceListsError, refetch: refetchPriceLists } = useQuery({
     queryKey: queryKeys.documents.priceLists(currentCompanyId),
     enabled: Boolean(currentCompanyId) && editorOpen,
     queryFn: async () => {
@@ -168,13 +170,13 @@ export function useDocumentsData({
     },
   });
 
-  const { data: priceListItems = [] } = useQuery({
+  const { data: priceListItems = [], isLoading: priceListItemsLoading, error: priceListItemsError, refetch: refetchPriceListItems } = useQuery({
     queryKey: queryKeys.documents.priceListItems(currentCompanyId, selectedPriceListId),
     enabled: !!selectedPriceListId && Boolean(currentCompanyId) && editorOpen,
     queryFn: async () => {
       return fetchAllPages(() => supabase
         .from("price_list_items")
-        .select("item_id, is_active, base_cost, calculated_price, flete_pct, utilidad_pct, impuesto_pct, final_price_override, manual_price_enabled, manual_price_note")
+        .select("item_id, is_active, base_cost, calculated_price, flete_pct, utilidad_pct, impuesto_pct, final_price_override, manual_price_enabled, manual_price_note, needs_recalculation")
         .eq("company_id", currentCompanyId!)
         .eq("price_list_id", selectedPriceListId)
         .eq("is_active", true)
@@ -222,18 +224,37 @@ export function useDocumentsData({
   );
 
   const availableItems = useMemo(() => {
-    const availableItemIds = new Set(priceListItems.map((row) => row.item_id));
-    return items.filter((item) => !selectedPriceListId || availableItemIds.has(item.id)).map((item) => ({
-      ...item,
-      available_stock: stockLoading || stockError ? undefined : stockByItemId.get(item.id) ?? 0,
-      display_name: buildItemDisplayName({
-        name: item.name,
-        brand: "brand" in item ? (item.brand as string | null | undefined) : null,
-        model: "model" in item ? (item.model as string | null | undefined) : null,
-        attributes: "attributes" in item ? (item.attributes as string | null | undefined) : null,
-      }),
-    }));
-  }, [items, priceListItems, selectedPriceListId, stockByItemId, stockLoading, stockError]);
+    const prices = new Map(priceListItems.map(row => [row.item_id, row]));
+    return items.map(item => {
+      const row = prices.get(item.id);
+      let price_state: DocumentPickerItem["price_state"] = !selectedPriceListId ? "manual"
+        : priceListsLoading || priceListsError || priceListItemsLoading || priceListItemsError ? "unknown"
+        : !selectedPriceList || !row ? "missing" : "ready";
+      let effective_price: number | null = null;
+      let price_source: DocumentPickerItem["price_source"] = null;
+      if (price_state === "ready" && row) {
+        const calculatedPrice = typeof row.calculated_price === "number" && Number.isFinite(row.calculated_price) && row.calculated_price >= 0 ? row.calculated_price : null;
+        const overridePrice = typeof row.final_price_override === "number" && Number.isFinite(row.final_price_override) && row.final_price_override >= 0 ? row.final_price_override : null;
+        if (row.manual_price_enabled && overridePrice !== null) {
+          effective_price = overridePrice;
+          price_source = "Particular";
+        } else if (row.needs_recalculation || row.manual_price_enabled || calculatedPrice === null || (calculatedPrice === 0 && row.base_cost == null)) {
+          price_state = row.needs_recalculation ? "pending" : "unknown";
+        } else {
+          const effective = getOperationalPrice({ calculatedPrice, config: rounding });
+          if (effective.source !== "LIST_FORMULA" || !Number.isFinite(effective.price)) price_state = "unknown";
+          else { effective_price = effective.price; price_source = "Fórmula"; }
+        }
+      }
+      return {
+        ...item,
+        available_stock: stockLoading || stockError ? undefined : stockByItemId.get(item.id),
+        display_name: buildItemDisplayName(item),
+        effective_price, price_state, price_source, price_list_name: selectedPriceList?.name ?? null,
+      };
+    });
+  }, [items, priceListItems, selectedPriceListId, selectedPriceList, priceListsLoading, priceListsError,
+    priceListItemsLoading, priceListItemsError, stockByItemId, stockLoading, stockError, rounding]);
 
   const priceByItem = useMemo(() => {
     const map = new Map<string, number>();
@@ -432,13 +453,15 @@ export function useDocumentsData({
 
   return {
     customers,
+    recipientDataError: customersError ?? techniciansError ?? servicesError,
+    refetchRecipients: () => Promise.all([refetchCustomers(),refetchTechnicians(),refetchServices()]),
     technicians,
     salespeople,
     allTechnicians,
     serviceOptions,
-    items,
-    priceLists,
-    priceListItems,
+    items, itemsLoading, itemsError, refetchItems,
+    priceLists, priceListsLoading, priceListsError, refetchPriceLists,
+    priceListItems, priceListItemsLoading, priceListItemsError, refetchPriceListItems,
     selectedPriceList,
     availableItems,
     itemAliases,

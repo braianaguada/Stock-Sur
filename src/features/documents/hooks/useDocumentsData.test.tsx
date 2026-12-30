@@ -138,4 +138,30 @@ describe("server document pagination", () => {
     await source.queryFn();
     expect(state.filters).toEqual([["company_id", "company-a"], ["id", "old-source"]]);
   });
+  it("exposes final rounded or particular price and leaves missing/pending/unknown values distinct",()=>{
+    const company="company-a",list="list-1";
+    state.results.set(JSON.stringify(queryKeys.documents.items(company)),{data:[
+      {id:"formula",sku:"1",name:"Manguera",unit:"m",characteristics_v2:null},
+      {id:"pending",sku:"2",name:"Pendiente",unit:"un",characteristics_v2:null},
+      {id:"override",sku:"3",name:"Particular",unit:"un",characteristics_v2:null},
+      {id:"absent",sku:"4",name:"Sin lista",unit:"m",characteristics_v2:null}
+    ]});
+    state.results.set(JSON.stringify(queryKeys.documents.priceLists(company)),{data:[{id:list,name:"Consumidor final"}]});
+    state.results.set(JSON.stringify(queryKeys.documents.priceListItems(company,list)),{data:[
+      {item_id:"formula",calculated_price:2475.66,base_cost:1200,manual_price_enabled:false,needs_recalculation:false},
+      {item_id:"pending",calculated_price:1000,base_cost:100,manual_price_enabled:false,needs_recalculation:true},
+      {item_id:"override",calculated_price:2475.66,base_cost:1200,final_price_override:2499,manual_price_enabled:true,needs_recalculation:true}
+    ]});
+    state.results.set(JSON.stringify(queryKeys.documents.itemStock(company)),{data:new Map([["formula",4.5],["pending",0]])});
+    const {result}=renderData({currentCompanyId:company,editorOpen:true,selectedPriceListId:list,rounding:{enabled:true,increment:100}});
+    expect(result.current.availableItems).toEqual(expect.arrayContaining([
+      expect.objectContaining({id:"formula",effective_price:2500,price_state:"ready",price_source:"Fórmula",available_stock:4.5}),
+      expect.objectContaining({id:"pending",effective_price:null,price_state:"pending",available_stock:0}),
+      expect.objectContaining({id:"override",effective_price:2499,price_state:"ready",price_source:"Particular",available_stock:undefined}),
+      expect.objectContaining({id:"absent",effective_price:null,price_state:"missing",available_stock:undefined})
+    ]));
+    state.results.set(JSON.stringify(queryKeys.documents.priceListItems(company,list)),{error:new Error("Sin lista")});
+    expect(renderData({currentCompanyId:company,editorOpen:true,selectedPriceListId:list}).result.current.availableItems.every(item=>item.price_state==="unknown" && item.effective_price===null)).toBe(true);
+  });
+
 });

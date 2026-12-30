@@ -8,6 +8,8 @@ const {rpc}=vi.hoisted(()=>({rpc:vi.fn()}));
 vi.mock("@/features/services/db",()=>({serviceDb:{rpc}}));
 vi.mock("@/contexts/AuthContext",()=>({useAuth:()=>({companyRoleCodes:[],companyPermissionCodes:["customers.view","customers.edit","documents.view","documents.create","stock.view"]})}));
 vi.mock("@/hooks/use-toast",()=>({useToast:()=>({toast:vi.fn()})}));
+const material={id:"i2",name:"Filtro secador",sku:"F-2",brand:"Marca",model:null,attributes:"LEGADO OCULTO",unit:"un",stock:8};
+const canonicalMaterial={...material,characteristics_v2:[{key:"diametro",label:"Diámetro",value:"1/4",unit:null,commercial:true,order:20},{key:"privado",label:"Nota interna",value:"PRIVADO OCULTO",unit:null,commercial:false,order:30}]};
 const row:WorkMaterialRow={job_id:"j1",job_title:"Trabajo",service_id:"s1",service_title:"Instalación",document_id:"doc1",document_number:184,point_of_sale:1,document_status:"EMITIDO",technician_id:"t1",line_id:"l1",item_id:"i1",description:"Caño de cobre",unit:"m",delivered:15,returned:5,consumed:6,pending:4,unit_cost:null};
 function view(readonly=false){return render(<QueryClientProvider client={new QueryClient({defaultOptions:{queries:{retry:false}}})}><MemoryRouter><WorkMaterialsPanel companyId="c1" jobId="j1" technicians={[{id:"t1",name:"Ana"}]} readonly={readonly}/></MemoryRouter></QueryClientProvider>)}
 describe("WorkMaterialsPanel",()=>{
@@ -57,6 +59,28 @@ describe("WorkMaterialsPanel",()=>{
   rpc.mockResolvedValue({data:[],error:null});
   fireEvent.click(screen.getByRole("button",{name:"Comprobar disponibilidad"}));
   await waitFor(()=>expect(cta).toBeEnabled());
+ });
+ it("renders only canonical commercial fields in the Work picker and keeps the chosen label without duplicate legacy/private fields",async()=>{
+  rpc.mockImplementation(async(fn)=>fn==="work_material_rows"?{data:[row],error:null}:fn==="search_internal_material_items_v2"?{data:[canonicalMaterial],error:null}:{data:null,error:null});
+  view();const open=await screen.findByRole("button",{name:"Nuevo retiro interno"});
+  await waitFor(()=>expect(open).toBeEnabled());fireEvent.click(open);
+  fireEvent.change(screen.getByLabelText("Materiales del catálogo"),{target:{value:"Filtro"}});
+  expect(await screen.findByText("Filtro secador · Marca · Diámetro: 1/4")).toBeInTheDocument();
+  expect(screen.queryByText(/LEGADO OCULTO|PRIVADO OCULTO/)).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button",{name:"Agregar"}));
+  expect(screen.getByLabelText("Cantidad Filtro secador · Marca · Diámetro: 1/4")).toHaveValue("1");
+  expect(rpc).toHaveBeenCalledWith("search_internal_material_items_v2",{p_company_id:"c1",p_query:"Filtro",p_limit:20});
+  expect(rpc.mock.calls.some(c=>c[0]==="search_internal_material_items")).toBe(false);
+ });
+ it("falls back on RPC absence only; loaded draft snapshots stay unchanged",async()=>{
+  const draft={...row,document_status:"BORRADOR",description:"Snapshot histórico",draft_quantity:2,delivered:0,returned:0,consumed:0,pending:0};
+  rpc.mockImplementation(async(fn)=>fn==="work_material_rows"?{data:[draft],error:null}:fn==="search_internal_material_items_v2"?{data:null,error:{code:"PGRST202"}}:fn==="search_internal_material_items"?{data:[material],error:null}:{data:null,error:null});
+  view();fireEvent.click(await screen.findByRole("button",{name:"Editar materiales"}));
+  expect(screen.getByLabelText("Cantidad Snapshot histórico")).toHaveValue("2");
+  fireEvent.change(screen.getByLabelText("Materiales del catálogo"),{target:{value:"Filtro"}});
+  expect(await screen.findByText("Filtro secador - Marca | LEGADO OCULTO")).toBeInTheDocument();
+  expect(screen.getByLabelText("Cantidad Snapshot histórico")).toHaveValue("2");
+  expect(rpc).toHaveBeenCalledWith("search_internal_material_items",{p_company_id:"c1",p_query:"Filtro",p_limit:20});
  });
  it("readonly work exposes no write actions",async()=>{view(true);await screen.findAllByText("Caño de cobre");expect(screen.queryByRole("button",{name:"Nuevo retiro interno"})).not.toBeInTheDocument();expect(screen.queryByRole("button",{name:"Verificar"})).not.toBeInTheDocument()});
 });

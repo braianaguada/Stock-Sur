@@ -5,6 +5,8 @@ import type { ReactNode } from "react";
 import type { DocumentDraftSubmissionIntent, DocumentFormState, LineDraft, PriceListRow } from "@/features/documents/types";
 import { DocumentsEditorDialog } from "./DocumentsEditorDialog";
 import { EMPTY_LINE } from "../constants";
+import { quotedLinesTotal } from "../lib/manual-budget-lines";
+import type { DraftPriceReview } from "../lib/draft-price-review";
 
 vi.mock("@/components/common/EntityDialog", () => ({
   EntityDialog: ({ children, footer }: { children: ReactNode; footer?: ReactNode }) => <div>{children}<div data-testid="fixed-dialog-footer">{footer}</div></div>,
@@ -73,6 +75,10 @@ function renderDialog(
     canSendBudget?: boolean;
     priceLists?: PriceListRow[];
     isSubmitting?: boolean;
+    priceReview?: DraftPriceReview;
+    onPriceChoice?: (choice:"keep"|"update")=>void;
+    buildPreviewHtml?: ()=>string;
+    onVatDisplayChange?: (value:"detailed"|"compact")=>void;
   } = {},
 ) {
   render(
@@ -84,7 +90,11 @@ function renderDialog(
       setDraftForm={vi.fn()}
       lines={options.lines ?? []}
       setLines={options.setLines ?? vi.fn()}
-      totalDraft={0}
+      totalDraft={quotedLinesTotal(options.lines ?? [])}
+      priceReview={options.priceReview}
+      onPriceChoice={options.onPriceChoice}
+      buildPreviewHtml={options.buildPreviewHtml}
+      onVatDisplayChange={options.onVatDisplayChange}
       customers={[{ id: "customer-1", name: "Cliente registrado", account_due_days: 30 }]}
       salespeople={[{ id: "seller-1", name: "Vendedora Uno" }]}
       technicians={[{ id: "technician-1", name: "Técnico Uno" }]}
@@ -162,11 +172,8 @@ describe("DocumentsEditorDialog", () => {
     expect(screen.getByTestId("fixed-dialog-footer")).toContainElement(footer);
     expect(footer).toHaveClass("flex-wrap");
     expect(screen.getByRole("button", { name: "Guardar borrador" })).toHaveAttribute("form", "document-editor-form");
-    expect(summary).toHaveClass("flex-wrap", "items-baseline");
-    for (const amount of Array.from(summary.children)) {
-      expect(amount).toHaveClass("items-baseline", "whitespace-nowrap");
-      expect(amount).not.toHaveClass("flex-col");
-    }
+    expect(summary).toHaveTextContent("0 líneas");
+    expect(screen.getByRole("complementary",{name:"Resumen y control previo"})).toBeInTheDocument();
     for (const button of Array.from(footer.querySelectorAll("button"))) {
       expect(button).toHaveClass("min-h-11", "sm:min-h-9");
       expect(button).not.toHaveClass("px-8");
@@ -175,13 +182,13 @@ describe("DocumentsEditorDialog", () => {
 
   it("groups net, VAT and total in that order", () => {
     renderDialog(baseForm);
-    const summary = screen.getByLabelText("Importes del documento");
-    expect(summary.textContent).toMatch(/Neto.*IVA \(21%\).*Total/);
+    const summary = screen.getByRole("complementary",{name:"Resumen y control previo"});
+    expect(summary.textContent).toMatch(/Subtotal sin IVA.*IVA incluido.*Total final/);
     expect(summary.textContent).not.toContain("?");
   });
   it("offers budget emission without a document type selector", () => {
     const onSubmit = vi.fn();
-    renderDialog({ ...baseForm, doc_type: "PRESUPUESTO" }, onSubmit, { canSendBudget: true, priceLists: [{ id: "list-1", name: "General" } as PriceListRow] });
+    renderDialog({ ...baseForm, doc_type: "PRESUPUESTO" }, onSubmit, { canSendBudget: true, priceLists: [{ id: "list-1", name: "General" } as PriceListRow],lines:[{...EMPTY_LINE,description:"Producto libre",quantity:1,unit_price:121}] });
     fireEvent.click(screen.getByRole("button", { name: "Emitir presupuesto" }));
     expect(onSubmit).toHaveBeenCalledWith("SEND_BUDGET");
     expect(screen.queryByRole("button", { name: "Revisar y emitir" })).not.toBeInTheDocument();
@@ -191,6 +198,7 @@ describe("DocumentsEditorDialog", () => {
     renderDialog({ ...baseForm, doc_type: "PRESUPUESTO" }, onSubmit, {
       canSendBudget: true,
       priceLists: [{ id: "list-1", name: "General" } as PriceListRow],
+      lines:[{...EMPTY_LINE,description:"Producto libre",quantity:1,unit_price:121}],
     });
     fireEvent.click(screen.getByRole("button", { name: "Emitir y compartir" }));
     expect(onSubmit).toHaveBeenCalledExactlyOnceWith("SEND_BUDGET", true);
@@ -320,7 +328,8 @@ describe("DocumentsEditorDialog", () => {
       customer_name: "",
       technician_id: "technician-1",
       internal_remito_type: "DESCUENTO_SUELDO",
-    });
+      price_list_id:"list-1",
+    },vi.fn(),{lines:[{...EMPTY_LINE,item_id:"item",description:"Producto",quantity:1,unit_price:121}]});
 
     fireEvent.submit(document.getElementById("document-editor-form")!);
 
@@ -375,6 +384,8 @@ describe("DocumentsEditorDialog", () => {
       { lines: [line], setLines },
     );
 
+    expect(screen.queryByRole("spinbutton", { name: "Precio unitario de Producto editable" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button",{name:"Editar precio de Producto editable"}));
     const priceInput = screen.getByRole("spinbutton", { name: "Precio unitario de Producto editable" });
     fireEvent.focus(priceInput);
     expect(priceInput).toHaveValue(null);
@@ -382,5 +393,30 @@ describe("DocumentsEditorDialog", () => {
 
     expect(priceInput).toHaveValue(125);
     expect(setLines).toHaveBeenCalled();
+  });
+  it("blocks save and issue while the operator has not decided how to treat changed prices",()=>{
+    const before={...EMPTY_LINE,item_id:"item-1",description:"Producto",unit_price:121,pricing_mode:"LIST_PRICE" as const};
+    const review:DraftPriceReview={changes:[{index:0,before,current:{...before,unit_price:242}}],blocked:[],beforeTotal:121,currentTotal:242};
+    const onPriceChoice=vi.fn();const onSubmit=vi.fn();
+    renderDialog({...baseForm,doc_type:"PRESUPUESTO",price_list_id:"list-1"},onSubmit,{lines:[before],canSendBudget:true,priceReview:review,onPriceChoice});
+    expect(screen.getByRole("button",{name:"Guardar borrador"})).toBeDisabled();
+    expect(screen.getByRole("button",{name:"Emitir presupuesto"})).toBeDisabled();
+    fireEvent.click(screen.getByRole("button",{name:"Conservar precios cotizados"}));
+    expect(onPriceChoice).toHaveBeenCalledWith("keep");
+    fireEvent.click(screen.getByRole("button",{name:"Actualizar precios vigentes"}));
+    expect(onPriceChoice).toHaveBeenCalledWith("update");
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+  it("previews a draft in a sandbox without issuing or changing its total",()=>{
+    const onVatDisplayChange=vi.fn();const onSubmit=vi.fn();
+    renderDialog({...baseForm,doc_type:"PRESUPUESTO"},onSubmit,{lines:[{...EMPTY_LINE,description:"Manual",unit_price:121}],buildPreviewHtml:()=>"<html><head></head><body>Vista borrador</body></html>",onVatDisplayChange});
+    fireEvent.click(screen.getByRole("button",{name:"Simple"}));
+    expect(onVatDisplayChange).toHaveBeenCalledWith("compact");
+    fireEvent.click(screen.getByRole("tab",{name:"Vista previa"}));
+    expect(screen.getByTitle("Vista previa del borrador")).toHaveAttribute("sandbox","");
+    expect(screen.getByText("Sin numeración ni validez comercial hasta guardar y emitir.")).toBeInTheDocument();
+    expect(onSubmit).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button",{name:"Volver a editar"}));
+    expect(screen.getByRole("textbox",{name:"Descripción línea manual 1"})).toHaveValue("Manual");
   });
 });
