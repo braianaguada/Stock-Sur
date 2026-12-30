@@ -37,7 +37,7 @@ En viewport 360/390/1024 no hay desbordamiento horizontal y el documento cambia
 a tarjetas legibles en móvil.
 
 `qa-fixtures/document-output-browser-probe.cjs` verifica ruta real con respuestas
-interceptadas: búsqueda, print popup y reintento, descarga nativa PDF/Excel,
+interceptadas: búsqueda, impresión nativa y reintento, descarga nativa PDF/Excel,
 retorno F5, error 503, descarga pública por teclado y F5 con IVA oculto.
 Requiere Playwright en NODE_PATH, navegador Chromium y Vite/build configurado
 para Supabase ficticio. No toca datos comerciales.
@@ -47,3 +47,19 @@ dentro de BEGIN + DDL exacta 073500 + assertions + ROLLBACK en staging autorizad
 Crea datos ficticios aislados, prueba como anon enlace válido comercial, IVA/total,
 campos permitidos y exclusión de IDs/precios internos; bloqueo interno, tenant
 incorrecto, vencido y revocado. Ninguna migración se aplica desde esta rama.
+
+## Corrección de impresión y pie A4
+- Documentos prepara una vista de impresión dentro de la pestaña, sin depender
+  de popups ni opener. Se llama al `window.print()` nativo después de verificar
+  las líneas, montar el portal y esperar recursos, sólo si la activación sigue
+  vigente. Si no, queda un botón real «Imprimir ahora», y «Cerrar» vuelve a la
+  ficha/listado sin perder filtros. El CSS de impresión oculta todo salvo el
+  comprobante; no imprime botones ni navegación.
+- La hoja A4 tiene márgenes de 9mm, altura mínima útil 279mm (menos 1px de
+  seguridad por redondeo), cierre inferior por flex sin modificar el alto de
+  filas. Para 1, 3, 6 descripciones, el pie queda a ~33,4pt del fondo; total
+  presupuesto a 86–100pt; en remito quedan firmas debajo del total si aplica.
+- 46 líneas cortas: 3 páginas en presupuesto y remito; 46 descripciones largas
+  conservan las 5/3 del diseño anterior, sin páginas vacías ni filas partidas.
+- Los probes usan Edge/Chromium con APIs reales y datos interceptados; no
+  envían una impresión a hardware físico.
