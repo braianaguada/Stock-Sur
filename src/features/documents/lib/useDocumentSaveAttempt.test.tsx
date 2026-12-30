@@ -47,4 +47,15 @@ describe("durable document attempts", () => {
     await act(async()=>{await expect(hook.result.current.recover()).resolves.toEqual({status:"CLOSED",documentId:null});});
     expect(rpc.mock.calls.map(call=>call[0])).toEqual(["save_document_attempt_v1","recover_document_save_attempt_v1"]);
   });
+  it("never discards a receipt whose target is unavailable or no longer visible", async () => {
+    const hook=renderHook(()=>useDocumentSaveAttempt("company-a","actor-a","commercial"));
+    rpc.mockRejectedValueOnce(Error("transport"));
+    await act(async()=>{await expect(hook.result.current.save({})).rejects.toThrow();});
+    const original=localStorage.getItem("stock-sur:document-save:v1:company-a:actor-a:commercial");
+    rpc.mockResolvedValueOnce({data:null,error:{code:"P0002",message:"El documento registrado no está disponible."}});
+    await act(async()=>{await expect(hook.result.current.recover()).rejects.toMatchObject({code:"P0002"});});
+    expect(localStorage.getItem("stock-sur:document-save:v1:company-a:actor-a:commercial")).toBe(original);
+    await act(async()=>{await expect(hook.result.current.save({})).rejects.toThrow("resultado del guardado");});
+    expect(rpc).toHaveBeenCalledTimes(2);
+  });
 });

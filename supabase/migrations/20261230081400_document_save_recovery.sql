@@ -53,6 +53,13 @@ begin
     if existing.signature is null or existing.signature<>signature then
       raise exception 'El intento ya se cerró o tiene datos diferentes' using errcode='22023';
     end if;
+    -- A receipt is not authority to access a document. Check the exact target
+    -- through the caller's normal RLS, including current documents.view.
+    -- P0002 is intentionally not a definite rollback classification in the
+    -- client: preserve the pending UUID rather than minting another save.
+    if (p_kind='commercial' and not exists(select 1 from public.documents d where d.id=existing.document_id and d.company_id=p_company_id))
+      or (p_kind='service' and not exists(select 1 from public.service_documents d where d.id=existing.document_id and d.company_id=p_company_id))
+    then raise exception 'El documento registrado no está disponible para recuperar. No se creó otro documento.' using errcode='P0002';end if;
     return existing.document_id;
   end if;
   if operation='copy' then
@@ -101,6 +108,15 @@ begin
   select * into existing from stock_sur_private.document_save_attempts a
     where a.company_id=p_company_id and a.actor_id=actor and a.kind=p_kind and a.request_id=p_request_id;
   if found then
+    if existing.document_id is not null then
+    -- A receipt is not authority to access a document. Check the exact target
+    -- through the caller's normal RLS, including current documents.view.
+    -- P0002 is intentionally not a definite rollback classification in the
+    -- client: preserve the pending UUID rather than minting another save.
+    if (p_kind='commercial' and not exists(select 1 from public.documents d where d.id=existing.document_id and d.company_id=p_company_id))
+      or (p_kind='service' and not exists(select 1 from public.service_documents d where d.id=existing.document_id and d.company_id=p_company_id))
+    then raise exception 'El documento registrado no está disponible para recuperar. No se creó otro documento.' using errcode='P0002';end if;
+    end if;
     return jsonb_build_object('status',case when existing.document_id is null then 'CLOSED' else 'SAVED' end,'documentId',existing.document_id);
   end if;
   if not p_close_if_absent then return jsonb_build_object('status','NOT_FOUND');end if;
