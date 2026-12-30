@@ -3448,6 +3448,42 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      open_cash_closure: {
+        Args: { p_business_date: string; p_company_id: string }
+        Returns: {
+          business_date: string
+          cash_difference: number | null
+          closed_at: string | null
+          company_id: string
+          counted_cash_total: number | null
+          counted_point_total: number | null
+          counted_transfer_total: number | null
+          created_at: string
+          created_by: string
+          expected_account_expenses_total: number
+          expected_account_sales_total: number
+          expected_cash_expenses_total: number
+          expected_cash_sales_total: number
+          expected_cash_to_render: number
+          expected_non_cash_total: number
+          expected_point_sales_total: number
+          expected_sales_total: number
+          expected_transfer_sales_total: number
+          id: string
+          notes: string | null
+          point_difference: number | null
+          responsible_id: string
+          status: Database["public"]["Enums"]["cash_closure_status"]
+          transfer_difference: number | null
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "cash_closures"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       get_user_company_ids: { Args: { _user_id: string }; Returns: string[] }
       has_company_permission: {
         Args: {

@@ -7,6 +7,8 @@ import { MemoryRouter, useLocation } from "react-router-dom";
 import { todayBusinessDateInputValue } from "@/lib/formatters";
 import type { CashSummary, RemitoOption } from "@/features/cash/types";
 
+let withoutClosure=false;
+const openCashMock=vi.fn();
 const mutation = { isPending: false, mutate: vi.fn() };
 const auth = { roles: ["admin"], currentCompany: {id:"company-1"}, companyPermissionCodes: [] as string[] };
 const returnDoc: RemitoOption = {id:"return-fixture",doc_type:"REMITO_DEVOLUCION",customer_id:"customer",customer_name:"Cliente devolución",point_of_sale:7,document_number:34,issue_date:"2026-05-15",created_at:"2026-05-15T12:00:00Z",status:"EMITIDO",total:500,origin_document_id:"origin-doc",source_document_number_snapshot:"0007-00000021",technician_id:null,external_invoice_number:null,external_invoice_status:null};
@@ -64,6 +66,7 @@ vi.mock("@/features/cash/hooks/useCashMutations", () => ({
 }));
 
 vi.mock("@/features/cash/hooks/useCashData", () => ({
+  openCashClosureForDate: (...args:unknown[])=>openCashMock(...args),
   useCashData: () => ({
     customers: [],
     remitos: [],
@@ -115,7 +118,7 @@ vi.mock("@/features/cash/hooks/useCashData", () => ({
     selectedClosureMovementsForPreview: [],
     summary,
     pendingSales: [],
-    effectiveClosure: {
+    effectiveClosure: withoutClosure ? null : {
       id: "closure-1",
       business_date: "2026-05-15",
       status: "ABIERTO",
@@ -152,6 +155,7 @@ vi.mock("@/features/cash/hooks/useCashData", () => ({
     selectedClosurePreview: null,
     usedReceiptReferences: new Set(),
     refreshCash: vi.fn(),
+    retryCashData: vi.fn().mockResolvedValue([]),
   }),
 }));
 
@@ -165,7 +169,31 @@ vi.mock("@/features/billing/hooks/useBillingActions", () => ({
 }));
 
 describe("CashPage visual architecture", () => {
-  beforeEach(() => { mutation.mutate.mockClear(); auth.roles=["admin"]; auth.companyPermissionCodes=[]; });
+  beforeEach(() => { mutation.mutate.mockClear(); auth.roles=["admin"]; auth.companyPermissionCodes=[]; withoutClosure=false;openCashMock.mockReset(); });
+
+  it("never opens on render; opens only through the authorized explicit action", async () => {
+    withoutClosure=true;
+    openCashMock.mockResolvedValue({status:"ABIERTO"});
+    const user=userEvent.setup();
+    render(<MemoryRouter initialEntries={["/cash?date=2026-05-15"]}><CashPage/></MemoryRouter>);
+    expect(openCashMock).not.toHaveBeenCalled();
+    expect(screen.getByRole("button",{name:"Nueva venta"})).toBeDisabled();
+    await user.click(screen.getByRole("button",{name:"Abrir caja"}));
+    expect(openCashMock).toHaveBeenCalledExactlyOnceWith("company-1","2026-05-15");
+    expect(mutation.mutate).not.toHaveBeenCalled();
+  });
+  it.each([["cash.view"],["cash.view","cash.close"]])("does not allow a non-operating role to open money operations: %s",(...permissions)=>{
+    withoutClosure=true;auth.roles=["user"];auth.companyPermissionCodes=permissions;
+    render(<MemoryRouter><CashPage/></MemoryRouter>);
+    expect(screen.queryByRole("button",{name:"Abrir caja"})).not.toBeInTheDocument();
+    expect(openCashMock).not.toHaveBeenCalled();
+  });
+  it("never shows open action on a read-only date",()=>{
+    withoutClosure=true;
+    render(<MemoryRouter initialEntries={["/cash?date=2026-05-15&view=1"]}><CashPage/></MemoryRouter>);
+    expect(screen.queryByRole("button",{name:"Abrir caja"})).not.toBeInTheDocument();
+    expect(openCashMock).not.toHaveBeenCalled();
+  });
 
   it("requires explicit confirmation before closing Caja and records a manual count", async () => {
     const user = userEvent.setup();
@@ -321,7 +349,7 @@ describe("CashPage visual architecture", () => {
 });
 
 describe("Cash date links", () => {
-  beforeEach(() => { mutation.mutate.mockClear(); auth.roles=["admin"]; auth.companyPermissionCodes=[]; });
+  beforeEach(() => { mutation.mutate.mockClear(); auth.roles=["admin"]; auth.companyPermissionCodes=[]; withoutClosure=false;openCashMock.mockReset(); });
   function Location() { return <output data-testid="cash-url">{useLocation().search}</output>; }
   it("opens a historical operative date and updates the URL when choosing another day", () => {
     render(<MemoryRouter initialEntries={["/cash?date=2026-05-15"]}><CashPage /><Location /></MemoryRouter>);

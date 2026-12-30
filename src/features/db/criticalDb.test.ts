@@ -2329,6 +2329,7 @@ describeCriticalDb("critical database rules", () => {
       const companyUserId = await seedActor(companyId, userId);
       await seedPermission(companyUserId, "cash.view");
       await seedPermission(companyUserId, "cash.close");
+      await seedPermission(companyUserId, "cash.create");
       await client.query(
         `
         insert into public.company_settings (company_id, app_name, primary_color, secondary_color, accent_color, default_point_of_sale, allow_issue_remitos_without_stock, auto_close_cash_enabled)

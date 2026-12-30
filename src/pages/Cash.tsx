@@ -31,7 +31,7 @@ import { CashExpensesTab } from "@/features/cash/components/CashExpensesTab";
 import { CashHistoryTab } from "@/features/cash/components/CashHistoryTab";
 import { CashSalesTab } from "@/features/cash/components/CashSalesTab";
 import { CashOverviewPanel } from "@/features/cash/components/CashSummaryCards";
-import { useCashData } from "@/features/cash/hooks/useCashData";
+import { useCashData, openCashClosureForDate } from "@/features/cash/hooks/useCashData";
 import { useCashMutations } from "@/features/cash/hooks/useCashMutations";
 import { useBillingActions } from "@/features/billing/hooks/useBillingActions";
 import { useActiveBillingSourceIds, useBillingSettings } from "@/features/billing/hooks/useBillingData";
@@ -149,6 +149,8 @@ function CashWorkspace({ requestedDate, requestedStatus,readOnly, tab, setTab, o
     notes: "",
   });
   const [saleOpen,setSaleOpen] = useState(false);
+  const [openingCash,setOpeningCash] = useState(false);
+  const openingCashLock = useRef(false);
   const [returnReviewOpen,setReturnReviewOpen] = useState(false);
   const [returnSearch,setReturnSearch] = useState("");
   const [movementFilters,setMovementFilters] = useState({...EMPTY_MOVEMENT_FILTERS,status:requestedStatus});
@@ -481,7 +483,22 @@ function CashWorkspace({ requestedDate, requestedStatus,readOnly, tab, setTab, o
   };
 
   const cashError = closureError || salesError || expensesError || remitosError || customersError;
-  const operationUnavailable = readOnly || tab === "history" || Boolean(cashError || cashDataLoading || cashDataFetching);
+  const canOpenCash = canCash("cash.view") && (canCash("cash.create") || canCash("cash.edit"))
+    && !!currentCompany && !effectiveClosure && tab!=="history" && !cashError && !cashDataLoading && !cashDataFetching;
+  const requestOpenCash = async () => {
+    if (!canOpenCash || !currentCompany || openingCashLock.current) return;
+    openingCashLock.current = true; setOpeningCash(true);
+    try {
+      const row = await openCashClosureForDate(currentCompany.id,businessDate);
+      await refreshCash();
+      toast({title:row.status==="CERRADO"?"La caja ya estaba cerrada":"Caja abierta",description:formatBusinessDate(businessDate)});
+    } catch(error) {
+      // A lost response can still be committed. Reconsult without any additional write.
+      await retryCashData().catch(()=>undefined);
+      toast({title:"No se pudo confirmar la apertura", description:getErrorMessage(error,"Revisá el estado de Caja antes de reintentar."),variant:"destructive"});
+    } finally { openingCashLock.current=false;setOpeningCash(false); }
+  };
+  const operationUnavailable = readOnly || tab === "history" || openingCash || !effectiveClosure || Boolean(cashError || cashDataLoading || cashDataFetching);
   const requestCancelSale = (saleId: string) => {
     const sale = filteredSales.find((row) => row.id === saleId) ?? (detailSale?.id === saleId ? detailSale : null);
     if (!currentCompany || !sale || !canCancelSale(sale) || operationUnavailable) return;
@@ -575,7 +592,7 @@ function CashWorkspace({ requestedDate, requestedStatus,readOnly, tab, setTab, o
                   type="date"
                   value={businessDate}
                   onChange={(event) => { const date = validatedCashBusinessDate(event.target.value); if (date) onDateChange(date); }}
-                  disabled={createExpenseMutation.isPending || createSaleMutation.isPending || closeClosureMutation.isPending}
+                  disabled={openingCash || createExpenseMutation.isPending || createSaleMutation.isPending || closeClosureMutation.isPending}
                   className="h-8 min-w-0 w-[145px] border-0 bg-transparent px-1 shadow-none focus-visible:ring-0"
                 />
               </div>
@@ -590,6 +607,7 @@ function CashWorkspace({ requestedDate, requestedStatus,readOnly, tab, setTab, o
           activeTab={tab}
           onTabChange={setTab}
           actions={(<>
+            {canOpenCash && <Button data-ux-control="cash.open" disabled={openingCash} onClick={()=>void requestOpenCash()}>{openingCash?"Abriendo…":"Abrir caja"}</Button>}
             {tab !== "history" && currentCompany && <CashDailyExport key={currentCompany.id} companyId={currentCompany.id} date={businessDate} compact />}
             {tab==="day" && canReviewReturns && <Button variant="outline" disabled={operationUnavailable} onClick={()=>{setReturnSearch("");setReturnReviewOpen(true);}}>Revisar devoluciones</Button>}
             {tab==="day" && !readOnly && canCreateSale && <Button data-ux-control="cash.new-sale" disabled={operationUnavailable} onClick={()=>{resetSaleForm();setSaleOpen(true);}}><Plus className="mr-2 h-4 w-4"/> Nueva venta</Button>}
@@ -597,6 +615,7 @@ function CashWorkspace({ requestedDate, requestedStatus,readOnly, tab, setTab, o
           </>)}
         />
 
+        {!readOnly && tab!=="history" && !effectiveClosure && !cashError && !cashDataLoading && !cashDataFetching && <p className="rounded-md border bg-muted/20 p-3 text-sm text-muted-foreground">{canOpenCash?"Todavía no se abrió la caja de esta fecha. Abrila para registrar operaciones; consultar no modifica registros.":"Todavía no hay una apertura para esta fecha."}</p>}
         {readOnly && <p className="rounded-md border border-info/20 bg-info/5 p-3 text-sm text-muted-foreground">Solo consulta del día enlazado. No crea ni modifica cierres.</p>}
         {tab!=="history" && cashDataFetching && !cashDataLoading && !cashError ? <p role="status" className="text-sm text-muted-foreground">Actualizando Caja…</p> : null}
 

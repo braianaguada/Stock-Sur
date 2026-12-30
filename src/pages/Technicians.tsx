@@ -34,7 +34,7 @@ import { usePaginationSlice } from "@/hooks/use-pagination-slice";
 
 const MAIN_TABS = [
   { label: "Tablero diario", value: "daily" },
-  { label: "Tecnicos", value: "technicians" },
+  { label: "Técnicos", value: "technicians" },
   { label: "Control de materiales", value: "materials" },
 ];
 
@@ -143,8 +143,8 @@ export default function TechniciansPage() {
     [materialControl.report.materialRowsByTechnician, selectedSummary],
   );
   const selectedTechnicianName = controlState.technicianId === "ALL"
-    ? "Todos los tecnicos"
-    : materialControl.technicians.find((technician) => technician.id === controlState.technicianId)?.name ?? "Tecnico seleccionado";
+    ? "Todos los técnicos"
+    : materialControl.technicians.find((technician) => technician.id === controlState.technicianId)?.name ?? "Técnico seleccionado";
   const selectedCustomerName = controlState.customerId === "ALL"
     ? "Todos los clientes"
     : materialControl.customers.find((customer) => customer.id === controlState.customerId)?.name ?? "Cliente seleccionado";
@@ -207,7 +207,7 @@ export default function TechniciansPage() {
     {
       accessorKey: "notes",
       header: "Notas",
-      cell: ({ row }) => <span className="block max-w-md truncate text-muted-foreground" title={row.original.notes ?? undefined}>{row.original.notes ?? "-"}</span>,
+      cell: ({ row }) => row.original.notes && row.original.notes.length > 100 ? <details className="min-w-0 max-w-md text-sm text-muted-foreground"><summary className="cursor-pointer font-medium underline decoration-dotted">Ver notas</summary><p className="mt-1 whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{row.original.notes}</p></details> : <span className="block max-w-md whitespace-pre-wrap break-words text-muted-foreground [overflow-wrap:anywhere]">{row.original.notes || "—"}</span>,
     },
     {
       id: "actions",
@@ -232,14 +232,14 @@ export default function TechniciansPage() {
       <PageContainer archetype="workspace" className={`page-shell ${printMode ? "technician-material-print-mode" : ""}`}>
         <PageHeader
           eyebrow="Servicios"
-          title="Tecnicos"
+          title="Técnicos"
           tabs={MAIN_TABS}
           activeTab={activeTab}
           onTabChange={setActiveTab}
           actions={
             activeTab === "technicians" ? (
               <Button onClick={openCreate}>
-                <Plus className="mr-2 h-4 w-4" /> Nuevo tecnico
+                <Plus className="mr-2 h-4 w-4" /> Nuevo técnico
               </Button>
             ) : activeTab === "materials" ? (
               <div className="flex flex-wrap items-center gap-2">
@@ -277,10 +277,10 @@ export default function TechniciansPage() {
 
             <Card className="min-w-0 border-border/70 shadow-none">
               <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                <div><CardTitle>Tecnicos</CardTitle></div>
+                <div><CardTitle>Técnicos</CardTitle></div>
                 <CountBadge>{technicians.length} {technicians.length === 1 ? "registro" : "registros"}</CountBadge>
               </CardHeader>
-              <CardContent className="min-w-0 p-0" role="region" tabIndex={0} aria-label="Listado de tecnicos">
+              <CardContent className="min-w-0 p-0" role="region" tabIndex={0} aria-label="Listado de técnicos">
                 <DataTable tableId="technicians-list" pattern="list" mobile={{primary:"name",labels:{"is_active":"Estado","phone":"Teléfono","notes":"Notas"},wide:["notes"]}}
                   columns={technicianColumns}
                   data={pagination.pagedItems}
@@ -303,9 +303,9 @@ export default function TechniciansPage() {
           <div className="grid gap-4">
             <FilterToolbar>
               <Select value={controlState.technicianId} onValueChange={(technicianId) => setControlState((current) => ({ ...current, technicianId }))}>
-                <SelectTrigger aria-label="Tecnico" className="w-full md:w-56"><SelectValue /></SelectTrigger>
+                <SelectTrigger aria-label="Técnico" className="w-full md:w-56"><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="ALL">Todos los tecnicos</SelectItem>
+                  <SelectItem value="ALL">Todos los técnicos</SelectItem>
                   {materialControl.technicians.map((technician) => (
                     <SelectItem key={technician.id} value={technician.id}>
                       {technician.name}{technician.is_active === false ? " (Inactivo)" : ""}
@@ -504,12 +504,12 @@ export default function TechniciansPage() {
               <header className="print-report-header">
                 <div>
                   <p className="print-eyebrow">Stock Sur</p>
-                  <h1>Control de materiales por tecnico</h1>
+                  <h1>Control de materiales por técnico</h1>
                   <p>Documento interno de control. No reemplaza comprobantes fiscales.</p>
                 </div>
                 <div className="print-meta">
                   <p><strong>Periodo:</strong> {formatBusinessDate(controlState.dateFrom)} a {formatBusinessDate(controlState.dateTo)}</p>
-                  <p><strong>Tecnico:</strong> {selectedTechnicianName}</p>
+                  <p><strong>Técnico:</strong> {selectedTechnicianName}</p>
                   <p><strong>Cliente / empresa:</strong> {selectedCustomerName}</p>
                   <p><strong>Trabajo / servicio:</strong> {selectedServiceName}</p>
                   <p><strong>Generado:</strong> {generatedAt}</p>
@@ -527,7 +527,7 @@ export default function TechniciansPage() {
                 <thead>
                   <tr>
                     <th>Fecha</th>
-                    <th>Tecnico</th>
+                    <th>Técnico</th>
                     <th>Documento</th>
                     <th>Tipo</th>
                     <th>Cliente / empresa</th>
@@ -575,8 +575,8 @@ export default function TechniciansPage() {
         onOpenChange={(open) => {
           if (!open) setTechnicianToDelete(null);
         }}
-        title="Eliminar tecnico"
-        description={technicianToDelete ? `Esta accion eliminara a "${technicianToDelete.name}" solo si no tiene historial operativo. Si tiene remitos, servicios o trabajos vinculados, marcalo como Inactivo para conservar la trazabilidad.` : ""}
+        title="Eliminar técnico"
+        description={technicianToDelete ? `Esta acción eliminará a "${technicianToDelete.name}" solo si no tiene historial operativo. Si tiene remitos, servicios o trabajos vinculados, marcalo como Inactivo para conservar la trazabilidad.` : ""}
         waitForResult
         isPending={deleteMutation.isPending}
         onConfirm={() => {
