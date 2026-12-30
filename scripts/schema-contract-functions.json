@@ -608,6 +608,17 @@
       "auth_exec": true
     },
     {
+      "proname": "get_product_combo_catalog_v2",
+      "signature": "p_company_id uuid, p_include_inactive boolean",
+      "proargnames": [
+        "p_company_id",
+        "p_include_inactive"
+      ],
+      "pronargdefaults": 0,
+      "pronargs": 2,
+      "auth_exec": true
+    },
+    {
       "proname": "get_public_document_payload",
       "signature": "p_token text",
       "proargnames": [
@@ -637,6 +648,17 @@
       ],
       "pronargdefaults": 0,
       "pronargs": 3,
+      "auth_exec": true
+    },
+    {
+      "proname": "get_settlement_snapshot_v2",
+      "signature": "p_company_id uuid, p_settlement_id uuid",
+      "proargnames": [
+        "p_company_id",
+        "p_settlement_id"
+      ],
+      "pronargdefaults": 0,
+      "pronargs": 2,
       "auth_exec": true
     },
     {
@@ -870,6 +892,18 @@
       "auth_exec": true
     },
     {
+      "proname": "list_settlement_history_v2",
+      "signature": "p_company_id uuid, p_offset integer, p_limit integer",
+      "proargnames": [
+        "p_company_id",
+        "p_offset",
+        "p_limit"
+      ],
+      "pronargdefaults": 0,
+      "pronargs": 3,
+      "auth_exec": true
+    },
+    {
       "proname": "list_stock_cost_lots",
       "signature": "p_company_id uuid, p_item_id uuid",
       "proargnames": [
@@ -944,6 +978,19 @@
       "auth_exec": true
     },
     {
+      "proname": "recover_document_save_attempt_v1",
+      "signature": "p_company_id uuid, p_request_id uuid, p_kind text, p_close_if_absent boolean",
+      "proargnames": [
+        "p_company_id",
+        "p_request_id",
+        "p_kind",
+        "p_close_if_absent"
+      ],
+      "pronargdefaults": 1,
+      "pronargs": 4,
+      "auth_exec": true
+    },
+    {
       "proname": "refresh_physical_inventory_baselines",
       "signature": "p_company_id uuid, p_count_id uuid, p_revision integer",
       "proargnames": [
@@ -953,6 +1000,25 @@
       ],
       "pronargdefaults": 0,
       "pronargs": 3,
+      "auth_exec": true
+    },
+    {
+      "proname": "register_cash_expense_atomic",
+      "signature": "p_company_id uuid, p_operation_id uuid, p_business_date date, p_expense_kind cash_expense_kind, p_category text, p_amount numeric, p_description text, p_has_receipt boolean, p_receipt_reference text, p_notes text",
+      "proargnames": [
+        "p_company_id",
+        "p_operation_id",
+        "p_business_date",
+        "p_expense_kind",
+        "p_category",
+        "p_amount",
+        "p_description",
+        "p_has_receipt",
+        "p_receipt_reference",
+        "p_notes"
+      ],
+      "pronargdefaults": 0,
+      "pronargs": 10,
       "auth_exec": true
     },
     {
@@ -1182,6 +1248,19 @@
       "auth_exec": true
     },
     {
+      "proname": "save_document_attempt_v1",
+      "signature": "p_company_id uuid, p_request_id uuid, p_kind text, p_payload jsonb",
+      "proargnames": [
+        "p_company_id",
+        "p_request_id",
+        "p_kind",
+        "p_payload"
+      ],
+      "pronargdefaults": 0,
+      "pronargs": 4,
+      "auth_exec": true
+    },
+    {
       "proname": "save_manual_purchase_order",
       "signature": "p_company_id uuid, p_request_id uuid, p_order_id uuid, p_supplier_id uuid, p_form jsonb, p_lines jsonb",
       "proargnames": [
@@ -1271,6 +1350,23 @@
       ],
       "pronargdefaults": 2,
       "pronargs": 4,
+      "auth_exec": false
+    },
+    {
+      "proname": "save_settlement_draft_v2",
+      "signature": "p_company_id uuid, p_settlement_id uuid, p_revision text, p_header jsonb, p_income_lines jsonb, p_expense_lines jsonb, p_deleted_income_ids uuid[], p_deleted_expense_ids uuid[]",
+      "proargnames": [
+        "p_company_id",
+        "p_settlement_id",
+        "p_revision",
+        "p_header",
+        "p_income_lines",
+        "p_expense_lines",
+        "p_deleted_income_ids",
+        "p_deleted_expense_ids"
+      ],
+      "pronargdefaults": 0,
+      "pronargs": 8,
       "auth_exec": true
     },
     {
@@ -1439,6 +1535,19 @@
       "auth_exec": true
     },
     {
+      "proname": "set_product_combo_active_v2",
+      "signature": "p_company_id uuid, p_combo_id uuid, p_is_active boolean, p_expected_updated_at timestamp with time zone",
+      "proargnames": [
+        "p_company_id",
+        "p_combo_id",
+        "p_is_active",
+        "p_expected_updated_at"
+      ],
+      "pronargdefaults": 0,
+      "pronargs": 4,
+      "auth_exec": true
+    },
+    {
       "proname": "stock_entry_capabilities",
       "signature": "p_company_id uuid",
       "proargnames": [
@@ -1468,6 +1577,20 @@
       ],
       "pronargdefaults": 0,
       "pronargs": 2,
+      "auth_exec": true
+    },
+    {
+      "proname": "transition_settlement_v2",
+      "signature": "p_company_id uuid, p_settlement_id uuid, p_revision text, p_action text, p_received_by_name text",
+      "proargnames": [
+        "p_company_id",
+        "p_settlement_id",
+        "p_revision",
+        "p_action",
+        "p_received_by_name"
+      ],
+      "pronargdefaults": 0,
+      "pronargs": 5,
       "auth_exec": true
     },
     {
@@ -1533,6 +1656,23 @@
       ],
       "pronargdefaults": 5,
       "pronargs": 6,
+      "auth_exec": false
+    },
+    {
+      "proname": "upsert_product_combo_with_lines_v2",
+      "signature": "p_company_id uuid, p_combo_id uuid, p_name text, p_description text, p_is_active boolean, p_lines jsonb, p_expected_updated_at timestamp with time zone, p_expected_line_ids uuid[]",
+      "proargnames": [
+        "p_company_id",
+        "p_combo_id",
+        "p_name",
+        "p_description",
+        "p_is_active",
+        "p_lines",
+        "p_expected_updated_at",
+        "p_expected_line_ids"
+      ],
+      "pronargdefaults": 0,
+      "pronargs": 8,
       "auth_exec": true
     },
     {
@@ -1589,6 +1729,17 @@
       ],
       "pronargdefaults": 0,
       "pronargs": 4,
+      "auth_exec": true
+    },
+    {
+      "proname": "verify_cash_expense_attempt",
+      "signature": "p_company_id uuid, p_operation_id uuid",
+      "proargnames": [
+        "p_company_id",
+        "p_operation_id"
+      ],
+      "pronargdefaults": 0,
+      "pronargs": 2,
       "auth_exec": true
     },
     {
