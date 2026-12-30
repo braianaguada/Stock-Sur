@@ -308,7 +308,7 @@ export default function DocumentsPage() {
     sourceDocumentLabel,
     sourceDocument,
     combos,
-    comboLinesByComboId,
+    comboLinesByComboId, combosUnavailable, refetchCombos,
   } = useDocumentsData({
     page: documentsPage,
     pageSize: documentsPageSize,
@@ -719,7 +719,7 @@ export default function DocumentsPage() {
 
   const onAddCombo = (comboId: string, quantity: number) => {
     const combo = combosById.get(comboId);
-    if (!combo || !combo.is_active || !Number.isFinite(quantity) || quantity <= 0) return;
+    if (combosUnavailable || !combo || !combo.is_active || !Number.isFinite(quantity) || quantity <= 0) return;
     const comboLines = comboLinesByComboId.get(comboId) ?? [];
     if (comboLines.length === 0) return;
     if (!draftForm.price_list_id || pricesQueryState?.fetchStatus !== "idle" || comboLines.some(line => !hasVerifiedCatalogPrice(priceListItemByItemId.get(line.item_id)) || !itemsById.has(line.item_id))) {
@@ -1200,6 +1200,8 @@ export default function DocumentsPage() {
             stockError={stockError}
             onRetryStock={() => void refetchStock()}
             combos={combos}
+            combosUnavailable={combosUnavailable}
+            onRetryCombos={() => void refetchCombos()}
             onAddItem={onAddItem}
             onLinkManualLine={onLinkManualLine}
             onAddCombo={onAddCombo}

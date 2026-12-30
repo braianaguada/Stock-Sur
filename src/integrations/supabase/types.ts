@@ -3100,6 +3100,9 @@ export type Database = {
       revoke_document_share_link: { Args: { p_token: string }; Returns: undefined };
       list_users_with_access: { Args: Record<PropertyKey, never>; Returns: { user_id: string; email: string | null; full_name: string | null; global_roles: string[]; companies: Json }[] };
       upsert_product_combo_with_lines: { Args: { p_company_id: string; p_combo_id?: string | null; p_name?: string | null; p_description?: string | null; p_is_active?: boolean; p_lines?: Json }; Returns: string };
+      upsert_product_combo_with_lines_v2: { Args: { p_company_id: string; p_combo_id: string | null; p_name: string; p_description: string | null; p_is_active: boolean; p_lines: Json; p_expected_updated_at: string | null; p_expected_line_ids: string[] }; Returns: string };
+      set_product_combo_active_v2: { Args: { p_company_id: string; p_combo_id: string; p_is_active: boolean; p_expected_updated_at: string }; Returns: string };
+      get_product_combo_catalog_v2: { Args: { p_company_id: string; p_include_inactive: boolean }; Returns: Json };
 
       get_stock_overview: { Args: { p_company_id: string }; Returns: Json }
       list_stock_cost_lots: { Args: { p_company_id: string; p_item_id: string }; Returns: Json }

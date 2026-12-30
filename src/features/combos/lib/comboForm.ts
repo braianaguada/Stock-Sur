@@ -3,6 +3,8 @@ import { EMPTY_PRODUCT_COMBO_LINE } from "../types";
 
 export type ComboFormState = {
   id: string | null;
+  expectedUpdatedAt: string | null;
+  expectedLineIds: string[];
   name: string;
   description: string;
   is_active: boolean;
@@ -16,6 +18,8 @@ export type ComboFormLineState = ProductComboFormLine & {
 export function buildEmptyComboForm(): ComboFormState {
   return {
     id: null,
+    expectedUpdatedAt: null,
+    expectedLineIds: [],
     name: "",
     description: "",
     is_active: true,
@@ -47,6 +51,8 @@ export function buildComboFormFromData(combo: ProductCombo, comboLines: ProductC
 
   return {
     id: combo.id,
+    expectedUpdatedAt: combo.updated_at,
+    expectedLineIds: comboLines.map(line => line.id),
     name: combo.name,
     description: combo.description ?? "",
     is_active: combo.is_active,

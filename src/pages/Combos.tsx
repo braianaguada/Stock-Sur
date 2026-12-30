@@ -22,6 +22,8 @@ import { Button } from "@/components/ui/button";
 import { PageContainer, PageHeader } from "@/components/ui/page";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { fetchAllPages } from "@/lib/supabase-pagination";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -30,8 +32,9 @@ import { useToast } from "@/hooks/use-toast";
 import { queryKeys } from "@/lib/query-keys";
 import { getErrorMessage } from "@/lib/errors";
 import { buildItemDisplayMeta, buildItemDisplayName } from "@/lib/item-display";
-import type { ProductCombo, ProductComboFormLine, ProductComboLine } from "@/features/combos/types";
+import type { ProductComboFormLine, ProductComboLine } from "@/features/combos/types";
 import { createComboFormLineState, buildComboFormFromData, buildEmptyComboForm, type ComboFormState } from "@/features/combos/lib/comboForm";
+import { EMPTY_COMBO_CATALOG, parseComboCatalog } from "@/features/combos/lib/comboCatalog";
 import { buildComboUpsertPayload } from "@/features/combos/lib/buildComboUpsertPayload";
 import { filterComboProductOptions, hasComboProductLine } from "@/features/combos/lib/comboProductSearch";
 
@@ -48,7 +51,23 @@ type ItemOption = {
 };
 
 export default function CombosPage() {
-  const { currentCompany } = useAuth();
+  const { currentCompany, user, roles, companyPermissionCodes, switchingCompany, loading } = useAuth();
+  const globalAdmin = roles.includes("superadmin") || roles.includes("admin");
+  const canView = globalAdmin || companyPermissionCodes.includes("stock.view");
+  const canEdit = canView && (globalAdmin || companyPermissionCodes.includes("stock.edit"));
+  if (!currentCompany || switchingCompany || loading || !canView) {
+    return <AppLayout><PageContainer archetype="workspace" className="page-shell">
+      <PageHeader title="Combos" />
+      <Card><CardContent className="p-6 text-sm text-muted-foreground" role="status">
+        {switchingCompany || loading ? "Cargando empresa…" : "No tenés permiso para consultar el catálogo de combos de esta empresa."}
+      </CardContent></Card>
+    </PageContainer></AppLayout>;
+  }
+  return <CombosWorkspace key={currentCompany.id + ":" + (user?.id ?? "") + ":" + canEdit} canEdit={canEdit} />;
+}
+
+function CombosWorkspace({ canEdit }: { canEdit: boolean }) {
+  const { currentCompany, user } = useAuth();
   const { toast } = useToast();
   const qc = useQueryClient();
   const [search, setSearch] = useState("");
@@ -62,50 +81,32 @@ export default function CombosPage() {
   const editorRef = useRef<HTMLDivElement>(null);
   const catalogRef = useRef<HTMLDivElement>(null);
   const focusEditor = () => requestAnimationFrame(() => { editorRef.current?.focus({ preventScroll: true }); editorRef.current?.scrollIntoView?.({ block: "nearest" }); });
-  const [pendingSelection, setPendingSelection] = useState<string | "new" | null>(null);
+  const [pendingSelection, setPendingSelection] = useState<string | "new" | "reload" | null>(null);
 
-  const { data: combos = [], isLoading: combosLoading, isError: combosError, refetch: retryCombos } = useQuery({
-    queryKey: queryKeys.combos.list(currentCompany?.id ?? null),
+  const {
+    data: catalog = EMPTY_COMBO_CATALOG, isLoading: combosLoading,
+    isFetching: combosFetching, isError: combosError, refetch: retryCombos,
+  } = useQuery({
+    queryKey: [...queryKeys.combos.list(currentCompany?.id ?? null), "inventory", user?.id],
     enabled: Boolean(currentCompany?.id),
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("product_combos")
-        .select("id, company_id, name, description, is_active, created_at, updated_at, created_by")
-        .eq("company_id", currentCompany!.id)
-        .order("is_active", { ascending: false })
-        .order("name");
+      const { data, error } = await supabase.rpc("get_product_combo_catalog_v2", {
+        p_company_id: currentCompany!.id, p_include_inactive: true,
+      });
       if (error) throw error;
-      return (data ?? []) as ProductCombo[];
+      return parseComboCatalog(data, currentCompany!.id);
     },
   });
+  const { combos, lines } = catalog;
 
   const { data: items = [], isLoading: itemsLoading, isError: itemsError, refetch: retryItems } = useQuery({
-    queryKey: ["combos", "items", currentCompany?.id ?? null],
+    queryKey: ["combos", "items", currentCompany?.id ?? null, user?.id],
     enabled: Boolean(currentCompany?.id),
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("items")
-        .select("id, sku, name, unit, brand, model, attributes, category, is_active")
-        .eq("company_id", currentCompany!.id)
-        .eq("is_active", true)
-        .order("name");
-      if (error) throw error;
-      return (data ?? []) as ItemOption[];
-    },
-  });
-
-  const { data: lines = [], isLoading: linesLoading, isError: linesError, refetch: retryLines } = useQuery({
-    queryKey: queryKeys.combos.lines(currentCompany?.id ?? null, combos.map((combo) => combo.id).join(",")),
-    enabled: Boolean(currentCompany?.id) && combos.length > 0,
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("product_combo_lines")
-        .select("id, combo_id, item_id, quantity, line_order, notes, created_at")
-        .in("combo_id", combos.map((combo) => combo.id))
-        .order("line_order");
-      if (error) throw error;
-      return (data ?? []) as ProductComboLine[];
-    },
+    queryFn: () => fetchAllPages(() => supabase
+      .from("items")
+      .select("id, sku, name, unit, brand, model, attributes, category, is_active")
+      .eq("company_id", currentCompany!.id)
+      .order("name").order("id"), 200) as Promise<ItemOption[]>,
   });
 
   const linesByComboId = useMemo(() => {
@@ -136,16 +137,20 @@ export default function CombosPage() {
       return;
     }
 
-    if (linesLoading || linesError) return;
+    if (combosLoading || combosFetching || combosError) return;
     if (isDirty && formLoadedForComboId === selectedComboId) return;
-    if (formLoadedForComboId === selectedComboId) return;
-
     const combo = combos.find((entry) => entry.id === selectedComboId);
     if (!combo) return;
+    if (formLoadedForComboId === selectedComboId && form.expectedUpdatedAt === combo.updated_at) return;
     setForm(buildComboFormFromData(combo, linesByComboId.get(selectedComboId) ?? []));
     setFormLoadedForComboId(selectedComboId);
     setIsDirty(false);
-  }, [combos, formLoadedForComboId, formMode, isDirty, linesByComboId, linesLoading, linesError, selectedComboId]);
+  }, [combos, form.expectedUpdatedAt, formLoadedForComboId, formMode, isDirty, linesByComboId, combosLoading, combosFetching, combosError, selectedComboId]);
+
+  const selectedCombo = combos.find(combo => combo.id === selectedComboId);
+  const snapshotReady = !combosLoading && !combosFetching && !combosError
+    && (formMode === "create" || Boolean(selectedCombo && form.id === selectedComboId && formLoadedForComboId === selectedComboId));
+  const staleDraft = isDirty && formMode === "edit" && snapshotReady && selectedCombo?.updated_at !== form.expectedUpdatedAt;
 
   const filteredProductResults = useMemo(() => {
     const query = deferredProductSearch.trim();
@@ -183,23 +188,25 @@ export default function CombosPage() {
 
   const saveMutation = useMutation({
     mutationFn: async () => {
-      if (!currentCompany?.id) throw new Error("Sin empresa activa");
+      if (!currentCompany?.id || !canEdit || !snapshotReady || staleDraft) throw new Error("No se puede guardar esta versión del combo. Revisá tus permisos o volvé a cargarlo.");
       const normalizedLines = form.lines
         .map(({ clientId: _clientId, ...line }, index) => ({ ...line, line_order: index + 1 }))
         .filter((line) => line.item_id);
       if (!form.name.trim()) throw new Error("El combo necesita un nombre");
       if (normalizedLines.length === 0) throw new Error("El combo necesita al menos un producto");
-      if (normalizedLines.some((line) => Number(line.quantity) <= 0)) throw new Error("Las cantidades deben ser mayores a cero");
+      if (normalizedLines.some((line) => !Number.isFinite(Number(line.quantity)) || Number(line.quantity) <= 0)) throw new Error("Las cantidades deben ser mayores a cero");
       if (new Set(normalizedLines.map((line) => line.item_id)).size !== normalizedLines.length) throw new Error("No se permiten productos duplicados en el combo");
       const payload = buildComboUpsertPayload({
         companyId: currentCompany.id,
         comboId: form.id,
         name: form.name,
-        description: "",
+        description: form.description,
         isActive: form.is_active,
         lines: normalizedLines,
+        expectedUpdatedAt: form.expectedUpdatedAt,
+        expectedLineIds: form.expectedLineIds,
       });
-      const { data, error } = await supabase.rpc("upsert_product_combo_with_lines", payload);
+      const { data, error } = await supabase.rpc("upsert_product_combo_with_lines_v2", payload);
       if (error) throw error;
       return data as string;
     },
@@ -213,13 +220,18 @@ export default function CombosPage() {
       toast({ title: "Combo guardado", description: "Los cambios quedaron registrados." });
     },
     onError: (error) => {
+      void qc.invalidateQueries({ queryKey: queryKeys.combos.all() });
       toast({ title: "No se pudo guardar", description: getErrorMessage(error), variant: "destructive" });
     },
   });
 
   const toggleActiveMutation = useMutation({
     mutationFn: async ({ comboId, nextValue }: { comboId: string; nextValue: boolean }) => {
-      const { error } = await supabase.from("product_combos").update({ is_active: nextValue }).eq("id", comboId);
+      const combo = combos.find(row => row.id === comboId);
+      if (!currentCompany?.id || !canEdit || combosLoading || combosFetching || combosError || !combo) throw new Error("No se pudo confirmar el estado del combo.");
+      const { error } = await supabase.rpc("set_product_combo_active_v2", {
+        p_company_id: currentCompany.id, p_combo_id: comboId, p_is_active: nextValue, p_expected_updated_at: combo.updated_at,
+      });
       if (error) throw error;
     },
     onSuccess: async (_, { comboId, nextValue }) => {
@@ -227,10 +239,20 @@ export default function CombosPage() {
       setForm(previous => previous.id === comboId ? { ...previous, is_active: nextValue } : previous);
       toast({ title: nextValue ? "Combo activado" : "Combo desactivado" });
     },
-    onError: (error) => toast({ title: "No se pudo cambiar el estado", description: getErrorMessage(error), variant: "destructive" }),
+    onError: (error) => {
+      void qc.invalidateQueries({ queryKey: queryKeys.combos.all() });
+      toast({ title: "No se pudo cambiar el estado", description: getErrorMessage(error), variant: "destructive" });
+    },
   });
 
   useNavigationRisk({ dirty: isDirty, busy: saveMutation.isPending || toggleActiveMutation.isPending, protectReload: true });
+  const busy = saveMutation.isPending || toggleActiveMutation.isPending;
+  const editingDisabled = !canEdit || !snapshotReady || busy || staleDraft;
+  const reloadVersion = () => {
+    setIsDirty(false);
+    setFormLoadedForComboId(null);
+    void retryCombos();
+  };
 
   const updateLine = (index: number, patch: Partial<ProductComboFormLine>) => {
     setIsDirty(true);
@@ -281,6 +303,7 @@ export default function CombosPage() {
   };
 
   const requestSelection = (selection: string | "new") => {
+    if (busy || (selection === "new" && !canEdit)) return;
     if (selection === "new" && formMode === "create" && !isDirty) { focusEditor(); return; }
     if (selection === selectedComboId && formMode === "edit") { focusEditor(); return; }
     if (isDirty) {
@@ -294,7 +317,8 @@ export default function CombosPage() {
 
   const confirmSelection = () => {
     if (!pendingSelection) return;
-    if (pendingSelection === "new") applyNewComboSelection();
+    if (pendingSelection === "reload") reloadVersion();
+    else if (pendingSelection === "new") applyNewComboSelection();
     else applyExistingComboSelection(pendingSelection);
     setPendingSelection(null);
     focusEditor();
@@ -316,7 +340,7 @@ export default function CombosPage() {
   return (
     <AppLayout>
       <PageContainer archetype="workspace" className="page-shell domain-inventory">
-      <PageHeader title="Combos" meta={<StatusBadge tone="success">{activeComboCount} activos</StatusBadge>} actions={<Button type="button" onClick={() => requestSelection("new")}><Plus /> Nuevo combo</Button>} />
+      <PageHeader title="Combos" meta={combosError || combosLoading ? undefined : <StatusBadge tone="success">{activeComboCount} activos</StatusBadge>} actions={canEdit ? <Button type="button" disabled={busy || combosLoading || combosFetching || combosError} onClick={() => requestSelection("new")}><Plus /> Nuevo combo</Button> : undefined} />
       <div className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(280px,360px)_minmax(0,1fr)]">
         <Card ref={catalogRef} tabIndex={-1} aria-label="Catálogo de combos" className="overflow-hidden border-border/70 shadow-none xl:sticky xl:top-[4.5rem]">
           <CardHeader className="space-y-2 border-b p-3 sm:p-4">
@@ -325,7 +349,7 @@ export default function CombosPage() {
           </CardHeader>
 
           <CardContent className="max-h-[min(38dvh,20rem)] space-y-2 overflow-y-auto p-3 xl:max-h-[calc(100dvh-16rem)]">
-            {combosError || linesError ? <div role="alert" className="space-y-2 rounded-lg border p-3 text-sm"><p>No se pudo cargar el catálogo de combos.</p><Button variant="outline" onClick={() => { void retryCombos(); void retryLines(); }}>Reintentar</Button></div> : combosLoading || linesLoading ? (
+            {combosError ? <div role="alert" className="space-y-2 rounded-lg border p-3 text-sm"><p>No se pudo cargar el catálogo de combos.</p><Button variant="outline" onClick={() => { void retryCombos(); }}>Reintentar</Button></div> : combosLoading ? (
               <div className="flex items-center justify-center py-12 text-sm text-muted-foreground">
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                 Cargando combos...
@@ -353,16 +377,16 @@ export default function CombosPage() {
                       </button>
                       <div className="flex flex-col items-end gap-2">
                         <StatusBadge tone={combo.is_active ? "success" : "muted"}>{combo.is_active ? "Activo" : "Inactivo"}</StatusBadge>
-                        <Button
+                        {canEdit ? <Button
                           type="button"
                           variant="ghost"
                           size="sm"
                           className="h-11 px-2 md:h-9"
-                          disabled={toggleActiveMutation.isPending || saveMutation.isPending || (isDirty && form.id === combo.id)}
+                          disabled={busy || combosFetching || (isDirty && form.id === combo.id)}
                           onClick={() => toggleActiveMutation.mutate({ comboId: combo.id, nextValue: !combo.is_active })}
                         >
                           {combo.is_active ? "Desactivar" : "Activar"}
-                        </Button>
+                        </Button> : null}
                       </div>
                     </div>
                     <div className="mt-2 flex flex-wrap gap-1">
@@ -386,15 +410,16 @@ export default function CombosPage() {
           <CardHeader className="flex flex-col gap-3 border-b p-3 sm:flex-row sm:items-start sm:justify-between sm:p-4">
             <div>
               <Button type="button" variant="ghost" className="xl:hidden" onClick={() => { catalogRef.current?.focus({ preventScroll: true }); catalogRef.current?.scrollIntoView?.({ block: "start" }); }}>Volver al catálogo</Button>
-              <CardTitle>{form.id ? "Editar combo" : "Nuevo combo"}</CardTitle>
+              <CardTitle>{form.id ? (canEdit ? "Editar combo" : "Detalle del combo") : (canEdit && formMode === "create" ? "Nuevo combo" : "Seleccioná un combo")}</CardTitle>
             </div>
             {form.id ? (
               <div className="flex flex-wrap items-center gap-2">
                 {isDirty ? <StatusBadge tone="warning">Cambios sin guardar</StatusBadge> : null}
                 <StatusBadge tone={form.is_active ? "success" : "muted"}>{form.is_active ? "Activo" : "Inactivo"}</StatusBadge>
-                <Button
+                {canEdit ? <Button
                   type="button"
                   variant="outline"
+                  disabled={editingDisabled}
                   onClick={() => {
                     setIsDirty(true);
                     setForm((previous) => ({ ...previous, is_active: !previous.is_active }));
@@ -402,23 +427,28 @@ export default function CombosPage() {
                 >
                   <Power className="mr-2 h-4 w-4" />
                   {form.is_active ? "Desactivar" : "Activar"}
-                </Button>
+                </Button> : null}
               </div>
             ) : null}
           </CardHeader>
 
           <CardContent className="space-y-5 p-4 sm:p-6">
+            {!canEdit && <div role="status" className="text-sm text-muted-foreground">Solo lectura. Podés consultar el catálogo, pero no modificarlo.</div>}
+            {staleDraft && <div role="alert" className="space-y-2 rounded-lg border border-warning/50 p-3 text-sm">El combo fue modificado desde que lo abriste. Tus cambios siguen en este formulario; volvé a cargar la versión actual antes de editar.
+              <div><Button type="button" variant="outline" onClick={() => setPendingSelection("reload")}>Recargar versión</Button></div>
+            </div>}
+            {combosError && <div role="alert" className="text-sm text-destructive">La versión del catálogo no se pudo confirmar. No se pueden guardar cambios.</div>}
             <div className="grid gap-4 md:grid-cols-2">
             <div className="space-y-2">
               <Label htmlFor="combo-name">Nombre *</Label>
-              <Input id="combo-name" value={form.name} onChange={(event) => {
+              <Input id="combo-name" disabled={editingDisabled} value={form.name} onChange={(event) => {
                 setIsDirty(true);
                 setForm((previous) => ({ ...previous, name: event.target.value }));
               }} placeholder="Kit aire acondicionado 1/4 - 1/2" />
             </div>
             <div className="space-y-2">
               <Label>Estado</Label>
-              <Select value={form.is_active ? "active" : "inactive"} onValueChange={(value) => {
+              <Select disabled={editingDisabled} value={form.is_active ? "active" : "inactive"} onValueChange={(value) => {
                 setIsDirty(true);
                 setForm((previous) => ({ ...previous, is_active: value === "active" }));
               }}>
@@ -428,6 +458,13 @@ export default function CombosPage() {
                   <SelectItem value="inactive">Inactivo</SelectItem>
                 </SelectContent>
               </Select>
+            </div>
+            <div className="space-y-2 md:col-span-2">
+              <Label htmlFor="combo-description">Descripción (opcional)</Label>
+              <Textarea id="combo-description" className="min-h-16" disabled={editingDisabled} value={form.description} onChange={(event) => {
+                setIsDirty(true);
+                setForm(previous => ({ ...previous, description: event.target.value }));
+              }} placeholder="Para qué sirve el combo" />
             </div>
           </div>
 
@@ -445,7 +482,7 @@ export default function CombosPage() {
               </div>
             ) : null}
 
-            <div className="space-y-3 rounded-lg border bg-background p-3">
+            {canEdit && <div className="space-y-3 rounded-lg border bg-background p-3">
               <div className="min-w-0"><ClearableSearchInput aria-label="Buscar productos del combo" value={productSearch} onValueChange={setProductSearch} placeholder="Buscar SKU, nombre, marca o categoría…" /></div>
               {productSearch.trim() ? (
                 <div className="space-y-2">
@@ -463,7 +500,7 @@ export default function CombosPage() {
                           {item.unit || "Sin unidad"}
                         </div>
                       </div>
-                      <Button type="button" size="sm" onClick={() => addProductToCombo(item.id)}>
+                      <Button type="button" size="sm" disabled={editingDisabled} onClick={() => addProductToCombo(item.id)}>
                         <Plus className="mr-2 h-4 w-4" />
                         Agregar
                       </Button>
@@ -471,7 +508,7 @@ export default function CombosPage() {
                   ))}
                 </div>
               ) : null}
-            </div>
+            </div>}
 
               <div className="overflow-x-auto rounded-lg border bg-background">
                 <Table tableId="combo-editor-lines" pattern="editor">
@@ -480,13 +517,14 @@ export default function CombosPage() {
                   <TableHead>Producto</TableHead>
                   <TableHead className="w-32">Cantidad</TableHead>
                   <TableHead className="w-20">Unidad</TableHead>
-                  <TableHead className="text-right">Acciones</TableHead>
+                  {canEdit && <TableHead className="text-right">Acciones</TableHead>}
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {form.lines.length === 0 ? (
-                  <TableEmptyState colSpan={4} title="Todavía no agregaste productos al combo" />
+                {!form.lines.some(line => line.item_id) ? (
+                  <TableEmptyState colSpan={canEdit ? 4 : 3} title={snapshotReady ? "Todavía no agregaste productos al combo" : "Seleccioná un combo para consultar su composición"} />
                 ) : form.lines.map((line, index) => {
+                  if (!line.item_id) return null;
                   const item = itemsById.get(line.item_id);
                   return (
                     <TableRow key={line.clientId}>
@@ -494,6 +532,7 @@ export default function CombosPage() {
                         <div className="min-w-0">
                           <div className="text-sm font-medium leading-5 break-words">
                             {item ? buildItemDisplayName(item) : "Producto no encontrado"}
+                            {item && !item.is_active && <StatusBadge tone="muted">Inactivo</StatusBadge>}
                           </div>
                           {item ? (
                             <div className="text-xs text-muted-foreground break-words">
@@ -502,12 +541,15 @@ export default function CombosPage() {
                               {item.category || "Sin categoria"}
                             </div>
                           ) : null}
+                          {line.notes && <div className="text-xs text-muted-foreground break-words">{line.notes}</div>}
                         </div>
                       </TableCell>
                       <TableCell className="py-3 align-middle">
                         <Input
                           className="h-11 w-24 md:h-10"
                           type="number"
+                          aria-label={`Cantidad de producto ${index + 1}`}
+                          disabled={editingDisabled}
                           min={0.001}
                           step="any"
                           value={line.quantity}
@@ -515,11 +557,11 @@ export default function CombosPage() {
                         />
                       </TableCell>
                       <TableCell className="py-3 text-sm align-middle">{item?.unit || "-"}</TableCell>
-                      <TableCell className="py-3 text-right align-middle">
-                        <RowActionButton tone="danger" label={`Quitar producto ${index + 1}`} onClick={() => removeLine(index)}>
+                      {canEdit && <TableCell className="py-3 text-right align-middle">
+                        <RowActionButton disabled={editingDisabled} tone="danger" label={`Quitar producto ${index + 1}`} onClick={() => removeLine(index)}>
                           <Trash2 className="h-4 w-4" />
                         </RowActionButton>
-                      </TableCell>
+                      </TableCell>}
                     </TableRow>
                   );
                 })}
@@ -528,15 +570,15 @@ export default function CombosPage() {
               </div>
             </div>
 
-            <div className="flex items-center justify-end gap-2">
-              <Button type="button" variant="outline" onClick={() => requestSelection("new")}>
+            {canEdit && <div className="flex items-center justify-end gap-2">
+              <Button type="button" variant="outline" disabled={busy || combosError || combosFetching} onClick={() => requestSelection("new")}>
                 Limpiar
               </Button>
-              <Button type="button" onClick={() => saveMutation.mutate()} disabled={saveMutation.isPending || toggleActiveMutation.isPending || combosError || linesError || linesLoading || itemsError || !form.name.trim() || form.lines.length === 0}>
+              <Button type="button" onClick={() => saveMutation.mutate()} disabled={editingDisabled || itemsError || itemsLoading || !form.name.trim() || !form.lines.some(line => line.item_id) || form.lines.some(line => line.item_id && (!Number.isFinite(Number(line.quantity)) || Number(line.quantity) <= 0))}>
                 {saveMutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
                 Guardar combo
               </Button>
-            </div>
+            </div>}
           </CardContent>
         </Card>
       </div>

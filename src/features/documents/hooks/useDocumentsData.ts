@@ -20,7 +20,8 @@ import type {
   PriceListRow,
 } from "../types";
 import { formatNumber } from "../utils";
-import type { ProductCombo, ProductComboLine } from "@/features/combos/types";
+import type { ProductComboLine } from "@/features/combos/types";
+import { EMPTY_COMBO_CATALOG, parseComboCatalog } from "@/features/combos/lib/comboCatalog";
 
 type UseDocumentsDataParams = {
   search: string;
@@ -198,34 +199,20 @@ export function useDocumentsData({
     },
   });
 
-  const { data: combos = [] } = useQuery({
-    queryKey: queryKeys.combos.list(currentCompanyId),
+  const comboCatalogQuery = useQuery({
+    queryKey: [...queryKeys.combos.list(currentCompanyId), "picker"],
     enabled: Boolean(currentCompanyId) && editorOpen,
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("product_combos")
-        .select("id, company_id, name, description, is_active, created_at, updated_at, created_by")
-        .eq("company_id", currentCompanyId!)
-        .order("name");
+      const { data, error } = await supabase.rpc("get_product_combo_catalog_v2", {
+        p_company_id: currentCompanyId!, p_include_inactive: false,
+      });
       if (error) throw error;
-      return (data ?? []) as ProductCombo[];
+      return parseComboCatalog(data, currentCompanyId!);
     },
   });
-
-  const { data: comboLines = [] } = useQuery({
-    queryKey: ["product-combo-lines", currentCompanyId, combos.map((combo) => combo.id).join(",")],
-    enabled: Boolean(currentCompanyId) && editorOpen && combos.length > 0,
-    queryFn: async () => {
-      const comboIds = combos.map((combo) => combo.id);
-      const { data, error } = await supabase
-        .from("product_combo_lines")
-        .select("id, combo_id, item_id, quantity, line_order, notes, created_at")
-        .in("combo_id", comboIds)
-        .order("line_order");
-      if (error) throw error;
-      return (data ?? []) as ProductComboLine[];
-    },
-  });
+  const combosUnavailable = comboCatalogQuery.isError;
+  const { combos, lines: comboLines } = comboCatalogQuery.isError || comboCatalogQuery.isFetching
+    ? EMPTY_COMBO_CATALOG : comboCatalogQuery.data ?? EMPTY_COMBO_CATALOG;
 
   const priceListsById = useMemo(
     () => new Map(priceLists.map((priceList) => [priceList.id, priceList])),
@@ -504,5 +491,6 @@ export function useDocumentsData({
     combos,
     combosById,
     comboLinesByComboId,
+    combosUnavailable, refetchCombos: comboCatalogQuery.refetch,
   };
 }

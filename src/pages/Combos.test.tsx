@@ -3,10 +3,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 import CombosPage from "./Combos";
 
-const { invalidateQueries, toast, rpc } = vi.hoisted(() => ({
+const { invalidateQueries, toast, rpc, access, catalogState } = vi.hoisted(() => ({
   invalidateQueries: vi.fn(async () => undefined),
   toast: vi.fn(),
   rpc: vi.fn(async () => ({ data: "combo-1", error: null })),
+  access: { codes: ["stock.view", "stock.edit"] as string[] },
+  catalogState: { error: false, fetching: false, version: "2026-12-30T20:00:00Z" },
 }));
 
 const mockCombos = [
@@ -17,7 +19,7 @@ const mockCombos = [
     description: "Descripcion demo",
     is_active: true,
     created_at: "",
-    updated_at: "",
+    updated_at: "2026-12-30T20:00:00Z",
     created_by: null,
   },
 ];
@@ -34,6 +36,7 @@ const mockItems = [
     category: "Categoria",
     is_active: true,
   },
+  { id: "item-2", sku: "SKU-2", name: "Producto B", unit: "m", brand: null, model: null, attributes: null, category: null, is_active: false },
 ];
 
 const mockLines = [
@@ -46,6 +49,7 @@ const mockLines = [
     notes: "nota inicial",
     created_at: "",
   },
+  { id: "line-2", combo_id: "combo-1", item_id: "item-2", quantity: 3, line_order: 2, notes: "nota histórica", created_at: "" },
 ];
 
 vi.mock("@/components/AppLayout", () => ({
@@ -53,7 +57,7 @@ vi.mock("@/components/AppLayout", () => ({
 }));
 
 vi.mock("@/contexts/AuthContext", () => ({
-  useAuth: () => ({ currentCompany: { id: "company-1" } }),
+  useAuth: () => ({ currentCompany: { id: "company-1" }, user: { id: "user-1" }, roles: [], companyPermissionCodes: access.codes, loading: false, switchingCompany: false }),
 }));
 
 vi.mock("@/hooks/use-toast", () => ({
@@ -113,7 +117,7 @@ vi.mock("@tanstack/react-query", async () => {
     useQuery: ({ queryKey, enabled = true }: { queryKey: unknown[]; enabled?: boolean }) => {
       if (!enabled) return { data: [], isLoading: false };
       const key = queryKey[0];
-      if (key === "product-combos") return { data: mockCombos, isLoading: false };
+      if (key === "product-combos") return { data: { combos: mockCombos.map(combo => ({ ...combo, updated_at: catalogState.version })), lines: mockLines }, isLoading: false, isFetching: catalogState.fetching, isError: catalogState.error, refetch: vi.fn() };
       if (key === "combos" && queryKey[1] === "items") return { data: mockItems, isLoading: false };
       if (key === "combos" && queryKey[1] === "lines") return { data: mockLines, isLoading: false };
       return { data: [], isLoading: false };
@@ -144,6 +148,10 @@ describe("CombosPage", () => {
     invalidateQueries.mockClear();
     rpc.mockClear();
     toast.mockClear();
+    access.codes = ["stock.view", "stock.edit"];
+    catalogState.error = false;
+    catalogState.fetching = false;
+    catalogState.version = "2026-12-30T20:00:00Z";
   });
 
   it("updates the selected combo summary immediately while editing", async () => {
@@ -160,11 +168,17 @@ describe("CombosPage", () => {
   it("invalidates combos and combo lines after saving", async () => {
     render(<CombosPage />);
 
-    fireEvent.click(await screen.findByRole("button", { name: "Guardar combo" }));
+    const save = await screen.findByRole("button", { name: "Guardar combo" });
+    await waitFor(() => expect(save).toBeEnabled());
+    fireEvent.click(save);
 
     await waitFor(() => {
       expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ["product-combos"] });
       expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ["combos", "lines"] });
+      expect(rpc).toHaveBeenCalledWith("upsert_product_combo_with_lines_v2", expect.objectContaining({
+        p_description: "Descripcion demo", p_expected_updated_at: catalogState.version, p_expected_line_ids: ["line-1", "line-2"],
+        p_lines: [{ item_id: "item-1", quantity: 2, line_order: 1, notes: "nota inicial" }, { item_id: "item-2", quantity: 3, line_order: 2, notes: "nota histórica" }],
+      }));
     });
   });
 
@@ -177,6 +191,41 @@ describe("CombosPage", () => {
     expect(screen.getAllByRole("button", { name: "Desactivar" })).toHaveLength(2);
   });
 
+  it("allows stock viewers to consult but not modify combos", async () => {
+    access.codes = ["stock.view"];
+    render(<CombosPage />);
+    expect(await screen.findByRole("heading", { name: "Combos" })).toBeVisible();
+    expect(await screen.findByDisplayValue("Descripcion demo")).toBeDisabled();
+    expect(screen.getByDisplayValue("2")).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Nuevo combo" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Guardar combo" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Desactivar" })).not.toBeInTheDocument();
+    expect(rpc).not.toHaveBeenCalled();
+  });
+  it("does not show the catalog to members without stock.view", () => {
+    access.codes = ["documents.create"];
+    render(<CombosPage />);
+    expect(screen.getByText(/No tenés permiso/)).toBeVisible();
+    expect(screen.queryByText("Combo demo")).not.toBeInTheDocument();
+  });
+  it("retains edits but blocks save when the server revision changes", async () => {
+    const { rerender } = render(<CombosPage />);
+    fireEvent.change(await screen.findByDisplayValue("2"), { target: { value: "7" } });
+    catalogState.version = "2026-12-30T20:01:00Z";
+    rerender(<CombosPage />);
+    expect(await screen.findByText(/El combo fue modificado/)).toBeVisible();
+    expect(screen.getByDisplayValue("7")).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Guardar combo" })).toBeDisabled();
+    expect(rpc).not.toHaveBeenCalled();
+  });
+  it("blocks saves while the authoritative catalog request is incomplete", async () => {
+    const { rerender } = render(<CombosPage />);
+    await screen.findByDisplayValue("2");
+    catalogState.error = true;
+    rerender(<CombosPage />);
+    expect(screen.getByRole("button", { name: "Guardar combo" })).toBeDisabled();
+    expect(screen.getByText(/versión del catálogo no se pudo confirmar/)).toBeVisible();
+  });
   it("uses an in-app confirmation before discarding unsaved changes", async () => {
     const nativeConfirm = vi.spyOn(window, "confirm");
     render(<CombosPage />);

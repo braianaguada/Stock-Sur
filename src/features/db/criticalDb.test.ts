@@ -656,7 +656,7 @@ describeCriticalDb("critical database rules", () => {
       );
 
       await expectDbRejection(
-        `select public.upsert_product_combo_with_lines($1, null, $2, null, true, $3::jsonb)`,
+        `select public.upsert_product_combo_with_lines_v2($1, null, $2, null, true, $3::jsonb, null, '{}'::uuid[])`,
         [
           companyB,
           "Combo no permitido",
@@ -1617,7 +1617,7 @@ describeCriticalDb("critical database rules", () => {
     });
   });
 
-  it("guarda combos de manera atomica con rpc y reemplaza sus lineas al editar", async () => {
+  it("guarda combos de manera atómica, con versión comprobada y preservación de líneas existentes", async () => {
     await withRollback(async () => {
       const userId = crypto.randomUUID();
       const companyId = crypto.randomUUID();
@@ -1626,13 +1626,15 @@ describeCriticalDb("critical database rules", () => {
       await seedCompany(companyId);
       const companyUserId = await seedActor(companyId, userId);
       await seedPermission(companyUserId, "items.view");
+      await seedPermission(companyUserId, "stock.view");
+      await seedPermission(companyUserId, "stock.edit");
 
       const item1 = await seedItem(companyId, userId);
       const item2 = await seedItem(companyId, userId);
       const item3 = await seedItem(companyId, userId);
 
       const created = await client.query(
-        `select public.upsert_product_combo_with_lines($1, null, $2, $3, true, $4::jsonb) as id`,
+        `select public.upsert_product_combo_with_lines_v2($1, null, $2, $3, true, $4::jsonb, null, '{}'::uuid[]) as id`,
         [
           companyId,
           "Kit AT",
@@ -1645,15 +1647,17 @@ describeCriticalDb("critical database rules", () => {
       );
       const comboId = created.rows[0].id as string;
       const createdLines = await client.query(
-        `select item_id, quantity, line_order from public.product_combo_lines where combo_id = $1 order by line_order`,
+        `select id, item_id, quantity, line_order from public.product_combo_lines where combo_id = $1 order by line_order`,
         [comboId],
       );
       expect(createdLines.rowCount).toBe(2);
       expect(Number(createdLines.rows[0].quantity)).toBe(3);
       expect(createdLines.rows[0].item_id).toBe(item1);
+      const revision = (await client.query("select updated_at::text as version from public.product_combos where id=$1",[comboId])).rows[0].version;
+      const lineIds = createdLines.rows.map(row => row.id);
 
       await client.query(
-        `select public.upsert_product_combo_with_lines($1, $2, $3, $4, false, $5::jsonb)`,
+        `select public.upsert_product_combo_with_lines_v2($1, $2, $3, $4, false, $5::jsonb, $6, $7::uuid[])`,
         [
           companyId,
           comboId,
@@ -1663,6 +1667,8 @@ describeCriticalDb("critical database rules", () => {
             { item_id: item2, quantity: 5, line_order: 1, notes: null },
             { item_id: item3, quantity: 1, line_order: 2, notes: null },
           ]),
+          revision,
+          lineIds,
         ],
       );
 
@@ -1670,11 +1676,12 @@ describeCriticalDb("critical database rules", () => {
       expect(updated.rows[0].description).toBe("Editado");
       expect(updated.rows[0].is_active).toBe(false);
       const updatedLines = await client.query(
-        `select item_id, quantity from public.product_combo_lines where combo_id = $1 order by line_order`,
+        `select id, item_id, quantity from public.product_combo_lines where combo_id = $1 order by line_order`,
         [comboId],
       );
       expect(updatedLines.rowCount).toBe(2);
       expect(updatedLines.rows[0].item_id).toBe(item2);
+      expect(updatedLines.rows[0].id).toBe(createdLines.rows[1].id);
       expect(Number(updatedLines.rows[0].quantity)).toBe(5);
       expect(updatedLines.rows[1].item_id).toBe(item3);
     });
@@ -1689,6 +1696,8 @@ describeCriticalDb("critical database rules", () => {
       await seedCompany(companyId);
       const companyUserId = await seedActor(companyId, userId);
       await seedPermission(companyUserId, "items.view");
+      await seedPermission(companyUserId, "stock.view");
+      await seedPermission(companyUserId, "stock.edit");
 
       const item1 = await seedItem(companyId, userId);
       const otherCompany = crypto.randomUUID();
@@ -1696,7 +1705,7 @@ describeCriticalDb("critical database rules", () => {
       const otherItem = await seedItem(otherCompany, userId);
 
       await expectDbRejection(
-        `select public.upsert_product_combo_with_lines($1, null, $2, $3, true, $4::jsonb)`,
+        `select public.upsert_product_combo_with_lines_v2($1, null, $2, $3, true, $4::jsonb, null, '{}'::uuid[])`,
         [
           companyId,
           "Combo invalido",
@@ -1706,7 +1715,7 @@ describeCriticalDb("critical database rules", () => {
       );
 
       await expectDbRejection(
-        `select public.upsert_product_combo_with_lines($1, null, $2, $3, true, $4::jsonb)`,
+        `select public.upsert_product_combo_with_lines_v2($1, null, $2, $3, true, $4::jsonb, null, '{}'::uuid[])`,
         [
           companyId,
           "Combo otro item",
