@@ -4,15 +4,10 @@ import { supabase } from "@/integrations/supabase/client";
 import { getErrorMessage } from "@/lib/errors";
 import { queryKeys } from "@/lib/query-keys";
 import { serviceDb } from "../db";
+import { roundServiceAmount, validateAndNormalizeServiceLine } from "../line-pricing";
 import type { ServiceDocument, ServiceDocumentAttachmentDraft, ServiceDocumentForm, ServiceDocumentLine } from "../types";
 
 type ToastFn = (args: { title: string; description?: string; variant?: "default" | "destructive" }) => void;
-
-export function calculateServiceLineTotal(line: ServiceDocumentLine) {
-  const quantity = Number(line.quantity ?? 0);
-  const unitPrice = Number(line.unit_price ?? 0);
-  return quantity > 0 && unitPrice > 0 ? quantity * unitPrice : Number(line.line_total ?? 0);
-}
 
 function parseOptionalNumber(value: string | undefined) {
   if (!value?.trim()) return null;
@@ -50,17 +45,12 @@ export function useServiceDocumentMutations(params: {
       const taxRate = parseOptionalNumber(form.tax_rate);
       if (isGlobalTotal && (globalTotal == null || globalTotal < 0)) throw new Error("Carga un precio final global valido");
       if (form.include_tax && (taxRate == null || taxRate < 0 || taxRate > 100)) throw new Error("Carga una alicuota de IVA entre 0 y 100");
-      if (form.currency === "USD" && !parseOptionalNumber(form.exchange_rate)) throw new Error("Carga la cotizacion USD antes de guardar");
+      const exchangeRate = parseOptionalNumber(form.exchange_rate);
+      if (form.currency === "USD" && (exchangeRate == null || exchangeRate <= 0)) throw new Error("Carga la cotizacion USD antes de guardar");
 
       const validLines = lines
-        .map((line, index) => ({
-          ...line,
-          description: line.description.trim(),
-          unit_price: isGlobalTotal ? null : line.unit_price,
-          line_total: isGlobalTotal ? 0 : calculateServiceLineTotal(line),
-          sort_order: index + 1,
-        }))
-        .filter((line) => line.description);
+        .filter(line => line.description.trim())
+        .map((line,index) => ({...validateAndNormalizeServiceLine(line,index,isGlobalTotal),description:line.description.trim(),sort_order:index+1}));
 
       if (!validLines.some((line) => (line.line_type ?? "ITEM") === "ITEM")) {
         throw new Error("Agrega al menos un item de servicio; los titulos y subtitulos no cuentan como items");
@@ -91,13 +81,13 @@ export function useServiceDocumentMutations(params: {
           is_underlined: Boolean(line.is_underlined),
         })),
         p_exchange_rate_source: form.currency === "USD" ? form.exchange_rate_source : null,
-        p_exchange_rate: form.currency === "USD" ? parseOptionalNumber(form.exchange_rate) : null,
+        p_exchange_rate: form.currency === "USD" && exchangeRate != null ? roundServiceAmount(exchangeRate, 4) : null,
         p_exchange_rate_date: form.currency === "USD" ? form.exchange_rate_date || null : null,
         p_exchange_rate_fetched_at: form.currency === "USD" ? form.exchange_rate_fetched_at || null : null,
         p_exchange_rate_snapshot_label: form.currency === "USD" ? form.exchange_rate_snapshot_label.trim() || null : null,
         p_show_exchange_rate_note: form.show_exchange_rate_note,
         p_pricing_mode: form.pricing_mode,
-        p_global_total: isGlobalTotal ? globalTotal : null,
+        p_global_total: isGlobalTotal && globalTotal != null ? roundServiceAmount(globalTotal) : null,
         p_hide_line_prices: form.hide_line_prices || isGlobalTotal,
         p_include_tax: Boolean(form.include_tax),
         p_tax_rate: taxRate ?? 21,

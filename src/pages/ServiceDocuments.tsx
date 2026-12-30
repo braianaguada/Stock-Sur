@@ -43,7 +43,8 @@ import { ServiceDocumentPreviewDialog } from "@/features/services/components/Ser
 import { EMPTY_SERVICE_LINE, SERVICE_DOCUMENT_PREFIX, SERVICE_STATUS_LABEL, SERVICE_STATUS_TONE } from "@/features/services/constants";
 import { applyAiSuggestionToServiceDraft } from "@/features/services/aiAssistant";
 import { appendServiceDocumentLine, buildInitialServiceDocumentForm, canTransitionServiceDocument } from "@/features/services/logic";
-import { calculateServiceLineTotal, useServiceDocumentMutations } from "@/features/services/hooks/useServiceDocumentMutations";
+import { useServiceDocumentMutations } from "@/features/services/hooks/useServiceDocumentMutations";
+import { applyServiceLinePatch, calculateServiceLineTotal, roundServiceAmount } from "@/features/services/line-pricing";
 import { useServiceDocuments } from "@/features/services/hooks/useServiceDocuments";
 import { buildServiceDocumentPrintHtml } from "@/features/services/print";
 import { fetchBnaOfficialUsdRate, getManualExchangeRateSnapshot } from "@/features/services/exchangeRateProvider";
@@ -122,9 +123,9 @@ export default function ServiceDocumentsPage() {
   });
 
   const amounts = useMemo(() => {
-    const subtotal = form.pricing_mode === "GLOBAL_TOTAL" ? Number(form.global_total || 0) : lines.reduce((sum, line) => sum + calculateServiceLineTotal(line), 0);
+    const subtotal = form.pricing_mode === "GLOBAL_TOTAL" ? roundServiceAmount(Number(form.global_total || 0)) : lines.filter(line=>line.description.trim()).reduce((cents,line) => cents + Math.round(calculateServiceLineTotal(line)*100), 0) / 100;
     const tax = form.include_tax ? Math.round(subtotal * Number(form.tax_rate || 0) / 100 * 100) / 100 : 0;
-    return { subtotal, tax, total: subtotal + tax };
+    return { subtotal, tax, total: roundServiceAmount(subtotal + tax) };
   }, [form.global_total, form.include_tax, form.pricing_mode, form.tax_rate, lines]);
   const total = amounts.total;
   const occasionalCustomerId = useMemo(
@@ -354,8 +355,7 @@ export default function ServiceDocumentsPage() {
     setLines((previous) =>
       previous.map((line, lineIndex) => {
         if (lineIndex !== index) return line;
-        const next = { ...line, ...patch };
-        return { ...next, line_total: calculateServiceLineTotal(next) };
+        return applyServiceLinePatch(line, patch);
       }),
     );
   };

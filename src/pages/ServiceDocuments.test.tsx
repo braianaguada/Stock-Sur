@@ -86,7 +86,6 @@ vi.mock("@/features/services/hooks/useServiceDocuments", () => ({
   },
 }));
 vi.mock("@/features/services/hooks/useServiceDocumentMutations", () => ({
-  calculateServiceLineTotal: () => 1500,
   useServiceDocumentMutations: () => ({
     upsertMutation: { mutate: vi.fn(), isPending: false },
     duplicateMutation: { mutate: vi.fn(), isPending: false },
@@ -243,6 +242,26 @@ describe("ServiceDocumentsPage", () => {
     expect(within(dialog).queryByText("Estado", { selector: "label" })).not.toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "Guardar borrador" })).toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "Emitir presupuesto" })).toBeInTheDocument();
+  });
+
+  it("recalculates a service line when its price or quantity is cleared or set to zero", () => {
+    renderPage();
+    fireEvent.click(screen.getByRole("button",{name:"Nuevo presupuesto"}));
+    const dialog=screen.getByRole("dialog");
+    const price=within(dialog).getByLabelText("Precio unitario trabajo 1");
+    const quantity=within(dialog).getByLabelText("Cantidad trabajo 1");
+    const row=price.closest("tr")!;
+    fireEvent.change(within(row).getByPlaceholderText(/Describ.*trabajo/),{target:{value:"QA trabajo"}});
+    fireEvent.change(quantity,{target:{value:"2"}});
+    fireEvent.change(price,{target:{value:"150"}});
+    expect(row).toHaveTextContent(/300,00/);
+    fireEvent.change(price,{target:{value:"0"}});
+    expect(row).not.toHaveTextContent(/300,00/);
+    expect(row).toHaveTextContent(/0,00/);
+    fireEvent.change(price,{target:{value:"150"}});
+    fireEvent.change(quantity,{target:{value:""}});
+    expect(row).not.toHaveTextContent(/300,00/);
+    expect(row).toHaveTextContent(/0,00/);
   });
 
   it("opens the AI assistant and renders a generated price preview", async () => {

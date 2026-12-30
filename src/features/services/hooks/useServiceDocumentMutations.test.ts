@@ -1,7 +1,8 @@
 import { buildInitialServiceDocumentForm } from "../logic";
 import { renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { calculateServiceLineTotal, useServiceDocumentMutations as useMutations } from "./useServiceDocumentMutations";
+import { useServiceDocumentMutations as useMutations } from "./useServiceDocumentMutations";
+import { applyServiceLinePatch, calculateServiceLineTotal } from "../line-pricing";
 
 const { rpc, invalidateQueries, toast, upload, attachmentSingle } = vi.hoisted(() => ({
   rpc: vi.fn(),
@@ -228,9 +229,28 @@ describe("useServiceDocumentMutations", () => {
     expect(rpc).toHaveBeenCalledWith("transition_service_document_status", expect.objectContaining({ p_document_id: "doc-3", p_target_status: "APPROVED" }));
   });
 
+  it("sends explicit zero instead of an old total, rounds line precision, and rejects negative USD before writes", async () => {
+    const form=buildInitialServiceDocumentForm({});
+    rpc.mockResolvedValue({data:{id:"doc-1",created_by:"user-1"},error:null});
+    const inputs=[{description:"Sin cargo",quantity:2,unit:"u",unit_price:0,line_total:300,sort_order:1},{description:"Trabajo",quantity:1.005,unit:"u",unit_price:10,line_total:0,sort_order:2}];
+    const mutation=useServiceDocumentMutations({companyId:"company-1",editingDocumentId:null,form,lines:inputs,toast,onDone:vi.fn()});
+    await mutation.upsertMutation.mutationFn("DRAFT");
+    expect(rpc).toHaveBeenLastCalledWith("save_service_document_with_sections",expect.objectContaining({p_lines:[expect.objectContaining({unit_price:0,line_total:0}),expect.objectContaining({quantity:1.005,line_total:10.05})]}));
+    rpc.mockClear();
+    const negative=useServiceDocumentMutations({companyId:"company-1",editingDocumentId:null,form:{...form,currency:"USD",exchange_rate:"-10"},lines:inputs,toast,onDone:vi.fn()});
+    await expect(negative.upsertMutation.mutationFn()).rejects.toThrow("cotizacion USD");
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
   it("calculates service line totals defensively", () => {
     expect(calculateServiceLineTotal({ quantity: 2, unit_price: 10, line_total: 0 } as never)).toBe(20);
-    expect(calculateServiceLineTotal({ quantity: 0, unit_price: 10, line_total: 15 } as never)).toBe(15);
-    expect(calculateServiceLineTotal({ quantity: 2, unit_price: 0, line_total: 15 } as never)).toBe(15);
+    expect(calculateServiceLineTotal({ quantity: 0, unit_price: 10, line_total: 15 } as never)).toBe(0);
+    expect(calculateServiceLineTotal({ quantity: 2, unit_price: 0, line_total: 15 } as never)).toBe(0);
+    expect(calculateServiceLineTotal({ quantity: null, unit_price: null, line_total: 15 } as never)).toBe(15);
+    const before={description:"Trabajo",quantity:2,unit:"un",unit_price:10,line_total:20,sort_order:1};
+    expect(applyServiceLinePatch(before,{unit_price:null}).line_total).toBe(0);
+    expect(applyServiceLinePatch(before,{quantity:0}).line_total).toBe(0);
+    expect(applyServiceLinePatch(before,{unit_price:0}).line_total).toBe(0);
+    expect(calculateServiceLineTotal({quantity:1.005,unit_price:10,line_total:0} as never)).toBe(10.05);
   });
 });
