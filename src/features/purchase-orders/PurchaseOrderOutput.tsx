@@ -1,3 +1,4 @@
+import { NativeHtmlPrintWorkspace } from "@/features/documents/components/NativeHtmlPrintWorkspace";
 import { orderAmountBreakdown } from "./amounts";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -14,12 +15,13 @@ export function PurchaseOrderOutput({ order, lines, loading }: { order: Supplier
   const { toast } = useToast();
   const [busy, setBusy] = useState(false);
   const [pdf, setPdf] = useState<PdfSaveResult | null>(null);
+  const [printJob, setPrintJob] = useState<{ context: string; title: string; html: string } | null>(null);
   const mounted = useRef(true);
   const context = `${currentCompany?.id}:${order.id}:${order.updated_at}`;
   const current = useRef(context);
   current.current = context;
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
-  useEffect(() => { setPdf(null); }, [context]);
+  useEffect(() => { setPdf(null); setPrintJob(null); }, [context]);
   const enabled = !loading && !isLoading && !busy && lines.length > 0 && currentCompany?.id === order.company_id && settings.company_id === order.company_id;
   const html = () => buildPurchaseOrderModelHtml(settings, { firstNumber: order.order_number, secondNumber: order.order_number + 1 }, order.form_data?.date ?? new Date(order.created_at).toLocaleDateString("es-AR"), {
     number: order.order_number, supplier: order.supplier_name_snapshot, form: { ...order.form_data, notes: order.notes ?? "" }, totals: Object.fromEntries(Object.entries(order.totals_by_currency).map(([currency, net])=>[currency,orderAmountBreakdown(net ?? 0,order).total])),
@@ -27,19 +29,10 @@ export function PurchaseOrderOutput({ order, lines, loading }: { order: Supplier
     lines: lines.map(line => ({ description: [line.supplier_code_snapshot, line.product_name_snapshot, line.additional_description_snapshot].filter(Boolean).join(" - "), quantity: Number(line.quantity), currency: line.currency, unitCost: Number(line.unit_cost), total: Number(line.line_total) })),
   });
   const fail = (error: unknown) => toast({ title: "No se pudo preparar la orden", description: error instanceof Error ? error.message : "Volvé a intentar.", variant: "destructive" });
-  const print = async () => {
+  const print = () => {
     if (!enabled) return;
-    const popup = window.open("", "_blank");
-    if (!popup) { fail(new Error("Permití las ventanas emergentes para imprimir.")); return; }
-    popup.opener = null;
-    setBusy(true);
-    try {
-      popup.document.write(html()); popup.document.close();
-      await Promise.all(Array.from(popup.document.images, image => image.complete ? Promise.resolve() : new Promise<void>(resolve => { image.onload = () => resolve(); image.onerror = () => resolve(); })));
-      if (!mounted.current || current.current !== context) popup.close();
-      else { popup.focus(); popup.print(); }
-    } catch (error) { popup.close(); fail(error); }
-    finally { if (mounted.current) setBusy(false); }
+    try { setPrintJob({ context, title: `Orden de compra ${order.order_number}`, html: html() }); }
+    catch (error) { fail(error); }
   };
   const download = async () => {
     if (!enabled) return;
@@ -63,5 +56,5 @@ export function PurchaseOrderOutput({ order, lines, loading }: { order: Supplier
       window.open(`https://wa.me/?text=${encodeURIComponent(`Orden de compra ${order.order_number} para ${order.supplier_name_snapshot}.`)}`, "_blank", "noopener,noreferrer");
     }
   };
-  return <div className="flex flex-wrap gap-2"><Button variant="outline" disabled={!enabled} onClick={() => void print()}>Imprimir orden</Button><Button variant="outline" disabled={!enabled} onClick={() => void download()}>{busy ? "Preparando..." : "Descargar PDF"}</Button>{pdf && <Button variant="outline" disabled={!enabled} onClick={() => void share()}>Compartir PDF / WhatsApp</Button>}</div>;
+  return <div className="flex flex-wrap gap-2"><Button variant="outline" disabled={!enabled} onClick={() => void print()}>Imprimir orden</Button><Button variant="outline" disabled={!enabled} onClick={() => void download()}>{busy ? "Preparando..." : "Descargar PDF"}</Button>{pdf && <Button variant="outline" disabled={!enabled} onClick={() => void share()}>Compartir PDF / WhatsApp</Button>}{printJob?.context === context && <NativeHtmlPrintWorkspace job={printJob} isCurrent={() => mounted.current && current.current === printJob.context} onClose={() => setPrintJob(null)} />}</div>;
 }

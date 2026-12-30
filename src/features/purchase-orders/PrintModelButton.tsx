@@ -1,3 +1,4 @@
+import { NativeHtmlPrintWorkspace } from "@/features/documents/components/NativeHtmlPrintWorkspace";
 import { useEffect, useId, useRef, useState } from "react";
 import { Printer } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -16,6 +17,7 @@ export function PrintModelButton() {
   const { settings, isLoading } = useCompanyBrand();
   const { toast } = useToast();
   const [busy, setBusy] = useState(false);
+  const [printJob, setPrintJob] = useState<{ id: string; companyId: string; title: string; html: string } | null>(null);
   const [sheetCount, setSheetCount] = useState("1");
   const quantityId = useId();
   const quantity = Number(sheetCount);
@@ -32,10 +34,6 @@ export function PrintModelButton() {
   const print = async (reuse: boolean) => {
     if (!canPrint || busy || isLoading || settings.company_id !== companyId) return;
     if (!reuse && !validQuantity) return;
-    const popup = window.open("", "_blank");
-    if (!popup) { toast({ title: "Permití las ventanas emergentes para imprimir", variant: "destructive" }); return; }
-    popup.opener = null;
-    popup.document.write("<p>Preparando órdenes de compra…</p>");
     const current = reuse && request.current?.companyId === companyId ? request.current : { companyId, id: crypto.randomUUID(), sheets: quantity };
     request.current = current;
     setBusy(true);
@@ -46,13 +44,9 @@ export function PrintModelButton() {
         if (!data || data.sheetCount !== current.sheets || data.lastNumber !== data.firstNumber + current.sheets - 1) throw new Error("La numeración recibida no es válida.");
         current.html = buildPurchaseOrderModelHtml(settings, data, new Intl.DateTimeFormat("es-AR", { timeZone: "America/Argentina/Buenos_Aires" }).format(new Date()));
       }
-      if (!mounted.current || activeCompany.current !== companyId) { popup.close(); return; }
-      popup.document.open(); popup.document.write(current.html); popup.document.close();
-      await Promise.all(Array.from(popup.document.images, img => img.complete ? Promise.resolve() : new Promise<void>(resolve => { img.onload = () => resolve(); img.onerror = () => resolve(); })));
-      if (!mounted.current || activeCompany.current !== companyId) popup.close();
-      else if (!popup.closed) { popup.focus(); popup.print(); }
+      if (!mounted.current || activeCompany.current !== companyId) return;
+      setPrintJob({id:current.id,companyId,title:"Plantillas de órdenes de compra",html:current.html});
     } catch (error) {
-      popup.close();
       toast({ title: "No se pudo preparar la impresión", description: error instanceof Error ? error.message : "Volvé a intentar.", variant: "destructive" });
     } finally { setBusy(false); }
   };
@@ -70,6 +64,7 @@ export function PrintModelButton() {
         {canRetry ? <Button variant="ghost" disabled={!canPrint || busy} onClick={() => void print(true)}>Reimprimir mismo lote</Button> : null}
       </div>
       <p className="text-xs text-muted-foreground">{canPrint ? validQuantity ? `${quantity} ${quantity === 1 ? "hoja" : "hojas"} · ${quantity} ${quantity === 1 ? "orden" : "órdenes"} · Original y duplicado · Margen de 5 mm.` : "Ingresá entre 1 y 100 hojas enteras." : "Necesitás permiso para editar proveedores para imprimir órdenes."}</p>
+      {printJob?.companyId === companyId && <NativeHtmlPrintWorkspace key={printJob.id} job={printJob} isCurrent={() => mounted.current && activeCompany.current === companyId} onClose={() => setPrintJob(null)} />}
     </div>
   );
 }

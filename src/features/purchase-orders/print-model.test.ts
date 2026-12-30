@@ -14,7 +14,7 @@ describe("purchase order blank print model", () => {
     expect(dom.querySelectorAll(".identity strong")[1].textContent).toBe("N° 00000031");
     expect(dom.body.textContent).toContain("Original");
     expect(dom.body.textContent).toContain("Duplicado");
-    expect(dom.body.textContent).toContain("CUIT 30-71158289-0");
+    expect(dom.body.textContent).not.toContain("CUIT 30-71158289-0");
     for (const field of ["Proveedor", "Domicilio", "Condición de compra", "Retira", "Referencia", "Autorizado por", "Preparado por"]) expect(dom.body.textContent).toContain(field);
   });
   it("fits two equal bordered halves inside 5mm printer margins without a centre gap", () => {
@@ -64,7 +64,8 @@ describe("purchase order blank print model", () => {
     expect(dom.body.textContent).toContain('alert("x")');
     expect(dom.body.textContent).toContain("Mi dirección");
     expect(dom.body.textContent).toContain("compras@example.test");
-    expect(dom.body.textContent).not.toContain("OTRO CUIT");
+    expect(dom.body.textContent).toContain("CUIT OTRO CUIT");
+    expect(dom.body.textContent).not.toContain("30-71158289-0");
   });
   it("includes the configured company logo twice", () => {
     const html = buildPurchaseOrderModelHtml({ ...DEFAULT_COMPANY_SETTINGS, logo_url: "https://example.test/logo.png" }, { firstNumber: 1, secondNumber: 2 }, "15/10/2026");

@@ -60,8 +60,8 @@ async function mockContext(browser,variant){
     const term=(args.p_search??'').toLowerCase();const match=d=>!term||term.includes(String(d.document_number))||term.includes('alvarez')||term.includes('manguera');
     const rows=docs.filter(d=>match(d)&&(args.p_type==='ALL'||args.p_type===d.doc_type));payload={rows,total:rows.length,page:1};break;
    }
-   case 'save_document_draft_atomic':{
-    const args=r.postDataJSON();savedRequests.push(args);stored={...args.p_header,id:docId,status:'BORRADOR',issue_date:'2026-12-28',document_number:1,created_at:'2026-12-28T12:00:00Z',source_document_id:null,source_document_type:null,source_document_number_snapshot:null,external_invoice_number:null,external_invoice_status:null,external_invoice_date:null};
+   case 'save_document_attempt_v1':case 'save_document_draft_atomic':{
+    const args=r.postDataJSON().p_payload??r.postDataJSON();savedRequests.push(args);stored={...args.p_header,id:docId,status:'BORRADOR',issue_date:'2026-12-28',document_number:1,created_at:'2026-12-28T12:00:00Z',source_document_id:null,source_document_type:null,source_document_number_snapshot:null,external_invoice_number:null,external_invoice_status:null,external_invoice_date:null};
     savedLines=args.p_lines.map((line,i)=>({...line,id:'line-'+i,document_id:docId}));payload=docId;break;
    }
    case 'documents':{if(slowPrint&&u.searchParams.get('id')?.startsWith('eq.'))await sleep(6000);const selected=docs.find(d=>u.searchParams.get('id')==='eq.'+d.id);payload=r.headers().accept?.includes('vnd.pgrst.object')?(selected??null):(selected?[selected]:docs);break;}

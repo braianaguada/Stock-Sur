@@ -1,5 +1,5 @@
 import { renderHook, act } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { PropsWithChildren } from "react";
 import { normalizeDraftLine, useDocumentsMutations } from "./useDocumentsMutations";
 import type { DocRow, DocumentFormState, LineDraft, PriceListItemRow } from "../types";
@@ -24,6 +24,9 @@ vi.mock("@tanstack/react-query", () => ({
     isPending: false,
   }),
 }));
+
+beforeEach(() => localStorage.clear());
+const savedPayload = (payload: Record<string,unknown>) => expect.objectContaining({p_kind:"commercial",p_request_id:expect.any(String),p_payload:expect.objectContaining(payload)});
 
 describe("useDocumentsMutations", () => {
   it("does not reference an undefined draft form during validation", async () => {
@@ -138,7 +141,7 @@ describe("document submission intents", () => {
     vi.mocked(supabase.rpc).mockReset().mockResolvedValueOnce({data:"draft-existing",error:null,count:null,status:200,statusText:"OK"}).mockResolvedValueOnce({data:null,error:null,count:null,status:200,statusText:"OK"});
     const {result}=renderHook(()=>useDocumentsMutations({currentCompanyId:"company-1",defaultPointOfSale:1,userId:"user-1",documents:[{id:"draft-existing",doc_type:"PRESUPUESTO",status:"BORRADOR"} as DocRow],customers:[],technicians:[],serviceOptions:[],lines:[baseLine],draftForm:{...baseDraftForm,point_of_sale:7},totalDraft:2512.7,editingDocId:"draft-existing",priceByItem:new Map([["item-1",1256.35]]),priceListItemByItemId:new Map([["item-1",basePriceRow]]),resetDraftForm:vi.fn(),setDialogOpen:vi.fn(),toast:vi.fn()}));
     await result.current.upsertDraftMutation.mutateAsync("SEND_BUDGET");
-    expect(supabase.rpc).toHaveBeenNthCalledWith(1,"save_document_draft_atomic",expect.objectContaining({p_document_id:"draft-existing",p_header:expect.objectContaining({point_of_sale:7,total:2512.7})}));
+    expect(supabase.rpc).toHaveBeenNthCalledWith(1,"save_document_attempt_v1",savedPayload({p_document_id:"draft-existing",p_header:expect.objectContaining({point_of_sale:7,total:2512.7})}));
     expect(supabase.rpc).toHaveBeenNthCalledWith(2,"transition_document_status",{p_document_id:"draft-existing",p_target_status:"ENVIADO"});
   });
   it("sends the saved commercial snapshot even after the product was renamed", async () => {
@@ -151,8 +154,8 @@ describe("document submission intents", () => {
       priceListItemByItemId: new Map([["item-1", basePriceRow]]), resetDraftForm: vi.fn(), setDialogOpen: vi.fn(), toast: vi.fn(),
     }));
     await result.current.upsertDraftMutation.mutateAsync("SAVE_DRAFT");
-    expect(supabase.rpc).toHaveBeenCalledExactlyOnceWith("save_document_draft_atomic",
-      expect.objectContaining({ p_lines: [expect.objectContaining({ sku_snapshot: "OLD", description: "Descripción original", unit: "un", quantity: 2 })] }));
+    expect(supabase.rpc).toHaveBeenCalledExactlyOnceWith("save_document_attempt_v1",
+      savedPayload({ p_lines: [expect.objectContaining({ sku_snapshot: "OLD", description: "Descripción original", unit: "un", quantity: 2 })] }));
   });
 
   it("never sends a document whose catalog unit changed or is inaccessible", async () => {
@@ -185,7 +188,7 @@ describe("document submission intents", () => {
     let outcome: unknown;
     await act(async () => { outcome = await result.current.upsertDraftMutation.mutateAsync(intent); });
     expect(outcome).toEqual({ intent, documentId: "converted-remito", issued: intent === "ISSUE_REMITO", issueError: null });
-    expect(supabase.rpc).toHaveBeenNthCalledWith(1, "save_document_draft_atomic", expect.objectContaining({ p_document_id: "converted-remito", p_company_id: "company-1", p_lines: [expect.objectContaining({ item_id: "item-1" })] }));
+    expect(supabase.rpc).toHaveBeenNthCalledWith(1, "save_document_attempt_v1", savedPayload({ p_document_id: "converted-remito", p_company_id: "company-1", p_lines: [expect.objectContaining({ item_id: "item-1" })] }));
     if (intent === "ISSUE_REMITO") {
       expect(supabase.rpc).toHaveBeenNthCalledWith(2, "issue_document", { p_document_id: "converted-remito" });
       expect(onRemitoIssued).toHaveBeenCalledExactlyOnceWith("converted-remito");
@@ -367,7 +370,7 @@ describe("manual commercial budget persistence", () => {
       resetDraftForm: vi.fn(), setDialogOpen: vi.fn(), toast: vi.fn(),
     }));
     await act(async () => { await result.current.upsertDraftMutation.mutateAsync("SEND_BUDGET"); });
-    expect(supabase.rpc).toHaveBeenNthCalledWith(1, "save_document_draft_atomic", expect.objectContaining({
+    expect(supabase.rpc).toHaveBeenNthCalledWith(1, "save_document_attempt_v1", savedPayload({
       p_company_id: "company-1",
       p_header: expect.objectContaining({ total, price_list_id: mixed ? "list-1" : null, subtotal: Math.round(total / 1.21 * 100) / 100 }),
       p_lines: expect.arrayContaining([expect.objectContaining({

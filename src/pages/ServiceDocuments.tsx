@@ -1,3 +1,5 @@
+import { fetchServiceDocumentForPrint } from "@/features/services/print-resources";
+import { DocumentSaveRecoveryNotice } from "@/features/documents/components/DocumentSaveRecoveryNotice";
 import { isOneOf, tablePreferenceScope, useScopedTablePreference } from "@/hooks/useScopedTablePreference";
 import { UnsavedChangesDialog } from "@/components/common/UnsavedChangesDialog";
 import { useDialogDiscardGuard } from "@/hooks/use-dialog-discard-guard";
@@ -27,14 +29,13 @@ import { useCompanyBrand } from "@/contexts/company-brand-context";
 import { useToast } from "@/hooks/use-toast";
 import { getErrorMessage } from "@/lib/errors";
 import { formatBusinessDate, formatMoney } from "@/lib/formatters";
-import { openPrintWindow, requestPrintWhenReady, writePrintWindow } from "@/lib/print";
+import { NativeHtmlPrintWorkspace, type NativeHtmlPrintJob } from "@/features/documents/components/NativeHtmlPrintWorkspace";
 import { usePdfDownloadFeedback } from "@/components/common/PdfDownloadFeedback";
 import { choosePdfSaveTarget, savePrintHtmlAsPdf } from "@/lib/pdf-download";
 import {
   acceptServiceDocumentAiSuggestion,
   createServiceDocumentShareLink,
   fetchActiveServiceDocumentShareLink,
-  fetchServiceDocumentPrintResources,
   revokeServiceDocumentShareLink,
 } from "@/features/services/api";
 import { ServiceQuoteAiAssistantDialog } from "@/features/services/components/ServiceQuoteAiAssistantDialog";
@@ -78,7 +79,7 @@ type PendingConfirmation =
   | { kind: "append-ai"; params: AiSuggestionApplyParams };
 
 export default function ServiceDocumentsPage() {
-  const { currentCompany, companyRoleCodes, companyPermissionCodes, user } = useAuth();
+  const { currentCompany, companyRoleCodes, companyPermissionCodes, user, actorUser } = useAuth();
   const preferences = tablePreferenceScope("service-documents", currentCompany?.id, user?.id);
   const { settings } = useCompanyBrand();
   const { toast } = useToast();
@@ -97,6 +98,7 @@ export default function ServiceDocumentsPage() {
   const [lines, setLines] = useState<ServiceDocumentLine[]>([{ ...EMPTY_SERVICE_LINE }]);
   const [attachments, setAttachments] = useState<ServiceDocumentAttachmentDraft[]>([]);
   const [shareDocument, setShareDocument] = useState<ServiceDocument | null>(null);
+  const activeShare = useRef<{ companyId: string; documentId: string } | null>(null);
   const [shareLink, setShareLink] = useState<ServiceDocumentShareLink | null>(null);
   const [whatsAppPhone, setWhatsAppPhone] = useState("");
   const [shareEmail, setShareEmail] = useState("");
@@ -194,8 +196,9 @@ export default function ServiceDocumentsPage() {
     setPendingAiSuggestionId(null);
   };
 
-  const { upsertMutation, duplicateMutation, transitionMutation } = useServiceDocumentMutations({
+  const { upsertMutation, duplicateMutation, transitionMutation, saveAttempt } = useServiceDocumentMutations({
     companyId: currentCompany?.id ?? null,
+    actorId: actorUser?.id ?? user?.id,
     editingDocumentId,
     editorOpen: dialogOpen,
     form,
@@ -274,26 +277,25 @@ export default function ServiceDocumentsPage() {
 
   const printCompany = useRef(currentCompany?.id);
   printCompany.current = currentCompany?.id;
+  const [printJob, setPrintJob] = useState<(NativeHtmlPrintJob & { companyId: string; document: ServiceDocument; key: number }) | null>(null);
+  const printRequest = useRef(0);
+  const closePrintJob = () => { printRequest.current += 1; setPrintJob(null); };
   const openServicePrint = async (document: ServiceDocument) => {
     const companyId = currentCompany?.id;
-    if (!companyId || !canPrintServiceDocuments) return;
-    const isCurrent = () => printCompany.current === companyId;
-    const win = openPrintWindow(`<!doctype html><html><head><title>Imprimiendo...</title><style>
-      html,body{margin:0;padding:0;background:#fff}
-      body{font-family:Arial,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;color:#334155}
-      </style></head><body>Preparando impresión...</body></html>`);
-    if (!win) { toast({ title: "No se pudo abrir la impresión", description: "Permití las ventanas emergentes y reintentá.", variant: "destructive" }); return; }
+    if (!companyId || !canPrintServiceDocuments || document.company_id !== companyId || settings.company_id !== companyId) return;
+    const key = ++printRequest.current;
+    const job = { key, title: `Documento SERV-${String(document.number).padStart(6,"0")}`, companyId, document };
+    const isCurrent = () => printCompany.current === companyId && printRequest.current === key;
+    setPrintJob(job);
     try {
-      const resources = await fetchServiceDocumentPrintResources(currentCompany?.id ?? null, document.id);
-      if (!isCurrent() || win.closed) { if (!win.closed) win.close(); return; }
-      writePrintWindow(win, buildServiceDocumentPrintHtml({ document, ...resources, companySettings: settings, forPrinting: true }));
-      await requestPrintWhenReady(win, isCurrent);
+      const resources = await fetchServiceDocumentForPrint(companyId, document.id);
+      if (!isCurrent()) return;
+      if (!resources?.lines.length || resources.attachments.some(attachment => !attachment.signed_url)) throw Error("No se pudieron verificar todos los productos y adjuntos.");
+      setPrintJob({ ...job, html: buildServiceDocumentPrintHtml({ ...resources, companySettings: settings, forPrinting: true }) });
     } catch (error) {
-      win.close();
-      toast({ title: "No se pudo preparar la impresión", description: getErrorMessage(error), variant: "destructive" });
+      if (isCurrent()) setPrintJob({ ...job, error: getErrorMessage(error) });
     }
   };
-
   const downloadServicePdf = async (document: ServiceDocument) => {
     const fileName = `Presupuesto-Servicio-SERV-${String(document.number).padStart(6, "0")}.pdf`;
     let target;
@@ -307,9 +309,10 @@ export default function ServiceDocumentsPage() {
 
     setDownloadingDocumentId(document.id);
     try {
-      const resources = await fetchServiceDocumentPrintResources(currentCompany?.id ?? null, document.id);
+      if (!currentCompany?.id || currentCompany.id !== document.company_id || settings.company_id !== document.company_id) return;
+      const resources = await fetchServiceDocumentForPrint(currentCompany.id, document.id);
+      if (printCompany.current !== document.company_id || !resources?.lines.length || resources.attachments.some(attachment => !attachment.signed_url)) throw Error("No se pudieron verificar todos los productos y adjuntos.");
       const html = buildServiceDocumentPrintHtml({
-        document,
         ...resources,
         companySettings: settings,
       });
@@ -317,8 +320,9 @@ export default function ServiceDocumentsPage() {
         html,
         fileName,
         proof: { mode: "authenticated", kind: "service", documentId: document.id },
-        target,
+        target, isCurrent: () => printCompany.current === document.company_id,
       });
+      if (printCompany.current !== document.company_id) return;
       onPdfSaved(saved);
       toast({ title: saved?.method === "downloaded" ? "Descarga iniciada" : "PDF guardado" });
     } catch (error) {
@@ -541,6 +545,10 @@ export default function ServiceDocumentsPage() {
   };
 
   const openShare = async (document: ServiceDocument) => {
+    if (!currentCompany?.id || document.company_id !== currentCompany.id) return;
+    const scope = { companyId: currentCompany.id, documentId: document.id };
+    activeShare.current = scope;
+    const isCurrentShare = () => activeShare.current === scope && printCompany.current === scope.companyId;
     setShareDocument(document);
     setShareLink(null);
     setShareSubject(`Presupuesto de servicio N° SERV-${String(document.number).padStart(6, "0")}`);
@@ -549,7 +557,8 @@ export default function ServiceDocumentsPage() {
     setWhatsAppPhone(document.customers?.phone ?? "");
     setShareLinkLoading(true);
     try {
-      const activeLink = await fetchActiveServiceDocumentShareLink(currentCompany?.id ?? null, document.id);
+      const activeLink = await fetchActiveServiceDocumentShareLink(scope.companyId, document.id);
+      if (!isCurrentShare()) return;
       const publicLink = activeLink ? buildPublicServiceDocumentUrl(activeLink.token) : "";
       setShareLink(activeLink);
       setShareMessage(activeLink ? buildServiceDocumentShareMessage(document, publicLink) : "");
@@ -560,16 +569,20 @@ export default function ServiceDocumentsPage() {
         variant: "destructive",
       });
     } finally {
-      setShareLinkLoading(false);
+      if (isCurrentShare()) setShareLinkLoading(false);
     }
   };
 
   const ensureShareLink = async () => {
-    if (!shareDocument) return null;
-    if (shareLink?.enabled) return shareLink;
+    if (!shareDocument || !activeShare.current) return null;
+    const scope = activeShare.current;
+    const isCurrentShare = () => activeShare.current === scope && printCompany.current === scope.companyId;
+    if (!isCurrentShare()) return null;
+    if (shareLink?.enabled && (!shareLink.expires_at || Date.parse(shareLink.expires_at) > Date.now())) return shareLink;
     setShareLinkLoading(true);
     try {
       const link = await createServiceDocumentShareLink(shareDocument.id);
+      if (!isCurrentShare()) return null;
       const publicLink = buildPublicServiceDocumentUrl(link.token);
       const message = buildServiceDocumentShareMessage(shareDocument, publicLink);
       setShareLink(link);
@@ -584,7 +597,7 @@ export default function ServiceDocumentsPage() {
       console.error("Failed to create service document share link", error);
       return null;
     } finally {
-      setShareLinkLoading(false);
+      if (isCurrentShare()) setShareLinkLoading(false);
     }
   };
 
@@ -677,6 +690,10 @@ export default function ServiceDocumentsPage() {
   return (
     <AppLayout>
       <PageContainer archetype="workspace" className="page-shell">
+        {!dialogOpen && saveAttempt.pending && <DocumentSaveRecoveryNotice attachments={saveAttempt.pending.attachments} busy={saveAttempt.recovering} recover={saveAttempt.recover} onRecovered={(result) => {
+          void refetchDocuments(); if (result.documentId) setPreviewDocumentId(result.documentId);
+          toast({ title: result.documentId ? "Documento de servicio recuperado" : "Intento anterior cerrado", description: result.documentId ? "Revisá el estado y los adjuntos registrados antes de continuar." : "No se registró un documento con ese intento; podés guardar de nuevo." });
+        }} />}
         {!currentCompany ? <CompanyAccessNotice description="Necesitas una empresa activa para crear presupuestos de servicio." /> : null}
 
         {downloadFeedback}
@@ -1050,7 +1067,7 @@ export default function ServiceDocumentsPage() {
         </DialogContent>
       </Dialog>
       <UnsavedChangesDialog open={guard.confirmOpen} onOpenChange={guard.setConfirmOpen} onDiscard={guard.discard} />
-      <Dialog open={Boolean(shareDocument)} onOpenChange={(open) => { if (!open) { setShareDocument(null); setShareLink(null); } }}>
+      <Dialog open={Boolean(shareDocument)} onOpenChange={(open) => { if (!open) { activeShare.current = null; setShareDocument(null); setShareLink(null); } }}>
         <DialogContent className="max-w-3xl">
           <DialogHeader>
             <DialogTitle>Compartir presupuesto</DialogTitle>
@@ -1133,6 +1150,7 @@ export default function ServiceDocumentsPage() {
         onApply={applyAiSuggestion}
       />
       <ServiceRemitoImportDialog companyId={currentCompany?.id ?? null} open={remitoImportOpen} onOpenChange={setRemitoImportOpen} onImport={importRemitoDraft} />
+      {printJob && printJob.companyId === currentCompany?.id && <NativeHtmlPrintWorkspace key={printJob.key} job={printJob} isCurrent={() => printCompany.current === printJob.companyId && printRequest.current === printJob.key} onClose={closePrintJob} onRetry={() => void openServicePrint(printJob.document)} />}
     </AppLayout>
   );
 }

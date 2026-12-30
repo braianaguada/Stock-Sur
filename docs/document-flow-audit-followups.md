@@ -74,3 +74,31 @@ Do not infer historical provenance; show incomplete cost coverage.
 Separate follow-ups from 076000/076350/076500. Real rollback fixtures and
 synthetic browser regressions before staging deployment; production out of
 scope. Do not represent as implemented until corresponding tests and deployment.
+
+## 30/12 audit correction candidate
+
+Migration 20261230081400 scopes durable save/copy receipts to the authenticated actor,
+company, module and operation UUID. Canonical save and receipt commit atomically;
+an explicit recovery serializes against the same key, returns the saved ID or
+permanently closes a previously unregistered attempt. No form/customer/attachment
+contents are stored in localStorage. The old non-atomic save fallback and legacy
+quote write screen/policies are retired. A lost response never creates a fresh draft.
+The operator reviews recovered document status before issuing; pending service
+attachments may be reselected after refresh. New attachment paths use SHA-256 of
+content, so an ambiguous upload can be read back and compared byte-for-byte without
+overwriting, and metadata insertion has a unique path. Existing attached files are
+not migrated. Migration 20261230081401 serializes link creation and expires old
+service links, preserving permission checks and link revocation semantics.
+
+Service print/PDF reads the exact current company document and all paginated lines
+and printable attachments. Historical and purchase templates now print natively in
+the current window; purchase template CUIT uses company settings rather than a
+hardcoded number. Service search no longer re-fetches all history on each keypress.
+
+Focused Vitest: 95 passing. Synthetic PGlite receipt/share wrapper test passed with
+canonical transaction stubs (not a substitute for the business-validator fixtures or
+real PostgreSQL multi-session QA). Chromium browser fixture: desktop/mobile mixed
+budget and remito plus saved-response loss/reload, one save; native A4 service and
+historic portrait, purchase landscape, one page each including verified text.
+No real database or external network used. Real authenticated staging validation and
+physical printer verification remain pending.

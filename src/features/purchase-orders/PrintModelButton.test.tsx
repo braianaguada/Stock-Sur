@@ -9,10 +9,21 @@ vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => ({ currentCompany: { i
 vi.mock("@/contexts/company-brand-context", () => ({ useCompanyBrand: () => ({ isLoading: false, settings: { company_id: mocks.brandCompany, app_name: "QA" } }) }));
 vi.mock("@/hooks/use-toast", () => ({ useToast: () => ({ toast: mocks.toast }) }));
 
-function popup() {
-  return { opener: null, closed: false, document: { write: vi.fn(), open: vi.fn(), close: vi.fn(), images: [] }, close: vi.fn(), focus: vi.fn(), print: vi.fn() };
+function nativePrint() {
+  vi.spyOn(document,"hasFocus").mockReturnValue(false);
+  const open = vi.spyOn(window,"open").mockReturnValue(null);
+  vi.spyOn(window,"focus").mockImplementation(()=>undefined);
+  const print = vi.spyOn(window,"print").mockImplementation(()=>undefined);
+  return {open,print};
 }
-
+async function printPreview() {
+  const frame = await screen.findByTitle("Vista previa de impresión");
+  const html = frame.getAttribute("srcdoc")!;
+  await waitFor(() => expect(screen.getByRole("button",{name:"Imprimir ahora"})).toBeEnabled());
+  fireEvent.click(screen.getByRole("button",{name:"Imprimir ahora"}));
+  fireEvent.click(screen.getByRole("button",{name:"Cerrar"}));
+  return html;
+}
 describe("PrintModelButton", () => {
   beforeEach(() => { mocks.rpc.mockReset(); mocks.toast.mockReset(); mocks.brandCompany = "company-1"; mocks.permissions = ["suppliers.edit"]; mocks.roles = ["user"]; });
   afterEach(() => vi.restoreAllMocks());
@@ -35,12 +46,13 @@ describe("PrintModelButton", () => {
   it("allows an effective superadmin without explicit supplier permissions", async () => {
     mocks.roles = ["user", "superadmin"];
     mocks.permissions = [];
-    const win = popup();
-    vi.spyOn(window, "open").mockReturnValue(win as unknown as Window);
+    const win = nativePrint();
     mocks.rpc.mockResolvedValue({ data: { firstNumber: 1, secondNumber: 2, sheetCount: 1, lastNumber: 1 }, error: null });
     render(<PrintModelButton />);
     fireEvent.click(screen.getByRole("button", { name: /Imprimir/ }));
-    await waitFor(() => expect(win.print).toHaveBeenCalledTimes(1));
+    await printPreview();
+    expect(win.print).toHaveBeenCalledTimes(1);
+    expect(win.open).not.toHaveBeenCalled();
     expect(mocks.rpc).toHaveBeenCalledWith("reserve_purchase_order_template_sheets", { p_company_id: "company-1", p_request_id: expect.any(String), p_sheet_count: 1 });
   });
 
@@ -52,48 +64,51 @@ describe("PrintModelButton", () => {
   });
 
   it("reprints the same sheet without allocating more numbers", async () => {
-    const win = popup();
-    vi.spyOn(window, "open").mockReturnValue(win as unknown as Window);
+    const win = nativePrint();
     mocks.rpc.mockResolvedValue({ data: { firstNumber: 1, secondNumber: 2, sheetCount: 1, lastNumber: 1 }, error: null });
     render(<PrintModelButton />);
     fireEvent.click(screen.getByRole("button", { name: "Imprimir plantillas" }));
-    await waitFor(() => expect(win.print).toHaveBeenCalledTimes(1));
+    await printPreview();
+    expect(win.print).toHaveBeenCalledTimes(1);
+    expect(win.open).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Reimprimir mismo lote" }));
-    await waitFor(() => expect(win.print).toHaveBeenCalledTimes(2));
+    await printPreview();
+    expect(win.print).toHaveBeenCalledTimes(2);
     expect(mocks.rpc).toHaveBeenCalledTimes(1);
     expect(mocks.rpc).toHaveBeenCalledWith("reserve_purchase_order_template_sheets", { p_company_id: "company-1", p_request_id: expect.any(String), p_sheet_count: 1 });
   });
 
   it("closes pending previews when leaving the company context", async () => {
-    const win = popup();
-    vi.spyOn(window, "open").mockReturnValue(win as unknown as Window);
+    const win = nativePrint();
     let resolve!: (value: unknown) => void;
     mocks.rpc.mockReturnValue(new Promise(done => { resolve = done; }));
     const view = render(<PrintModelButton />);
     fireEvent.click(screen.getByRole("button", { name: "Imprimir plantillas" }));
     view.unmount();
     await act(async () => { resolve({ data: { firstNumber: 1, secondNumber: 2, sheetCount: 1, lastNumber: 1 }, error: null }); });
-    expect(win.close).toHaveBeenCalled();
     expect(win.print).not.toHaveBeenCalled();
-    expect(win.document.write).toHaveBeenCalledTimes(1);
+    expect(win.open).not.toHaveBeenCalled();
+    expect(screen.queryByTitle("Vista previa de impresión")).not.toBeInTheDocument();
   });
 
   it("reserves the chosen sheet count and reprints that batch after changing the next quantity", async () => {
-    const win = popup();
-    vi.spyOn(window, "open").mockReturnValue(win as unknown as Window);
+    const win = nativePrint();
     mocks.rpc.mockResolvedValue({ data: { firstNumber: 11, secondNumber: 12, sheetCount: 3, lastNumber: 13 }, error: null });
     render(<PrintModelButton />);
     fireEvent.change(screen.getByLabelText("Hojas A4"), { target: { value: "3" } });
     fireEvent.click(screen.getByRole("button", { name: /Imprimir/ }));
-    await waitFor(() => expect(win.print).toHaveBeenCalledTimes(1));
+    const firstHtml = await printPreview();
+    expect(win.print).toHaveBeenCalledTimes(1);
+    expect(win.open).not.toHaveBeenCalled();
     expect(mocks.rpc).toHaveBeenCalledWith("reserve_purchase_order_template_sheets", expect.objectContaining({ p_sheet_count: 3 }));
-    const printedHtml = win.document.write.mock.calls[1][0];
+    const printedHtml = firstHtml;
     expect(new DOMParser().parseFromString(printedHtml, "text/html").querySelectorAll("main.page")).toHaveLength(3);
     fireEvent.change(screen.getByLabelText("Hojas A4"), { target: { value: "5" } });
     fireEvent.click(screen.getByRole("button", { name: "Reimprimir mismo lote" }));
-    await waitFor(() => expect(win.print).toHaveBeenCalledTimes(2));
+    const secondHtml = await printPreview();
+    expect(win.print).toHaveBeenCalledTimes(2);
     expect(mocks.rpc).toHaveBeenCalledTimes(1);
-    expect(win.document.write.mock.calls[3][0]).toBe(printedHtml);
+    expect(secondHtml).toBe(printedHtml);
   });
   it.each(["0", "101", "1.5", ""])("does not reserve invalid sheet quantity %s", value => {
     const open = vi.spyOn(window, "open");
@@ -105,8 +120,7 @@ describe("PrintModelButton", () => {
     expect(mocks.rpc).not.toHaveBeenCalled();
   });
   it("retries a failed reservation with the original request and quantity", async () => {
-    const win = popup();
-    vi.spyOn(window, "open").mockReturnValue(win as unknown as Window);
+    const win = nativePrint();
     mocks.rpc.mockResolvedValueOnce({ data: null, error: { message: "Connection interrupted" } });
     render(<PrintModelButton />);
     fireEvent.change(screen.getByLabelText("Hojas A4"), { target: { value: "3" } });
@@ -115,7 +129,8 @@ describe("PrintModelButton", () => {
     fireEvent.change(screen.getByLabelText("Hojas A4"), { target: { value: "5" } });
     mocks.rpc.mockResolvedValueOnce({ data: { firstNumber: 1, secondNumber: 2, sheetCount: 3, lastNumber: 3 }, error: null });
     fireEvent.click(screen.getByRole("button", { name: "Reimprimir mismo lote" }));
-    await waitFor(() => expect(win.print).toHaveBeenCalled());
+    await printPreview();
+    expect(win.print).toHaveBeenCalled();
     expect(mocks.rpc.mock.calls[1]).toEqual(mocks.rpc.mock.calls[0]);
   });
 });

@@ -31,7 +31,7 @@ export function useServiceDocuments(params: {
   });
 
   const documentsQuery = useQuery({
-    queryKey: queryKeys.serviceDocuments.list(companyId, trimmedSearch, status, customerId),
+    queryKey: queryKeys.serviceDocuments.list(companyId, "", status, customerId),
     enabled: Boolean(companyId),
     queryFn: async () => {
       const rows = await fetchAllPages(() => {
@@ -45,17 +45,16 @@ export function useServiceDocuments(params: {
       if (customerId !== "ALL") query = query.eq("customer_id", customerId);
       return query;
       }) as ServiceDocument[];
-      if (!trimmedSearch) return rows;
-      const lowerSearch = trimmedSearch.toLowerCase();
-      return rows.filter((document) => {
-        const customerName = document.customers?.name?.toLowerCase() ?? "";
-        const reference = document.reference?.toLowerCase() ?? "";
-        const number = String(document.number);
-        return customerName.includes(lowerSearch) || reference.includes(lowerSearch) || number.includes(lowerSearch);
-      });
+      return rows;
     },
   });
 
+  const matchingDocuments = useMemo(() => {
+    const rows = documentsQuery.data ?? [];
+    if (!trimmedSearch) return rows;
+    const lowerSearch = trimmedSearch.toLowerCase();
+    return rows.filter(document => [document.customers?.name, document.reference, String(document.number)].some(value => value?.toLowerCase().includes(lowerSearch)));
+  }, [documentsQuery.data, trimmedSearch]);
   const documentQuery = useQuery({
     queryKey: queryKeys.serviceDocuments.detail(companyId, documentId),
     enabled: Boolean(companyId && documentId),
@@ -158,7 +157,7 @@ export function useServiceDocuments(params: {
 
   return {
     customers: customersQuery.data ?? [],
-    documents: documentsQuery.data ?? [],
+    documents: matchingDocuments,
     selectedDocument: documentQuery.data ?? null,
     selectedLines: linesQuery.data ?? [],
     selectedAttachments: attachmentsQuery.data ?? [],

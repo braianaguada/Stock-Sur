@@ -21,7 +21,7 @@ export function buildPurchaseOrderModelHtml(settings: CompanySettings, batch: Pr
     <header><div class="brand">${logo}<h1>${e(settings.legal_name || settings.app_name)}</h1>
       ${[settings.address, settings.phone, settings.email].filter(Boolean).map(value => `<p>${e(value!)}</p>`).join("")}
       <p>${e(settings.document_tagline || "")}</p></div>
-      <div class="identity"><h2>ORDEN DE COMPRA</h2><p>${copy}</p><strong>N° ${String(number).padStart(8, "0")}</strong><p>Fecha: ${e(date)}</p><p>CUIT 30-71158289-0</p></div></header>
+      <div class="identity"><h2>ORDEN DE COMPRA</h2><p>${copy}</p><strong>N° ${String(number).padStart(8, "0")}</strong><p>Fecha: ${e(date)}</p>${settings.tax_id ? `<p>CUIT ${e(settings.tax_id)}</p>` : ""}</div></header>
     <div class="field">Proveedor:<span>${e(filled?.supplier ?? "")}</span></div><div class="field">Domicilio:<span>${e(filled?.form.address ?? "")}</span></div>
     <div class="field">Condición de compra:<span>${e(filled?.form.condition ?? "")}</span></div>
     <table><thead><tr><th class="qty">Cant.</th><th>Descripción</th><th class="price">${filled?.charges ? "P. unitario neto" : "P. unitario"}</th><th class="price">${filled?.charges ? "Importe neto" : "Importe"}</th></tr></thead>
