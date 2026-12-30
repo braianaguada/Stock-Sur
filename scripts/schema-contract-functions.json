@@ -1,0 +1,1555 @@
+{
+  "rows": [
+    {
+      "proname": "apply_physical_inventory_count",
+      "signature": "p_company_id uuid, p_count_id uuid, p_revision integer, p_reason text",
+      "proargnames": [
+        "p_company_id",
+        "p_count_id",
+        "p_revision",
+        "p_reason"
+      ],
+      "pronargdefaults": 0,
+      "pronargs": 4,
+      "auth_exec": true
+    },
+    {
+      "proname": "apply_reviewed_import_costs",
+      "signature": "p_company_id uuid, p_operation_id uuid, p_version_id uuid, p_selection jsonb",
+      "proargnames": [
+        "p_company_id",
+        "p_operation_id",
+        "p_version_id",
+        "p_selection"
+      ],
+      "pronargdefaults": 0,
+      "pronargs": 4,
+      "auth_exec": true
+    },
+    {
+      "proname": "apply_reviewed_item_normalization",
+      "signature": "p_company_id uuid, p_operation_id uuid, p_rows jsonb",
+      "proargnames": [
+        "p_company_id",
+        "p_operation_id",
+        "p_rows"
+      ],
+      "pronargdefaults": 0,
+      "pronargs": 3,
+      "auth_exec": true
+    },
+    {
+      "proname": "approve_budget_create_remito",
+      "signature": "p_document_id uuid",
+      "proargnames": [
+        "p_document_id"
+      ],
+      "pronargdefaults": 0,
+      "pronargs": 1,
+      "auth_exec": true
+    },
+    {
+      "proname": "approve_budget_create_remito_with_links",
+      "signature": "p_company_id uuid, p_document_id uuid, p_price_list_id uuid, p_links jsonb",
+      "proargnames": [
+        "p_company_id",
+        "p_document_id",
+        "p_price_list_id",
+        "p_links"
+      ],
+      "pronargdefaults": 0,
+      "pronargs": 4,
+      "auth_exec": true
+    },
+    {
+      "proname": "archive_price_list_import",
+      "signature": "p_company_id uuid, p_operation_id uuid, p_list_id uuid, p_semantics text, p_currency text, p_file_name text, p_sheet text, p_notes text, p_rows jsonb, p_rejected_count integer, p_review_token text",
+      "proargnames": [
+        "p_company_id",
+        "p_operation_id",
+        "p_list_id",
+        "p_semantics",
+        "p_currency",
+        "p_file_name",
+        "p_sheet",
+        "p_notes",
+        "p_rows",
+        "p_rejected_count",
+        "p_review_token"
+      ],
+      "pronargdefaults": 0,
+      "pronargs": 11,
+      "auth_exec": true
+    },
+    {
+      "proname": "archive_reviewed_supplier_import_with_original",
+      "signature": "p_company_id uuid, p_operation_id uuid, p_request jsonb",
+      "proargnames": [
+        "p_company_id",
+        "p_operation_id",
+        "p_request"
+      ],
+      "pronargdefaults": 0,
+      "pronargs": 3,
+      "auth_exec": true
+    },
+    {
+      "proname": "attach_cash_sale_receipt",
+      "signature": "p_sale_id uuid, p_receipt_kind cash_receipt_kind, p_document_id uuid, p_receipt_reference text",
+      "proargnames": [
+        "p_sale_id",
+        "p_receipt_kind",
+        "p_document_id",
+        "p_receipt_reference"
+      ],
+      "pronargdefaults": 2,
+      "pronargs": 4,
+      "auth_exec": true
+    },
+    {
+      "proname": "budget_follow_up_request_applied",
+      "signature": "p_company_id uuid, p_document_id uuid, p_request_id uuid",
+      "proargnames": [
+        "p_company_id",
+        "p_document_id",
+        "p_request_id"
+      ],
+      "pronargdefaults": 0,
+      "pronargs": 3,
+      "auth_exec": true
+    },
+    {
+      "proname": "cancel_cash_adjustment",
+      "signature": "p_adjustment_id uuid, p_reason text",
+      "proargnames": [
+        "p_adjustment_id",
+        "p_reason"
+      ],
+      "pronargdefaults": 1,
+      "pronargs": 2,
+      "auth_exec": true
+    },
+    {
+      "proname": "cancel_cash_expense",
+      "signature": "p_expense_id uuid, p_reason text",
+      "proargnames": [
+        "p_expense_id",
+        "p_reason"
+      ],
+      "pronargdefaults": 1,
+      "pronargs": 2,
+      "auth_exec": true
+    },
+    {
+      "proname": "cancel_cash_sale",
+      "signature": "p_sale_id uuid, p_reason text",
+      "proargnames": [
+        "p_sale_id",
+        "p_reason"
+      ],
+      "pronargdefaults": 1,
+      "pronargs": 2,
+      "auth_exec": true
+    },
+    {
+      "proname": "cancel_physical_inventory_count",
+      "signature": "p_company_id uuid, p_count_id uuid, p_revision integer, p_reason text",
+      "proargnames": [
+        "p_company_id",
+        "p_count_id",
+        "p_revision",
+        "p_reason"
+      ],
+      "pronargdefaults": 0,
+      "pronargs": 4,
+      "auth_exec": true
+    },
+    {
+      "proname": "clear_document_external_invoice",
+      "signature": "p_document_id uuid",
+      "proargnames": [
+        "p_document_id"
+      ],
+      "pronargdefaults": 0,
+      "pronargs": 1,
+      "auth_exec": true
+    },
+    {
+      "proname": "close_cash_closure",
+      "signature": "p_closure_id uuid, p_counted_cash_total numeric, p_counted_point_total numeric, p_counted_transfer_total numeric, p_notes text",
+      "proargnames": [
+        "p_closure_id",
+        "p_counted_cash_total",
+        "p_counted_point_total",
+        "p_counted_transfer_total",
+        "p_notes"
+      ],
+      "pronargdefaults": 3,
+      "pronargs": 5,
+      "auth_exec": true
+    },
+    {
+      "proname": "close_purchase_order_remainder",
+      "signature": "p_company_id uuid, p_order_id uuid, p_reason text",
+      "proargnames": [
+        "p_company_id",
+        "p_order_id",
+        "p_reason"
+      ],
+      "pronargdefaults": 0,
+      "pronargs": 3,
+      "auth_exec": true
+    },
+    {
+      "proname": "confirm_work_material",
+      "signature": "p_line_id uuid, p_consumed numeric, p_reason text",
+      "proargnames": [
+        "p_line_id",
+        "p_consumed",
+        "p_reason"
+      ],
+      "pronargdefaults": 0,
+      "pronargs": 3,
+      "auth_exec": true
+    },
+    {
+      "proname": "create_billing_credit_note_b_from_invoice",
+      "signature": "p_billing_document_id uuid",
+      "proargnames": [
+        "p_billing_document_id"
+      ],
+      "pronargdefaults": 0,
+      "pronargs": 1,
+      "auth_exec": true
+    },
+    {
+      "proname": "create_billing_draft_from_cash_sale",
+      "signature": "p_cash_sale_id uuid, p_invoice_type text",
+      "proargnames": [
+        "p_cash_sale_id",
+        "p_invoice_type"
+      ],
+      "pronargdefaults": 1,
+      "pronargs": 2,
+      "auth_exec": true
+    },
+    {
+      "proname": "create_company",
+      "signature": "p_name text, p_slug text",
+      "proargnames": [
+        "p_name",
+        "p_slug"
+      ],
+      "pronargdefaults": 0,
+      "pronargs": 2,
+      "auth_exec": true
+    },
+    {
+      "proname": "create_document_share_link",
+      "signature": "p_document_id uuid, p_expires_at timestamp with time zone",
+      "proargnames": [
+        "p_document_id",
+        "p_expires_at"
+      ],
+      "pronargdefaults": 1,
+      "pronargs": 2,
+      "auth_exec": true
+    },
+    {
+      "proname": "create_internal_material_withdrawal",
+      "signature": "p_company_id uuid, p_request_id uuid, p_technician_id uuid, p_destination text, p_service_id uuid, p_point_of_sale integer, p_lines jsonb",
+      "proargnames": [
+        "p_company_id",
+        "p_request_id",
+        "p_technician_id",
+        "p_destination",
+        "p_service_id",
+        "p_point_of_sale",
+        "p_lines"
+      ],
+      "pronargdefaults": 0,
+      "pronargs": 7,
+      "auth_exec": true
+    },
+    {
+      "proname": "create_item_complete",
+      "signature": "p_company_id uuid, p_operation_id uuid, p_item jsonb, p_cost numeric, p_initial_stock numeric, p_aliases jsonb, p_prices jsonb",
+      "proargnames": [
+        "p_company_id",
+        "p_operation_id",
+        "p_item",
+        "p_cost",
+        "p_initial_stock",
+        "p_aliases",
+        "p_prices"
+      ],
+      "pronargdefaults": 4,
+      "pronargs": 7,
+      "auth_exec": true
+    },
+    {
+      "proname": "create_legacy_catalog_import",
+      "signature": "p_company_id uuid, p_operation_id uuid, p_rows jsonb, p_expected_review jsonb",
+      "proargnames": [
+        "p_company_id",
+        "p_operation_id",
+        "p_rows",
+        "p_expected_review"
+      ],
+      "pronargdefaults": 0,
+      "pronargs": 4,
+      "auth_exec": true
+    },
+    {
+      "proname": "create_physical_inventory_count",
+      "signature": "p_company_id uuid, p_count_id uuid, p_title text, p_blind boolean, p_item_ids uuid[]",
+      "proargnames": [
+        "p_company_id",
+        "p_count_id",
+        "p_title",
+        "p_blind",
+        "p_item_ids"
+      ],
+      "pronargdefaults": 0,
+      "pronargs": 5,
+      "auth_exec": true
+    },
+    {
+      "proname": "create_service_document_copy_with_sections",
+      "signature": "p_source_document_id uuid, p_target_type service_document_type",
+      "proargnames": [
+        "p_source_document_id",
+        "p_target_type"
+      ],
+      "pronargdefaults": 0,
+      "pronargs": 2,
+      "auth_exec": true
+    },
+    {
+      "proname": "create_service_document_share_link",
+      "signature": "p_service_document_id uuid, p_expires_at timestamp with time zone",
+      "proargnames": [
+        "p_service_document_id",
+        "p_expires_at"
+      ],
+      "pronargdefaults": 1,
+      "pronargs": 2,
+      "auth_exec": true
+    },
+    {
+      "proname": "create_supplier_purchase_order",
+      "signature": "p_company_id uuid, p_supplier_id uuid, p_catalog_version_id uuid, p_lines jsonb, p_notes text",
+      "proargnames": [
+        "p_company_id",
+        "p_supplier_id",
+        "p_catalog_version_id",
+        "p_lines",
+        "p_notes"
+      ],
+      "pronargdefaults": 1,
+      "pronargs": 5,
+      "auth_exec": true
+    },
+    {
+      "proname": "create_work_material_withdrawal",
+      "signature": "p_service_id uuid, p_technician_id uuid, p_point_of_sale integer, p_lines jsonb",
+      "proargnames": [
+        "p_service_id",
+        "p_technician_id",
+        "p_point_of_sale",
+        "p_lines"
+      ],
+      "pronargdefaults": 0,
+      "pronargs": 4,
+      "auth_exec": true
+    },
+    {
+      "proname": "customer_account_statement_page",
+      "signature": "p_company_id uuid, p_customer_id uuid, p_from date, p_to date, p_status text, p_search text, p_page integer, p_page_size integer",
+      "proargnames": [
+        "p_company_id",
+        "p_customer_id",
+        "p_from",
+        "p_to",
+        "p_status",
+        "p_search",
+        "p_page",
+        "p_page_size"
+      ],
+      "pronargdefaults": 7,
+      "pronargs": 8,
+      "auth_exec": true
+    },
+    {
+      "proname": "customer_workspace_archive",
+      "signature": "p_company_id uuid, p_customer_id uuid, p_archive boolean",
+      "proargnames": [
+        "p_company_id",
+        "p_customer_id",
+        "p_archive"
+      ],
+      "pronargdefaults": 0,
+      "pronargs": 3,
+      "auth_exec": true
+    },
+    {
+      "proname": "customer_workspace_page",
+      "signature": "p_company_id uuid, p_search text, p_state text, p_page integer, p_page_size integer",
+      "proargnames": [
+        "p_company_id",
+        "p_search",
+        "p_state",
+        "p_page",
+        "p_page_size"
+      ],
+      "pronargdefaults": 4,
+      "pronargs": 5,
+      "auth_exec": true
+    },
+    {
+      "proname": "delete_supplier_purchase_order_draft",
+      "signature": "p_company_id uuid, p_order_id uuid",
+      "proargnames": [
+        "p_company_id",
+        "p_order_id"
+      ],
+      "pronargdefaults": 0,
+      "pronargs": 2,
+      "auth_exec": true
+    },
+    {
+      "proname": "documents_page_cash_usage",
+      "signature": "p_company_id uuid, p_document_ids uuid[]",
+      "proargnames": [
+        "p_company_id",
+        "p_document_ids",
+        "document_id"
+      ],
+      "pronargdefaults": 0,
+      "pronargs": 2,
+      "auth_exec": true
+    },
+    {
+      "proname": "duplicate_document",
+      "signature": "p_document_id uuid",
+      "proargnames": [
+        "p_document_id"
+      ],
+      "pronargdefaults": 0,
+      "pronargs": 1,
+      "auth_exec": true
+    },
+    {
+      "proname": "get_dashboard_analysis_product_detail",
+      "signature": "p_company_id uuid, p_item_id uuid, p_from date, p_to date, p_unit text, p_compare_from date, p_compare_to date, p_page integer, p_page_size integer",
+      "proargnames": [
+        "p_company_id",
+        "p_item_id",
+        "p_from",
+        "p_to",
+        "p_unit",
+        "p_compare_from",
+        "p_compare_to",
+        "p_page",
+        "p_page_size"
+      ],
+      "pronargdefaults": 5,
+      "pronargs": 9,
+      "auth_exec": true
+    },
+    {
+      "proname": "get_dashboard_analysis_products",
+      "signature": "p_company_id uuid, p_from date, p_to date, p_rank_by text, p_unit text, p_category text, p_limit integer, p_offset integer, p_compare_from date, p_compare_to date",
+      "proargnames": [
+        "p_company_id",
+        "p_from",
+        "p_to",
+        "p_rank_by",
+        "p_unit",
+        "p_category",
+        "p_limit",
+        "p_offset",
+        "p_compare_from",
+        "p_compare_to"
+      ],
+      "pronargdefaults": 7,
+      "pronargs": 10,
+      "auth_exec": true
+    },
+    {
+      "proname": "get_dashboard_business_insights",
+      "signature": "p_company_id uuid",
+      "proargnames": [
+        "p_company_id"
+      ],
+      "pronargdefaults": 0,
+      "pronargs": 1,
+      "auth_exec": true
+    },
+    {
+      "proname": "get_dashboard_operational_overview",
+      "signature": "p_company_id uuid",
+      "proargnames": [
+        "p_company_id"
+      ],
+      "pronargdefaults": 0,
+      "pronargs": 1,
+      "auth_exec": true
+    },
+    {
+      "proname": "get_dashboard_period_product_insights",
+      "signature": "p_company_id uuid, p_from date, p_to date",
+      "proargnames": [
+        "p_company_id",
+        "p_from",
+        "p_to"
+      ],
+      "pronargdefaults": 0,
+      "pronargs": 3,
+      "auth_exec": true
+    },
+    {
+      "proname": "get_dashboard_timeseries",
+      "signature": "p_company_id uuid, p_granularity text, p_from date, p_to date",
+      "proargnames": [
+        "p_company_id",
+        "p_granularity",
+        "p_from",
+        "p_to"
+      ],
+      "pronargdefaults": 0,
+      "pronargs": 4,
+      "auth_exec": true
+    },
+    {
+      "proname": "get_internal_material_capability",
+      "signature": "p_company_id uuid",
+      "proargnames": [
+        "p_company_id"
+      ],
+      "pronargdefaults": 0,
+      "pronargs": 1,
+      "auth_exec": true
+    },
+    {
+      "proname": "get_internal_material_context",
+      "signature": "p_company_id uuid, p_document_id uuid",
+      "proargnames": [
+        "p_company_id",
+        "p_document_id"
+      ],
+      "pronargdefaults": 0,
+      "pronargs": 2,
+      "auth_exec": true
+    },
+    {
+      "proname": "get_internal_material_draft",
+      "signature": "p_company_id uuid, p_document_id uuid",
+      "proargnames": [
+        "p_company_id",
+        "p_document_id"
+      ],
+      "pronargdefaults": 0,
+      "pronargs": 2,
+      "auth_exec": true
+    },
+    {
+      "proname": "get_physical_inventory_count",
+      "signature": "p_company_id uuid, p_count_id uuid",
+      "proargnames": [
+        "p_company_id",
+        "p_count_id"
+      ],
+      "pronargdefaults": 0,
+      "pronargs": 2,
+      "auth_exec": true
+    },
+    {
+      "proname": "get_price_list_metrics",
+      "signature": "p_company_id uuid, p_list_id uuid, p_round_enabled boolean, p_round_increment numeric",
+      "proargnames": [
+        "p_company_id",
+        "p_list_id",
+        "p_round_enabled",
+        "p_round_increment"
+      ],
+      "pronargdefaults": 3,
+      "pronargs": 4,
+      "auth_exec": true
+    },
+    {
+      "proname": "get_public_document_payload",
+      "signature": "p_token text",
+      "proargnames": [
+        "p_token"
+      ],
+      "pronargdefaults": 0,
+      "pronargs": 1,
+      "auth_exec": true
+    },
+    {
+      "proname": "get_public_service_document_payload",
+      "signature": "p_token text",
+      "proargnames": [
+        "p_token"
+      ],
+      "pronargdefaults": 0,
+      "pronargs": 1,
+      "auth_exec": true
+    },
+    {
+      "proname": "get_reviewed_import_receipt",
+      "signature": "p_company_id uuid, p_kind text, p_operation_id uuid",
+      "proargnames": [
+        "p_company_id",
+        "p_kind",
+        "p_operation_id"
+      ],
+      "pronargdefaults": 0,
+      "pronargs": 3,
+      "auth_exec": true
+    },
+    {
+      "proname": "get_settlement_totals",
+      "signature": "p_settlement_id uuid",
+      "proargnames": [
+        "p_settlement_id",
+        "income_cash_total",
+        "income_other_total",
+        "income_total",
+        "expense_cash_total",
+        "expense_other_total",
+        "expense_total",
+        "settlement_total"
+      ],
+      "pronargdefaults": 0,
+      "pronargs": 1,
+      "auth_exec": true
+    },
+    {
+      "proname": "get_stock_overview",
+      "signature": "p_company_id uuid",
+      "proargnames": [
+        "p_company_id"
+      ],
+      "pronargdefaults": 0,
+      "pronargs": 1,
+      "auth_exec": true
+    },
+    {
+      "proname": "get_stock_purchase_valuation",
+      "signature": "p_company_id uuid",
+      "proargnames": [
+        "p_company_id"
+      ],
+      "pronargdefaults": 0,
+      "pronargs": 1,
+      "auth_exec": true
+    },
+    {
+      "proname": "get_supplier_catalog_original",
+      "signature": "p_company_id uuid, p_document_id uuid",
+      "proargnames": [
+        "p_company_id",
+        "p_document_id"
+      ],
+      "pronargdefaults": 0,
+      "pronargs": 2,
+      "auth_exec": true
+    },
+    {
+      "proname": "issue_document",
+      "signature": "p_document_id uuid",
+      "proargnames": [
+        "p_document_id"
+      ],
+      "pronargdefaults": 0,
+      "pronargs": 1,
+      "auth_exec": true
+    },
+    {
+      "proname": "list_budget_follow_up_agenda",
+      "signature": "p_company_id uuid, p_search text, p_state text, p_date_from date, p_date_to date, p_page integer, p_page_size integer, p_selected_id uuid",
+      "proargnames": [
+        "p_company_id",
+        "p_search",
+        "p_state",
+        "p_date_from",
+        "p_date_to",
+        "p_page",
+        "p_page_size",
+        "p_selected_id"
+      ],
+      "pronargdefaults": 7,
+      "pronargs": 8,
+      "auth_exec": true
+    },
+    {
+      "proname": "list_customer_account_entries",
+      "signature": "p_company_id uuid, p_customer_id uuid, p_limit integer",
+      "proargnames": [
+        "p_company_id",
+        "p_customer_id",
+        "p_limit",
+        "id",
+        "company_id",
+        "customer_id",
+        "entry_type",
+        "origin_type",
+        "origin_id",
+        "document_id",
+        "cash_sale_id",
+        "amount",
+        "currency",
+        "business_date",
+        "description",
+        "notes",
+        "metadata",
+        "created_by",
+        "created_at"
+      ],
+      "pronargdefaults": 1,
+      "pronargs": 3,
+      "auth_exec": true
+    },
+    {
+      "proname": "list_document_salespeople",
+      "signature": "p_company_id uuid",
+      "proargnames": [
+        "p_company_id",
+        "id",
+        "name"
+      ],
+      "pronargdefaults": 0,
+      "pronargs": 1,
+      "auth_exec": true
+    },
+    {
+      "proname": "list_documents_page",
+      "signature": "p_company_id uuid, p_search text, p_type text, p_status text, p_customer_id uuid, p_technician_id uuid, p_date_from date, p_date_to date, p_page integer, p_page_size integer",
+      "proargnames": [
+        "p_company_id",
+        "p_search",
+        "p_type",
+        "p_status",
+        "p_customer_id",
+        "p_technician_id",
+        "p_date_from",
+        "p_date_to",
+        "p_page",
+        "p_page_size"
+      ],
+      "pronargdefaults": 9,
+      "pronargs": 10,
+      "auth_exec": true
+    },
+    {
+      "proname": "list_item_normalization_candidates",
+      "signature": "p_company_id uuid, p_search text, p_page integer, p_page_size integer",
+      "proargnames": [
+        "p_company_id",
+        "p_search",
+        "p_page",
+        "p_page_size"
+      ],
+      "pronargdefaults": 3,
+      "pronargs": 4,
+      "auth_exec": true
+    },
+    {
+      "proname": "list_item_normalization_events",
+      "signature": "p_company_id uuid, p_page integer, p_page_size integer",
+      "proargnames": [
+        "p_company_id",
+        "p_page",
+        "p_page_size"
+      ],
+      "pronargdefaults": 2,
+      "pronargs": 3,
+      "auth_exec": true
+    },
+    {
+      "proname": "list_item_purchase_lot_sources",
+      "signature": "p_company_id uuid, p_item_id uuid",
+      "proargnames": [
+        "p_company_id",
+        "p_item_id"
+      ],
+      "pronargdefaults": 0,
+      "pronargs": 2,
+      "auth_exec": true
+    },
+    {
+      "proname": "list_item_purchase_price_history",
+      "signature": "p_company_id uuid, p_item_id uuid, p_price_list_id uuid, p_days integer, p_limit integer",
+      "proargnames": [
+        "p_company_id",
+        "p_item_id",
+        "p_price_list_id",
+        "p_days",
+        "p_limit"
+      ],
+      "pronargdefaults": 2,
+      "pronargs": 5,
+      "auth_exec": true
+    },
+    {
+      "proname": "list_items_page",
+      "signature": "p_company_id uuid, p_search text, p_status text, p_category text, p_supplier text, p_stock text, p_sort text, p_direction text, p_page integer, p_page_size integer",
+      "proargnames": [
+        "p_company_id",
+        "p_search",
+        "p_status",
+        "p_category",
+        "p_supplier",
+        "p_stock",
+        "p_sort",
+        "p_direction",
+        "p_page",
+        "p_page_size"
+      ],
+      "pronargdefaults": 9,
+      "pronargs": 10,
+      "auth_exec": true
+    },
+    {
+      "proname": "list_physical_inventory_counts",
+      "signature": "p_company_id uuid, p_page integer, p_page_size integer",
+      "proargnames": [
+        "p_company_id",
+        "p_page",
+        "p_page_size"
+      ],
+      "pronargdefaults": 2,
+      "pronargs": 3,
+      "auth_exec": true
+    },
+    {
+      "proname": "list_pricing_items_page",
+      "signature": "p_company_id uuid, p_list_id uuid, p_search text, p_page integer, p_page_size integer, p_stock_filter text",
+      "proargnames": [
+        "p_company_id",
+        "p_list_id",
+        "p_search",
+        "p_page",
+        "p_page_size",
+        "p_stock_filter"
+      ],
+      "pronargdefaults": 5,
+      "pronargs": 6,
+      "auth_exec": true
+    },
+    {
+      "proname": "list_stock_cost_lots",
+      "signature": "p_company_id uuid, p_item_id uuid",
+      "proargnames": [
+        "p_company_id",
+        "p_item_id"
+      ],
+      "pronargdefaults": 0,
+      "pronargs": 2,
+      "auth_exec": true
+    },
+    {
+      "proname": "list_stock_movements_page",
+      "signature": "p_company_id uuid, p_search text, p_page integer, p_page_size integer",
+      "proargnames": [
+        "p_company_id",
+        "p_search",
+        "p_page",
+        "p_page_size"
+      ],
+      "pronargdefaults": 3,
+      "pronargs": 4,
+      "auth_exec": true
+    },
+    {
+      "proname": "list_supplier_catalog_originals",
+      "signature": "p_company_id uuid, p_supplier_id uuid",
+      "proargnames": [
+        "p_company_id",
+        "p_supplier_id",
+        "supplier_document_id",
+        "byte_size",
+        "mime_type",
+        "declared_sha256"
+      ],
+      "pronargdefaults": 0,
+      "pronargs": 2,
+      "auth_exec": true
+    },
+    {
+      "proname": "list_users_with_access",
+      "signature": "",
+      "proargnames": [
+        "user_id",
+        "email",
+        "full_name",
+        "global_roles",
+        "companies"
+      ],
+      "pronargdefaults": 0,
+      "pronargs": 0,
+      "auth_exec": true
+    },
+    {
+      "proname": "open_cash_closure",
+      "signature": "p_business_date date, p_company_id uuid",
+      "proargnames": [
+        "p_business_date",
+        "p_company_id"
+      ],
+      "pronargdefaults": 0,
+      "pronargs": 2,
+      "auth_exec": true
+    },
+    {
+      "proname": "operational_workspace_alerts",
+      "signature": "p_company_id uuid",
+      "proargnames": [
+        "p_company_id"
+      ],
+      "pronargdefaults": 0,
+      "pronargs": 1,
+      "auth_exec": true
+    },
+    {
+      "proname": "refresh_physical_inventory_baselines",
+      "signature": "p_company_id uuid, p_count_id uuid, p_revision integer",
+      "proargnames": [
+        "p_company_id",
+        "p_count_id",
+        "p_revision"
+      ],
+      "pronargdefaults": 0,
+      "pronargs": 3,
+      "auth_exec": true
+    },
+    {
+      "proname": "register_cash_sale_from_remito_with_invoice",
+      "signature": "p_company_id uuid, p_document_id uuid, p_payment_method cash_payment_method, p_external_invoice_number text",
+      "proargnames": [
+        "p_company_id",
+        "p_document_id",
+        "p_payment_method",
+        "p_external_invoice_number"
+      ],
+      "pronargdefaults": 0,
+      "pronargs": 4,
+      "auth_exec": true
+    },
+    {
+      "proname": "register_customer_account_credit_once",
+      "signature": "p_company_id uuid, p_customer_id uuid, p_request_id uuid, p_amount numeric, p_business_date date, p_description text, p_notes text",
+      "proargnames": [
+        "p_company_id",
+        "p_customer_id",
+        "p_request_id",
+        "p_amount",
+        "p_business_date",
+        "p_description",
+        "p_notes"
+      ],
+      "pronargdefaults": 1,
+      "pronargs": 7,
+      "auth_exec": true
+    },
+    {
+      "proname": "register_item_stock_entry_atomic",
+      "signature": "p_company_id uuid, p_item_id uuid, p_operation_id uuid, p_quantity numeric",
+      "proargnames": [
+        "p_company_id",
+        "p_item_id",
+        "p_operation_id",
+        "p_quantity"
+      ],
+      "pronargdefaults": 0,
+      "pronargs": 4,
+      "auth_exec": true
+    },
+    {
+      "proname": "register_purchase_order_receipt",
+      "signature": "p_company_id uuid, p_order_id uuid, p_request_id uuid, p_reference text, p_lines jsonb",
+      "proargnames": [
+        "p_company_id",
+        "p_order_id",
+        "p_request_id",
+        "p_reference",
+        "p_lines"
+      ],
+      "pronargdefaults": 0,
+      "pronargs": 5,
+      "auth_exec": true
+    },
+    {
+      "proname": "register_remito_return_refund",
+      "signature": "p_company_id uuid, p_document_id uuid, p_amount numeric, p_business_date date, p_notes text, p_request_id uuid",
+      "proargnames": [
+        "p_company_id",
+        "p_document_id",
+        "p_amount",
+        "p_business_date",
+        "p_notes",
+        "p_request_id"
+      ],
+      "pronargdefaults": 0,
+      "pronargs": 6,
+      "auth_exec": true
+    },
+    {
+      "proname": "reserve_purchase_order_template_sheets",
+      "signature": "p_company_id uuid, p_request_id uuid, p_sheet_count integer",
+      "proargnames": [
+        "p_company_id",
+        "p_request_id",
+        "p_sheet_count"
+      ],
+      "pronargdefaults": 0,
+      "pronargs": 3,
+      "auth_exec": true
+    },
+    {
+      "proname": "reserve_supplier_catalog_original",
+      "signature": "p_company_id uuid, p_supplier_id uuid, p_sha256 text, p_byte_size bigint, p_mime_type text, p_file_name text",
+      "proargnames": [
+        "p_company_id",
+        "p_supplier_id",
+        "p_sha256",
+        "p_byte_size",
+        "p_mime_type",
+        "p_file_name"
+      ],
+      "pronargdefaults": 0,
+      "pronargs": 6,
+      "auth_exec": true
+    },
+    {
+      "proname": "reset_stale_billing_authorization",
+      "signature": "p_billing_document_id uuid",
+      "proargnames": [
+        "p_billing_document_id"
+      ],
+      "pronargdefaults": 0,
+      "pronargs": 1,
+      "auth_exec": true
+    },
+    {
+      "proname": "revert_item_normalization",
+      "signature": "p_company_id uuid, p_event_id uuid, p_expected_updated_at timestamp with time zone",
+      "proargnames": [
+        "p_company_id",
+        "p_event_id",
+        "p_expected_updated_at"
+      ],
+      "pronargdefaults": 0,
+      "pronargs": 3,
+      "auth_exec": true
+    },
+    {
+      "proname": "review_import_costs",
+      "signature": "p_company_id uuid, p_version_id uuid",
+      "proargnames": [
+        "p_company_id",
+        "p_version_id"
+      ],
+      "pronargdefaults": 0,
+      "pronargs": 2,
+      "auth_exec": true
+    },
+    {
+      "proname": "review_legacy_catalog_import",
+      "signature": "p_company_id uuid, p_rows jsonb",
+      "proargnames": [
+        "p_company_id",
+        "p_rows"
+      ],
+      "pronargdefaults": 0,
+      "pronargs": 2,
+      "auth_exec": true
+    },
+    {
+      "proname": "review_price_list_import",
+      "signature": "p_company_id uuid, p_list_id uuid, p_semantics text, p_currency text, p_rows jsonb",
+      "proargnames": [
+        "p_company_id",
+        "p_list_id",
+        "p_semantics",
+        "p_currency",
+        "p_rows"
+      ],
+      "pronargdefaults": 0,
+      "pronargs": 5,
+      "auth_exec": true
+    },
+    {
+      "proname": "revoke_document_share_link",
+      "signature": "p_token text",
+      "proargnames": [
+        "p_token"
+      ],
+      "pronargdefaults": 0,
+      "pronargs": 1,
+      "auth_exec": true
+    },
+    {
+      "proname": "revoke_service_document_share_link",
+      "signature": "p_token text",
+      "proargnames": [
+        "p_token"
+      ],
+      "pronargdefaults": 0,
+      "pronargs": 1,
+      "auth_exec": true
+    },
+    {
+      "proname": "save_budget_follow_up",
+      "signature": "p_company_id uuid, p_document_id uuid, p_request_id uuid, p_expected_updated_at timestamp with time zone, p_priority text, p_next_contact_on date, p_notes text, p_record_contact boolean",
+      "proargnames": [
+        "p_company_id",
+        "p_document_id",
+        "p_request_id",
+        "p_expected_updated_at",
+        "p_priority",
+        "p_next_contact_on",
+        "p_notes",
+        "p_record_contact"
+      ],
+      "pronargdefaults": 0,
+      "pronargs": 8,
+      "auth_exec": true
+    },
+    {
+      "proname": "save_manual_purchase_order",
+      "signature": "p_company_id uuid, p_request_id uuid, p_order_id uuid, p_supplier_id uuid, p_form jsonb, p_lines jsonb",
+      "proargnames": [
+        "p_company_id",
+        "p_request_id",
+        "p_order_id",
+        "p_supplier_id",
+        "p_form",
+        "p_lines"
+      ],
+      "pronargdefaults": 0,
+      "pronargs": 6,
+      "auth_exec": true
+    },
+    {
+      "proname": "save_physical_inventory_count",
+      "signature": "p_company_id uuid, p_count_id uuid, p_revision integer, p_quantities jsonb",
+      "proargnames": [
+        "p_company_id",
+        "p_count_id",
+        "p_revision",
+        "p_quantities"
+      ],
+      "pronargdefaults": 0,
+      "pronargs": 4,
+      "auth_exec": true
+    },
+    {
+      "proname": "save_remito_return_atomic",
+      "signature": "p_company_id uuid, p_origin_document_id uuid, p_return_document_id uuid, p_quantities jsonb, p_notes text, p_issue boolean, p_request_id uuid, p_expected_updated_at timestamp with time zone",
+      "proargnames": [
+        "p_company_id",
+        "p_origin_document_id",
+        "p_return_document_id",
+        "p_quantities",
+        "p_notes",
+        "p_issue",
+        "p_request_id",
+        "p_expected_updated_at"
+      ],
+      "pronargdefaults": 1,
+      "pronargs": 8,
+      "auth_exec": true
+    },
+    {
+      "proname": "save_service_document_with_sections",
+      "signature": "p_document_id uuid, p_company_id uuid, p_customer_id uuid, p_status service_document_status, p_reference text, p_issue_date date, p_valid_until date, p_delivery_time text, p_payment_terms text, p_delivery_location text, p_intro_text text, p_closing_text text, p_currency text, p_lines jsonb, p_exchange_rate_source text, p_exchange_rate numeric, p_exchange_rate_date date, p_exchange_rate_fetched_at timestamp with time zone, p_exchange_rate_snapshot_label text, p_show_exchange_rate_note boolean, p_pricing_mode text, p_global_total numeric, p_hide_line_prices boolean, p_include_tax boolean, p_tax_rate numeric",
+      "proargnames": [
+        "p_document_id",
+        "p_company_id",
+        "p_customer_id",
+        "p_status",
+        "p_reference",
+        "p_issue_date",
+        "p_valid_until",
+        "p_delivery_time",
+        "p_payment_terms",
+        "p_delivery_location",
+        "p_intro_text",
+        "p_closing_text",
+        "p_currency",
+        "p_lines",
+        "p_exchange_rate_source",
+        "p_exchange_rate",
+        "p_exchange_rate_date",
+        "p_exchange_rate_fetched_at",
+        "p_exchange_rate_snapshot_label",
+        "p_show_exchange_rate_note",
+        "p_pricing_mode",
+        "p_global_total",
+        "p_hide_line_prices",
+        "p_include_tax",
+        "p_tax_rate"
+      ],
+      "pronargdefaults": 11,
+      "pronargs": 25,
+      "auth_exec": true
+    },
+    {
+      "proname": "save_settlement_draft",
+      "signature": "p_settlement_id uuid, p_header jsonb, p_income_lines jsonb, p_expense_lines jsonb",
+      "proargnames": [
+        "p_settlement_id",
+        "p_header",
+        "p_income_lines",
+        "p_expense_lines"
+      ],
+      "pronargdefaults": 2,
+      "pronargs": 4,
+      "auth_exec": true
+    },
+    {
+      "proname": "save_user_company_access",
+      "signature": "p_user_id uuid, p_company_id uuid, p_status company_user_status, p_role_id uuid, p_permission_overrides jsonb",
+      "proargnames": [
+        "p_user_id",
+        "p_company_id",
+        "p_status",
+        "p_role_id",
+        "p_permission_overrides"
+      ],
+      "pronargdefaults": 1,
+      "pronargs": 5,
+      "auth_exec": true
+    },
+    {
+      "proname": "save_work_material_lines",
+      "signature": "p_document_id uuid, p_lines jsonb",
+      "proargnames": [
+        "p_document_id",
+        "p_lines"
+      ],
+      "pronargdefaults": 0,
+      "pronargs": 2,
+      "auth_exec": true
+    },
+    {
+      "proname": "save_work_service",
+      "signature": "p_company_id uuid, p_job_id uuid, p_service_id uuid, p_form jsonb, p_technicians uuid[]",
+      "proargnames": [
+        "p_company_id",
+        "p_job_id",
+        "p_service_id",
+        "p_form",
+        "p_technicians"
+      ],
+      "pronargdefaults": 0,
+      "pronargs": 5,
+      "auth_exec": true
+    },
+    {
+      "proname": "search_internal_material_items",
+      "signature": "p_company_id uuid, p_query text, p_limit integer",
+      "proargnames": [
+        "p_company_id",
+        "p_query",
+        "p_limit",
+        "id",
+        "name",
+        "sku",
+        "unit",
+        "brand",
+        "model",
+        "attributes",
+        "stock"
+      ],
+      "pronargdefaults": 1,
+      "pronargs": 3,
+      "auth_exec": true
+    },
+    {
+      "proname": "search_internal_material_items_v2",
+      "signature": "p_company_id uuid, p_query text, p_limit integer",
+      "proargnames": [
+        "p_company_id",
+        "p_query",
+        "p_limit",
+        "id",
+        "name",
+        "sku",
+        "unit",
+        "brand",
+        "model",
+        "attributes",
+        "stock",
+        "characteristics_v2"
+      ],
+      "pronargdefaults": 1,
+      "pronargs": 3,
+      "auth_exec": true
+    },
+    {
+      "proname": "search_internal_material_services",
+      "signature": "p_company_id uuid, p_technician_id uuid, p_search text, p_limit integer",
+      "proargnames": [
+        "p_company_id",
+        "p_technician_id",
+        "p_search",
+        "p_limit",
+        "id",
+        "title",
+        "job_id",
+        "job_title"
+      ],
+      "pronargdefaults": 2,
+      "pronargs": 4,
+      "auth_exec": true
+    },
+    {
+      "proname": "search_items",
+      "signature": "p_company_id uuid, p_query text, p_limit integer",
+      "proargnames": [
+        "p_company_id",
+        "p_query",
+        "p_limit",
+        "id",
+        "name",
+        "sku",
+        "unit",
+        "supplier",
+        "brand",
+        "model",
+        "attributes",
+        "category"
+      ],
+      "pronargdefaults": 1,
+      "pronargs": 3,
+      "auth_exec": true
+    },
+    {
+      "proname": "search_items_v2",
+      "signature": "p_company_id uuid, p_query text, p_limit integer",
+      "proargnames": [
+        "p_company_id",
+        "p_query",
+        "p_limit",
+        "id",
+        "name",
+        "sku",
+        "unit",
+        "supplier",
+        "brand",
+        "model",
+        "attributes",
+        "category",
+        "characteristics_v2"
+      ],
+      "pronargdefaults": 1,
+      "pronargs": 3,
+      "auth_exec": true
+    },
+    {
+      "proname": "search_quick_prices",
+      "signature": "p_company_id uuid, p_price_list_id uuid, p_search text, p_page integer",
+      "proargnames": [
+        "p_company_id",
+        "p_price_list_id",
+        "p_search",
+        "p_page"
+      ],
+      "pronargdefaults": 1,
+      "pronargs": 4,
+      "auth_exec": true
+    },
+    {
+      "proname": "set_document_external_invoice",
+      "signature": "p_document_id uuid, p_external_invoice_number text, p_external_invoice_date date",
+      "proargnames": [
+        "p_document_id",
+        "p_external_invoice_number",
+        "p_external_invoice_date"
+      ],
+      "pronargdefaults": 1,
+      "pronargs": 3,
+      "auth_exec": true
+    },
+    {
+      "proname": "transition_document_status",
+      "signature": "p_document_id uuid, p_target_status document_status",
+      "proargnames": [
+        "p_document_id",
+        "p_target_status"
+      ],
+      "pronargdefaults": 0,
+      "pronargs": 2,
+      "auth_exec": true
+    },
+    {
+      "proname": "transition_service_document_status",
+      "signature": "p_document_id uuid, p_target_status service_document_status",
+      "proargnames": [
+        "p_document_id",
+        "p_target_status"
+      ],
+      "pronargdefaults": 0,
+      "pronargs": 2,
+      "auth_exec": true
+    },
+    {
+      "proname": "transition_supplier_purchase_order",
+      "signature": "p_company_id uuid, p_order_id uuid, p_target_status text",
+      "proargnames": [
+        "p_company_id",
+        "p_order_id",
+        "p_target_status"
+      ],
+      "pronargdefaults": 0,
+      "pronargs": 3,
+      "auth_exec": true
+    },
+    {
+      "proname": "update_internal_material_withdrawal",
+      "signature": "p_company_id uuid, p_document_id uuid, p_destination text, p_lines jsonb",
+      "proargnames": [
+        "p_company_id",
+        "p_document_id",
+        "p_destination",
+        "p_lines"
+      ],
+      "pronargdefaults": 0,
+      "pronargs": 4,
+      "auth_exec": true
+    },
+    {
+      "proname": "update_item_base_cost",
+      "signature": "p_company_id uuid, p_item_id uuid, p_base_cost numeric",
+      "proargnames": [
+        "p_company_id",
+        "p_item_id",
+        "p_base_cost"
+      ],
+      "pronargdefaults": 0,
+      "pronargs": 3,
+      "auth_exec": true
+    },
+    {
+      "proname": "update_supplier_purchase_order_draft",
+      "signature": "p_company_id uuid, p_order_id uuid, p_notes text, p_lines jsonb",
+      "proargnames": [
+        "p_company_id",
+        "p_order_id",
+        "p_notes",
+        "p_lines"
+      ],
+      "pronargdefaults": 0,
+      "pronargs": 4,
+      "auth_exec": true
+    },
+    {
+      "proname": "upsert_product_combo_with_lines",
+      "signature": "p_company_id uuid, p_combo_id uuid, p_name text, p_description text, p_is_active boolean, p_lines jsonb",
+      "proargnames": [
+        "p_company_id",
+        "p_combo_id",
+        "p_name",
+        "p_description",
+        "p_is_active",
+        "p_lines"
+      ],
+      "pronargdefaults": 5,
+      "pronargs": 6,
+      "auth_exec": true
+    },
+    {
+      "proname": "ux_analytics_can_manage",
+      "signature": "p_company_id uuid",
+      "proargnames": [
+        "p_company_id"
+      ],
+      "pronargdefaults": 0,
+      "pronargs": 1,
+      "auth_exec": true
+    },
+    {
+      "proname": "ux_analytics_record",
+      "signature": "p_company_id uuid, p_generation integer, p_events jsonb",
+      "proargnames": [
+        "p_company_id",
+        "p_generation",
+        "p_events"
+      ],
+      "pronargdefaults": 0,
+      "pronargs": 3,
+      "auth_exec": true
+    },
+    {
+      "proname": "ux_analytics_set_enabled",
+      "signature": "p_company_id uuid, p_enabled boolean",
+      "proargnames": [
+        "p_company_id",
+        "p_enabled"
+      ],
+      "pronargdefaults": 0,
+      "pronargs": 2,
+      "auth_exec": true
+    },
+    {
+      "proname": "ux_analytics_state",
+      "signature": "p_company_id uuid",
+      "proargnames": [
+        "p_company_id"
+      ],
+      "pronargdefaults": 0,
+      "pronargs": 1,
+      "auth_exec": true
+    },
+    {
+      "proname": "ux_analytics_summary",
+      "signature": "p_company_id uuid, p_route text, p_viewport text, p_days integer",
+      "proargnames": [
+        "p_company_id",
+        "p_route",
+        "p_viewport",
+        "p_days"
+      ],
+      "pronargdefaults": 0,
+      "pronargs": 4,
+      "auth_exec": true
+    },
+    {
+      "proname": "work_material_rows",
+      "signature": "p_company_id uuid, p_job_id uuid, p_after_document_id uuid, p_after_line_id uuid, p_limit integer",
+      "proargnames": [
+        "p_company_id",
+        "p_job_id",
+        "p_after_document_id",
+        "p_after_line_id",
+        "p_limit",
+        "job_id",
+        "job_title",
+        "service_id",
+        "service_title",
+        "document_id",
+        "document_number",
+        "point_of_sale",
+        "document_status",
+        "technician_id",
+        "line_id",
+        "item_id",
+        "description",
+        "unit",
+        "draft_quantity",
+        "delivered",
+        "returned",
+        "consumed",
+        "pending",
+        "unit_cost"
+      ],
+      "pronargdefaults": 4,
+      "pronargs": 5,
+      "auth_exec": true
+    }
+  ]
+}
