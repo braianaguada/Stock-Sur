@@ -31,6 +31,16 @@ describe("StockRecordDialog", () => {
     expect(screen.queryByText("Existencia actual")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button",{name:"Ver existencias"})); expect(view).toHaveBeenCalledOnce();
   });
+  it("renders the egress and stock descriptions using current structured commercial characteristics",()=>{
+    const canonical=[{key:"diametro",label:"Diámetro",value:"3/8",unit:"pulg",commercial:true,order:10},{key:"interno",label:"Nota",value:"privado",unit:null,commercial:false,order:20}];
+    const {rerender}=render(<StockRecordDialog stock={{...row,item_characteristics_v2:canonical}} onClose={vi.fn()}/>);
+    expect(screen.getByText("Diámetro: 3/8 pulg")).toBeInTheDocument();
+    expect(screen.queryByText("Atributo completo")).not.toBeInTheDocument();
+    rerender(<StockRecordDialog movement={{...movement,items:{name:row.item_name,sku:row.item_sku,attributes:"Detalle anterior",characteristics_v2:canonical}}} onClose={vi.fn()}/>);
+    expect(screen.getByText("Diámetro: 3/8 pulg")).toBeInTheDocument();
+    expect(screen.queryByText(/Detalle anterior|privado/)).not.toBeInTheDocument();
+  });
+
   it("does not show empty optional product metadata", () => {
     render(<StockRecordDialog stock={{...row,item_model:null,item_brand:null,item_supplier:null,item_category:null}} onClose={vi.fn()} />);
     expect(screen.queryByText("Modelo")).not.toBeInTheDocument();

@@ -1,3 +1,4 @@
+import { Button } from "@/components/ui/button";
 import { useId, useState, useEffect } from "react";
 import { ConfirmDeleteDialog } from "@/components/common/ConfirmDeleteDialog";
 import { isPositiveIngress } from "../purchase-cost";
@@ -31,6 +32,8 @@ type StockMovementDialogProps = {
   stockByItemId: Map<string, number>;
   selectedItem: SearchableItem | null;
   searchingItems: boolean;
+  searchError?: unknown;
+  onRetrySearch?: () => void;
   isSaving: boolean;
   onOpenChange: (open: boolean) => void;
   onSubmit: () => void;
@@ -46,7 +49,7 @@ export function StockMovementDialog({
   availableItems,
   stockByItemId,
   selectedItem,
-  searchingItems,
+  searchingItems, searchError, onRetrySearch,
   isSaving,
   onOpenChange,
   onSubmit,
@@ -101,6 +104,8 @@ export function StockMovementDialog({
               <div className="max-h-52 overflow-auto border-t border-border/70">
                 {searchingItems ? (
                   <p className="px-3 py-2 text-sm text-muted-foreground">Buscando ítems...</p>
+                ) : searchError ? (
+                  <div role="alert" className="space-y-2 px-3 py-2 text-sm"><p>No se pudo consultar el catálogo.</p>{onRetrySearch && <Button type="button" size="sm" variant="outline" onClick={onRetrySearch}>Reintentar</Button>}</div>
                 ) : availableItems.length === 0 ? (
                   <p className="px-3 py-2 text-sm text-muted-foreground">No se encontraron ítems.</p>
                 ) : (
@@ -128,6 +133,7 @@ export function StockMovementDialog({
                             brand: item.brand,
                             model: item.model,
                             attributes: item.attributes,
+                            characteristics_v2: item.characteristics_v2,
                           })}</span>
                         </span>
                         <StockExistence total={itemStock} unit={item.unit} low={itemStock !== undefined && itemStock > 0 && itemStock <= 5} withTooltip={false} className="w-auto shrink-0" />
@@ -145,6 +151,7 @@ export function StockMovementDialog({
                       brand: selectedItem.brand,
                       model: selectedItem.model,
                       attributes: selectedItem.attributes,
+                      characteristics_v2: selectedItem.characteristics_v2,
                     })}
                   </p>
                 </div>

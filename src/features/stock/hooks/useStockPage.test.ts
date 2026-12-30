@@ -37,6 +37,12 @@ describe("stock movement tenant state", () => {
     expect(stock.has("missing-item")).toBe(false);
   });
 
+  it("keeps structured commercial attributes in the reopened movement draft",()=>{
+    const item={id:"i",name:"Manguera",sku:"1001",unit:"m",attributes:"Dato anterior",characteristics_v2:[{key:"diametro",label:"Diámetro",value:"3/8",unit:"pulg",commercial:true,order:10}]};
+    const serialized=JSON.parse(JSON.stringify(normalizeStockMovementItem(item)));
+    expect(normalizeStockMovementItem(serialized)?.characteristics_v2).toEqual(item.characteristics_v2);
+    expect(normalizeStockMovementItem({...item,characteristics_v2:[]})?.characteristics_v2).toEqual([]);
+  });
   it("rejects click events accidentally passed as selected items", () => {
     expect(normalizeStockMovementItem({} as never)).toBeNull();
   });

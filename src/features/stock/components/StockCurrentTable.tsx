@@ -76,6 +76,7 @@ export function StockCurrentTable({
               brand: row.original.item_brand,
               model: row.original.item_model,
               attributes: row.original.item_attributes,
+              characteristics_v2: row.original.item_characteristics_v2,
             })} />
       ),
       meta: {

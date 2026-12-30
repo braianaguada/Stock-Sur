@@ -10,6 +10,7 @@ import { clearSessionDraft, useSessionDraft } from "@/hooks/use-session-draft";
 import { invalidateStockQueries } from "@/lib/invalidate";
 import { queryKeys } from "@/lib/query-keys";
 
+import { normalizedCharacteristicRows } from "@/features/items/characteristics";
 import { matchesNaturalItemSearch } from "@/features/items/search";
 import type {
   Movement,
@@ -75,6 +76,10 @@ function readStoredDraft(storageKey: string | null) {
 }
 
 export function normalizeStockMovementItem(item: SearchableItem | null | undefined) {
+  let characteristics = item?.characteristics_v2;
+  if (characteristics != null) {
+    try { characteristics = normalizedCharacteristicRows(characteristics); } catch { characteristics = []; }
+  }
   return item && typeof item.id === "string" && item.id.length > 0
     ? {
         id: item.id,
@@ -85,6 +90,7 @@ export function normalizeStockMovementItem(item: SearchableItem | null | undefin
         brand: item.brand ?? null,
         model: item.model ?? null,
         attributes: item.attributes ?? null,
+        characteristics_v2: characteristics,
         category: item.category ?? null,
       }
     : null;
@@ -166,19 +172,19 @@ export function useStockPage({ movementsEnabled = false, movementsPage = 1, move
     setSelectedItem(normalizeStockMovementItem(item));
   }, [draftStorageKey]);
 
-  const { data: searchedItems = [], isFetching: searchingItems } = useQuery({
+  const { data: searchedItems = [], isFetching: searchingItems, error: itemSearchError, refetch: retryItemSearch } = useQuery({
     queryKey: queryKeys.stock.itemSearch(currentCompany?.id ?? null, deferredItemSearch),
     enabled: Boolean(currentCompany && deferredItemSearch.trim()),
     queryFn: async () => {
       const searchTerm = deferredItemSearch.trim();
-      const { data, error } = await supabase.rpc("search_items", {
+      const { data, error } = await supabase.rpc("search_items_v2", {
         p_company_id: currentCompany!.id,
         p_query: searchTerm,
         p_limit: 20,
       });
       if (error) throw error;
 
-      return (data ?? []) as SearchableItem[];
+      return (data ?? []).map(item=>({...item, characteristics_v2: normalizedCharacteristicRows(item.characteristics_v2)})) as SearchableItem[];
     },
   });
 
@@ -211,13 +217,14 @@ export function useStockPage({ movementsEnabled = false, movementsPage = 1, move
     return allStockRows.filter((row) =>
       matchesNaturalItemSearch({
         id: row.item_id,
-        name: row.item_name,
+        name: [row.item_name,row.item_legacy_name].filter(Boolean).join(" "),
         sku: row.item_sku,
         unit: row.item_unit,
         supplier: row.item_supplier,
         brand: row.item_brand,
         model: row.item_model,
         attributes: row.item_attributes,
+        characteristics_v2: row.item_characteristics_v2,
         category: row.item_category,
       }, normalizedSearch),
     );
@@ -320,7 +327,7 @@ export function useStockPage({ movementsEnabled = false, movementsPage = 1, move
     availableItems,
     stockByItemId,
     selectedItem,
-    searchingItems,
+    searchingItems, itemSearchError, retryItemSearch,
     allStockRows,
     stockRows,
     loadingStock,
