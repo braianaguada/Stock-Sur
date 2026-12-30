@@ -55,6 +55,7 @@ export default function StockPage() {
   const canEditStock = auth.roles.includes("superadmin") || auth.roles.includes("admin") || auth.companyRoleCodes.includes("admin") || auth.companyPermissionCodes.includes("stock.edit");
   const canViewCostLots = Boolean(auth.currentCompany && (auth.roles.includes("superadmin") || auth.roles.includes("admin") || auth.companyPermissionCodes.includes("stock.view")));
   const canViewInventory = Boolean(auth.currentCompany && auth.user?.id && (auth.roles.includes("superadmin") || auth.roles.includes("admin") || auth.companyRoleCodes.includes("admin") || auth.companyPermissionCodes.includes("stock.view")));
+  const canRegisterMovement = canEditStock && canViewInventory;
   const preferences = tablePreferenceScope("stock", auth.currentCompany?.id, auth.user?.id);
   const [searchParams,setSearchParams] = useSearchParams();
   const alertFilter=searchParams.get("alert");
@@ -119,15 +120,15 @@ export default function StockPage() {
     handleFormChange,
     handleItemSearchChange,
     handleSelectedItemChange,
-    submitMovement,
-  } = useStockPage({ movementsEnabled: tab === "movements", movementsPage, movementsPageSize });
+    submitMovement, pendingMovement, attemptStorageError, retryPendingMovement, verifyPendingMovement,
+  } = useStockPage({ movementsEnabled: tab === "movements", movementsPage, movementsPageSize, canRegisterMovement, canVerifyMovement:canViewInventory });
 
   const detailStock = !stockError && stockDetail?.scope === preferences ? allStockRows.find(row => row.item_id === stockDetail.itemId) : undefined;
   const costItem = canViewCostLots && !stockError && costLotDetail?.scope === preferences ? allStockRows.find(row => row.item_id === costLotDetail.itemId) : undefined;
   const detailMovement = movementDetail?.scope === preferences ? movementDetail.movement : undefined;
   const closeDetails = () => { setStockDetail(null); setMovementDetail(null); setCostLotDetail(null); };
   const startMovement = (row: StockRow) => {
-    if (!canEditStock) return;
+    if (!canRegisterMovement) return;
     closeDetails();
     openCreateMovement({ id: row.item_id, name: row.item_name, sku: row.item_sku, unit: row.item_unit, supplier: row.item_supplier, brand: row.item_brand, model: row.item_model, attributes: row.item_attributes, characteristics_v2:row.item_characteristics_v2, category: row.item_category });
   };
@@ -222,7 +223,7 @@ export default function StockPage() {
     setTab(searchParams.get("tab") === "summary" ? "summary" : "current");
     setSearch(item.item_sku);
     setHealthFilter("ALL"); setDemandFilter("ALL");setStockPage(1);
-    if (canEditStock && searchParams.get("newMovement") === "1") {
+    if (canRegisterMovement && searchParams.get("newMovement") === "1") {
       openCreateMovement({
         id: item.item_id,
         name: item.item_name,
@@ -236,7 +237,7 @@ export default function StockPage() {
         category: item.item_category,
       });
     }
-  }, [allStockRows, currentCompany?.id, openCreateMovement, searchParams, setSearch, setTab, canEditStock, alertFilter, setHealthFilter, setDemandFilter]);
+  }, [allStockRows, currentCompany?.id, openCreateMovement, searchParams, setSearch, setTab, canRegisterMovement, alertFilter, setHealthFilter, setDemandFilter]);
   const stockPagination = usePaginationSlice({
     items: sortedStockRows,
     page: stockPage,
@@ -261,9 +262,9 @@ export default function StockPage() {
           title="Stock"
           divider={false}
           variant="workspace"
-          actions={canEditStock && tab !== "physical" ? (
+          actions={(canRegisterMovement || ((pendingMovement||attemptStorageError)&&canViewInventory)) && tab !== "physical" ? (
             <Button data-ux-control="stock.new" className="max-sm:px-3 max-sm:text-xs" onClick={() => openCreateMovement()}>
-              <Plus className="mr-2 h-4 w-4" /> Nuevo movimiento
+              <Plus className="mr-2 h-4 w-4" /> {pendingMovement||attemptStorageError?"Resolver movimiento pendiente":"Nuevo movimiento"}
             </Button>
           ) : null}
         />
@@ -339,7 +340,7 @@ export default function StockPage() {
             <Card className="min-w-0 border-0 bg-transparent shadow-none md:border md:border-border/70 md:bg-card">
               <StockCurrentTable
                 onView={row => { setMovementDetail(null); setStockDetail({ scope: preferences, itemId: row.item_id }); }}
-                onCreateMovement={canEditStock ? startMovement : undefined}
+                onCreateMovement={canRegisterMovement ? startMovement : undefined}
                 errorMessage={stockError ? "No se pudo cargar el stock" : undefined}
                 onRetry={() => void retryStock()}
                 hasFilters={Boolean(search || healthFilter !== "ALL" || demandFilter !== "ALL")}
@@ -422,7 +423,7 @@ export default function StockPage() {
 
       {!costItem && (detailStock || detailMovement) && <StockRecordDialog stock={detailStock} movement={detailMovement} attention={detailStock && tab === "summary" ? summary.entries.find(entry => entry.row.item_id === detailStock.item_id) : undefined} onClose={closeDetails}
         onViewCostLots={detailStock && canViewCostLots ? () => setCostLotDetail({ scope: preferences, itemId: detailStock.item_id }) : undefined}
-        onCreateMovement={detailStock && canEditStock ? () => startMovement(detailStock) : undefined}
+        onCreateMovement={detailStock && canRegisterMovement ? () => startMovement(detailStock) : undefined}
         onViewMovements={detailStock?.item_sku ? () => viewMovements(detailStock) : undefined}
         onViewStock={detailMovement && allStockRows.some(row => row.item_id === detailMovement.item_id) ? () => viewStock(detailMovement) : undefined} />}
       {costItem && currentCompany ? <StockCostLotsDialog key={`${currentCompany.id}:${costItem.item_id}`} companyId={currentCompany.id} item={costItem} canReadPurchaseSources={auth.roles.includes("superadmin")||auth.roles.includes("admin")||auth.companyPermissionCodes.includes("suppliers.view")} onClose={() => setCostLotDetail(null)} /> : null}
@@ -430,7 +431,7 @@ export default function StockPage() {
         description="No se guardaron los cambios locales del inventario. Si cambiás de sección, se perderán."
         onDiscard={() => { if (pendingTab && getNavigationRisk() !== "busy") setTab(pendingTab); setPendingTab(null); }} />
       <StockMovementDialog
-        open={dialogOpen && canEditStock}
+        open={dialogOpen && (canRegisterMovement||((pendingMovement||attemptStorageError)&&canViewInventory))}
         form={form} cleanForm={cleanForm}
         itemSearch={itemSearch}
         availableItems={availableItems}
@@ -440,6 +441,8 @@ export default function StockPage() {
         isSaving={isSaving}
         onOpenChange={handleDialogOpenChange}
         onSubmit={submitMovement}
+        pendingMovement={pendingMovement} attemptStorageError={attemptStorageError}
+        onVerifyPending={verifyPendingMovement} onRetryPending={canRegisterMovement?retryPendingMovement:undefined}
         onFormChange={handleFormChange}
         onItemSearchChange={handleItemSearchChange}
         onSelectedItemChange={handleSelectedItemChange}
