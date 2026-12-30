@@ -15,7 +15,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { splitDocumentIncludedVat } from "../lib/included-vat";
 import { PRICING_MODE_LABEL } from "@/features/documents/constants";
-import { DocumentProductPicker, canPickDocumentItem, type DocumentPickerItem } from "./DocumentProductPicker";
+import { DocumentProductPicker } from "./DocumentProductPicker";
+import { canPickDocumentItem, type DocumentPickerItem } from "../lib/documentProductPicker";
 import type {
   DocumentFormState,
   DocumentDraftSubmissionIntent,

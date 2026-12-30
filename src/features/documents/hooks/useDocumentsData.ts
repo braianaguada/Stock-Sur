@@ -6,7 +6,7 @@ import { buildItemDisplayName } from "@/lib/item-display";
 import { getOperationalPrice } from "@/features/pricing/operational-price";
 import type { PriceRoundingConfig } from "@/features/pricing/rounding";
 import { normalizedCharacteristicRows } from "@/features/items/characteristics";
-import type { DocumentPickerItem } from "../components/DocumentProductPicker";
+import type { DocumentPickerItem } from "../lib/documentProductPicker";
 import { fetchAllPages } from "@/lib/supabase-pagination";
 import { DOC_LABEL } from "../constants";
 import type {
