@@ -1,3 +1,4 @@
+import { loadMaterialCostCoverage, summarizeMaterialCostCoverage } from "@/features/stock/material-cost-coverage";
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -119,9 +120,13 @@ function first<T>(value: T | T[] | null | undefined) {
 export function useTechnicianMaterialControl({
   companyId,
   state,
+  canViewStockCosts=false,
+  actorId,
 }: {
   companyId: string | null | undefined;
   state: TechnicianMaterialControlState;
+  canViewStockCosts?: boolean;
+  actorId?: string|null;
 }) {
   const documentsQuery = useQuery({
     queryKey: queryKeys.technicians.materialControl.documents(companyId ?? null, state.dateFrom, state.dateTo),
@@ -149,6 +154,7 @@ export function useTechnicianMaterialControl({
     [documentsQuery.data],
   );
 
+  const costsQuery=useQuery({queryKey:["technician-material-costs",companyId,actorId,documentIds.join(",")],enabled:Boolean(companyId&&canViewStockCosts&&documentIds.length),retry:false,queryFn:()=>loadMaterialCostCoverage(companyId!,documentIds)});
   const linesQuery = useQuery({
     queryKey: queryKeys.technicians.materialControl.lines(companyId ?? null, documentIds.join(",")),
     enabled: Boolean(companyId) && documentIds.length > 0,
@@ -156,7 +162,7 @@ export function useTechnicianMaterialControl({
       const data = await fetchAllPagesByChunks(documentIds, (ids) =>
         supabase
           .from("document_lines")
-          .select("id, document_id, item_id, description, sku_snapshot, quantity, unit_price, line_total, base_cost_snapshot")
+          .select("id, document_id, item_id, description, sku_snapshot, quantity, unit_price, line_total")
           .in("document_id", ids)
           .order("line_order")
           .order("id"),
@@ -166,7 +172,7 @@ export function useTechnicianMaterialControl({
         quantity: Number(line.quantity) || 0,
         unit_price: Number(line.unit_price) || 0,
         line_total: Number(line.line_total) || 0,
-        base_cost_snapshot: line.base_cost_snapshot == null ? null : Number(line.base_cost_snapshot),
+        base_cost_snapshot: null, // Do not expose a catalog snapshot as a historical FIFO cost.
       })) as MaterialControlLine[];
     },
   });
@@ -246,14 +252,18 @@ export function useTechnicianMaterialControl({
     [documentsQuery.data, linesQuery.data, servicesQuery.data, state.customerId, state.search, state.serviceId, state.technicianId, state.type, techniciansQuery.data],
   );
 
+  const actualMaterialCost=summarizeMaterialCostCoverage(report.movements.map(m=>({id:m.documentId,sign:m.documentType==="REMITO_DEVOLUCION"?-1:1})),costsQuery.isError?undefined:costsQuery.data);
   return {
     report,
+    actualMaterialCost,
+    costsLoading:canViewStockCosts&&costsQuery.isLoading,
+    costsError:canViewStockCosts&&costsQuery.isError,
     documents: documentsQuery.data ?? [],
     technicians: techniciansQuery.data ?? [],
     customers: customersQuery.data ?? [],
     services: servicesQuery.data ?? [],
     isLoading: documentsQuery.isLoading || linesQuery.isLoading || techniciansQuery.isLoading || customersQuery.isLoading || servicesQuery.isLoading,
-    refetch: () => Promise.all([documentsQuery.refetch(), techniciansQuery.refetch(), customersQuery.refetch(), ...(documentIds.length > 0 ? [linesQuery.refetch()] : []), ...(serviceIds.length > 0 ? [servicesQuery.refetch()] : [])]),
+    refetch: () => Promise.all([documentsQuery.refetch(), techniciansQuery.refetch(), customersQuery.refetch(), ...(documentIds.length > 0 ? [linesQuery.refetch(),...(canViewStockCosts?[costsQuery.refetch()]:[])] : []), ...(serviceIds.length > 0 ? [servicesQuery.refetch()] : [])]),
     isError: documentsQuery.isError || linesQuery.isError || techniciansQuery.isError || customersQuery.isError || servicesQuery.isError,
   };
 }

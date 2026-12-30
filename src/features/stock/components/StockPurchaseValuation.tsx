@@ -1,15 +1,10 @@
-import { useQuery } from "@tanstack/react-query";
-import { z } from "zod";
-import { supabase } from "@/integrations/supabase/client";
 import { MetricCard, MetricGrid } from "@/components/common/VisualSystem";
 import { DataState } from "@/components/common/DataState";
 import { formatStockBalance } from "@/lib/stock-existence";
 
-const valuationSchema=z.object({known_value:z.number(),unreconciled_value:z.number(),estimated_value:z.number().optional(),estimated_items:z.number().optional(),known_items:z.number(),unvalued_items:z.number(),unreconciled_items:z.number(),negative_items:z.number(),positive_items:z.number(),by_unit:z.array(z.object({unit:z.string(),known_qty:z.number(),unknown_qty:z.number(),estimated_qty:z.number().optional()}))});
+import { useStockPurchaseValuation } from "../hooks/useStockPurchaseValuation";
 export function StockPurchaseValuation({companyId}:{companyId:string}) {
- const query=useQuery({queryKey:["stock-current",companyId,"purchase-valuation"],enabled:!!companyId,queryFn:async()=>{
-  const {data,error}=await supabase.rpc("get_stock_purchase_valuation",{p_company_id:companyId});if(error)throw error;return valuationSchema.parse(data);
- }});
+ const query=useStockPurchaseValuation(companyId);
  const v=query.data;
  return <section className="space-y-3 rounded-lg border bg-card p-3 sm:p-4" aria-label="Valuación de inventario">
   <div><h3 className="font-semibold">Valuación real del stock</h3><p className="text-xs text-muted-foreground">ARS netos · partidas documentadas y gastos conciliados, no precio de reposición. Las estimaciones se muestran por separado.</p></div>

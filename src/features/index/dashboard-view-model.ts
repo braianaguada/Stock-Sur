@@ -79,14 +79,14 @@ export function buildDashboardViews(insights: DashboardInsights): DashboardView[
       actionLabel: "Ver stock",
       hasActivity: metrics.activeItems > 0 || insights.categoryValues.length > 0,
       metrics: [
-        metric("inventory-value", "Valor de inventario", metrics.inventoryValue, "currency"),
+        metric("inventory-value", "Valor de reposición estimado", metrics.inventoryValue, "currency"),
         metric("inventory-items", "Ítems con existencias", metrics.itemsWithStock, "number"),
-        metric("slow-stock-value", "Valor sin rotación", metrics.slowStockValue, "currency"),
+        metric("slow-stock-value", "Valor estimado sin rotación", metrics.slowStockValue, "currency"),
       ],
       series: [
         series(
           "category-values",
-          "Valor por categoría",
+          "Valor estimado por categoría",
           "currency",
           insights.categoryValues.map(({ category, value }) => ({ label: category, value })),
         ),

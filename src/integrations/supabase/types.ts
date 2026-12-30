@@ -3069,6 +3069,8 @@ export type Database = {
       list_item_purchase_price_history: { Args: { p_company_id: string; p_item_id: string; p_price_list_id: string; p_days?: number; p_limit?: number }; Returns: Json };
       list_item_purchase_lot_sources: { Args: { p_company_id: string; p_item_id: string }; Returns: Json };
       get_stock_purchase_valuation: { Args: { p_company_id: string }; Returns: Json };
+      stock_entry_capabilities: { Args: { p_company_id: string }; Returns: Json };
+      get_document_material_cost_coverage: { Args: { p_company_id: string; p_document_ids: string[]; p_include_returns?: boolean }; Returns: Json };
       ux_analytics_can_manage: { Args: { p_company_id: string }; Returns: boolean };
       ux_analytics_state: { Args: { p_company_id: string }; Returns: Json };
       ux_analytics_set_enabled: { Args: { p_company_id: string; p_enabled: boolean }; Returns: Json };

@@ -50,6 +50,13 @@ export function ItemOperationsDialog({ item, companyId, userId, canPrice, canPri
   const running = useRef(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  const stockCapabilities = useQuery({
+    queryKey:[...key,"entry-capabilities",userId],enabled:canStockEdit&&item.is_active,retry:false,staleTime:0,
+    queryFn:async()=>{
+      const {data,error}=await supabase.rpc("stock_entry_capabilities",{p_company_id:companyId}); if(error)throw error;
+      const capabilities=data as {legacy?:boolean;v2?:boolean}|null;return {legacy:capabilities?.legacy===true,v2:capabilities?.v2===true};}
+  });
+  const entryReady=!stockCapabilities.isError&&(attempt&&attempt.version===undefined?stockCapabilities.data?.legacy===true:stockCapabilities.data?.v2===true);
   const prices = useQuery({
     queryKey: [...key, "prices"], enabled: canPrice,
     queryFn: async () => {
@@ -118,7 +125,7 @@ export function ItemOperationsDialog({ item, companyId, userId, canPrice, canPri
     }, "Precio de lista actualizado.");
   }
   async function saveStock() {
-    if (!canStockEdit || !entryValid || !parsedQuantity) return;
+    if (!canStockEdit || !entryReady || !entryValid || !parsedQuantity) return;
     // Persist before any request to protect against reload or uncertain commit.
     const operation:StockEntryAttempt = attempt ?? { id: crypto.randomUUID(), companyId, itemId:item.id,userId,quantity:parsedQuantity,version:2,unitCostArs:parsedEntryLotCost,supplierId:entrySupplierId||null,supplierName:entrySupplierName,costUnknownConfirmed:parsedEntryLotCost===null&&entryUnknownConfirmed };
     await execute(async () => {
@@ -200,6 +207,7 @@ export function ItemOperationsDialog({ item, companyId, userId, canPrice, canPri
           {!canStock ? <p className="text-sm text-muted-foreground">Sin permiso para consultar stock.</p> : <>
             {canStockEdit&&item.is_active&&<section aria-label="Entrada rápida con costo de partida" className="space-y-3 rounded-lg border p-3">
               <div><h4 className="font-semibold">Registrar entrada de stock</h4><p className="text-xs text-muted-foreground">La cantidad se suma al inventario. El costo real neto de la partida no modifica el costo base vigente ni las listas de precios.</p></div>
+              {!entryReady&&<div role="status" className="rounded-lg border border-warning/30 bg-warning/5 p-3 text-sm">{stockCapabilities.isLoading?"Verificando compatibilidad de stock…":"La versión de stock no está disponible en esta base. No se enviará la entrada; conservá los datos."} {!stockCapabilities.isLoading&&<Button variant="outline" size="sm" onClick={()=>void stockCapabilities.refetch()}>Verificar disponibilidad</Button>}</div>}
               {recovery.blocked&&<p role="alert" className="text-sm text-destructive">No se pudo recuperar una entrada anterior. Revisá sus movimientos; no se enviará otra operación mientras no pueda verificarse.</p>}
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="space-y-1"><Label htmlFor="item-entry-quantity">Cantidad de entrada ({item.unit})</Label><Input id="item-entry-quantity" type="number" min={0} step={normalizeSaleUnit(item.unit)==="un"?1:"any"} value={quantity} disabled={busy||!!attempt||recovery.blocked} onChange={e=>setQuantity(e.target.value)}/></div>
@@ -209,7 +217,7 @@ export function ItemOperationsDialog({ item, companyId, userId, canPrice, canPri
               {!attempt&&canReadPurchaseSources&&!recovery.blocked&&<div className="space-y-1"><Label htmlFor="item-entry-supplier">Proveedor de esta entrada (opcional)</Label><ItemSupplierSelect inputId="item-entry-supplier" inputLabel="Proveedor de esta entrada" companyId={companyId} value={entrySupplierId} onChange={(id,name)=>{if(!running.current){setEntrySupplierId(id);setEntrySupplierName(name);}}}/></div>}
               {!attempt&&!entryLotCost.trim()&&<label className="flex items-start gap-2 rounded-md border border-warning/30 bg-warning/5 p-2 text-sm"><input type="checkbox" checked={entryUnknownConfirmed} disabled={busy||recovery.blocked} onChange={e=>setEntryUnknownConfirmed(e.target.checked)}/>Confirmo que esta entrada queda sin costo real confirmado; no equivale a $0.</label>}
               {parsedEntryLotCost!==null&&parsedQuantity!==null&&<p className="text-sm tabular-nums">Valor neto de esta partida: <strong>{money(parsedEntryLotCost*parsedQuantity)}</strong></p>}
-              <div className="flex flex-wrap items-center gap-2"><Button data-ux-control="items.stock" disabled={busy||!entryValid} onClick={()=>void saveStock()}>{attempt?"Verificar / reintentar entrada":"Registrar entrada"}</Button></div>
+              <div className="flex flex-wrap items-center gap-2"><Button data-ux-control="items.stock" disabled={busy||!entryReady||!entryValid} onClick={()=>void saveStock()}>{attempt?"Verificar / reintentar entrada":"Registrar entrada"}</Button></div>
               {attempt&&<p className="text-xs text-muted-foreground">Hay una operación pendiente. Se comprobará el mismo identificador con las mismas cantidades, costo y proveedor para evitar duplicados.</p>}
             </section>}
           {movements.isLoading ? <p role="status" className="text-sm">Consultando movimientos…</p> : movements.isError ? <div role="alert"><p>No se pudieron consultar los movimientos.</p><Button variant="outline" onClick={() => void movements.refetch()}>Reintentar</Button></div> : <div>

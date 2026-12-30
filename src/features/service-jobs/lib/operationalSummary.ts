@@ -1,3 +1,4 @@
+import { summarizeMaterialCostCoverage, type CostCoverageSummary } from "@/features/stock/material-cost-coverage";
 import { summarizeServiceRemitos } from "./serviceRemitos";
 import type { ServiceJobListItem, ServiceWithTechnicians } from "../types";
 
@@ -6,6 +7,7 @@ export type ServiceJobOperationalFields = {
   materialLineCount: number;
   materialTotal: number;
   estimatedMaterialCost: number;
+  actualMaterialCost: CostCoverageSummary;
   doneServiceCount: number;
   pendingServiceCount: number;
   lastActivityAt: string | null;
@@ -18,6 +20,7 @@ export type ServiceJobOperationalStats = {
   pendingServices: number;
   doneServices: number;
   estimatedMaterialCost: number;
+  actualMaterialCost: CostCoverageSummary;
 };
 
 function maxDateIso(values: Array<string | null | undefined>) {
@@ -45,6 +48,7 @@ export function getServiceJobOperationalFields(
     materialLineCount: remitoSummary.lineCount,
     materialTotal: remitoSummary.total,
     estimatedMaterialCost: remitoSummary.estimatedCost,
+    actualMaterialCost: summarizeMaterialCostCoverage(allRemitos.filter(r=>r.status==="EMITIDO"),allRemitos.flatMap(r=>r.costCoverage?[r.costCoverage]:[])),
     doneServiceCount: services.filter((service) => service.status === "DONE").length,
     pendingServiceCount: services.filter((service) => service.status === "PENDING").length,
     lastActivityAt: maxDateIso([
@@ -70,6 +74,7 @@ export function getServiceJobOperationalStats(
         pendingServices: stats.pendingServices + fields.pendingServiceCount,
         doneServices: stats.doneServices + fields.doneServiceCount,
         estimatedMaterialCost: stats.estimatedMaterialCost + fields.estimatedMaterialCost,
+        actualMaterialCost:{amount:stats.actualMaterialCost.amount+fields.actualMaterialCost.amount,complete:stats.actualMaterialCost.complete&&fields.actualMaterialCost.complete,knownGroups:stats.actualMaterialCost.knownGroups+fields.actualMaterialCost.knownGroups,totalGroups:stats.actualMaterialCost.totalGroups+fields.actualMaterialCost.totalGroups,missingDocuments:stats.actualMaterialCost.missingDocuments+fields.actualMaterialCost.missingDocuments},
       };
     },
     {
@@ -79,6 +84,7 @@ export function getServiceJobOperationalStats(
       pendingServices: 0,
       doneServices: 0,
       estimatedMaterialCost: 0,
+      actualMaterialCost: summarizeMaterialCostCoverage([],[]),
     },
   );
 }

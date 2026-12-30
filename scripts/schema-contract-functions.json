@@ -540,6 +540,18 @@
       "auth_exec": true
     },
     {
+      "proname": "get_document_material_cost_coverage",
+      "signature": "p_company_id uuid, p_document_ids uuid[], p_include_returns boolean",
+      "proargnames": [
+        "p_company_id",
+        "p_document_ids",
+        "p_include_returns"
+      ],
+      "pronargdefaults": 1,
+      "pronargs": 3,
+      "auth_exec": true
+    },
+    {
       "proname": "get_internal_material_capability",
       "signature": "p_company_id uuid",
       "proargnames": [
@@ -1424,6 +1436,16 @@
       ],
       "pronargdefaults": 1,
       "pronargs": 3,
+      "auth_exec": true
+    },
+    {
+      "proname": "stock_entry_capabilities",
+      "signature": "p_company_id uuid",
+      "proargnames": [
+        "p_company_id"
+      ],
+      "pronargdefaults": 0,
+      "pronargs": 1,
       "auth_exec": true
     },
     {

@@ -21,7 +21,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   baseFixture={base_cost:10000};
   sessionStorage.clear();
-  mocks.rpc.mockResolvedValue({ data: {}, error: null });
+  mocks.rpc.mockImplementation(async(name)=>({data:name==="stock_entry_capabilities"?{legacy:true,v2:true}:{},error:null}));
   mocks.from.mockImplementation((table: string) => {
     const result = { data: table === "price_list_items" ? [snapshot] : [], error: null };
     const builder: Record<string, unknown> = {};
@@ -100,7 +100,7 @@ describe("item operational sheet", () => {
   });
   it("quick entry confirms missing cost, preserves pending UUID across a lost response, and retries without changing price",async()=>{
     let request:Record<string,unknown>|null=null;let first=true;
-    mocks.rpc.mockImplementation(async(name,args)=>{if(name==="register_item_stock_entry_atomic_v2"){if(first){first=false;request=args;throw new Error("network");}return {data:{id:args.p_operation_id,company_id:"fixture-company",item_id:"fixture-item",created_by:"fixture-user",type:"IN",quantity:2,unit_cost_ars:null},error:null};}return {data:[],error:null};});
+    mocks.rpc.mockImplementation(async(name,args)=>{if(name==="stock_entry_capabilities") return {data:{legacy:true,v2:true},error:null};if(name==="register_item_stock_entry_atomic_v2"){if(first){first=false;request=args;throw new Error("network");}return {data:{id:args.p_operation_id,company_id:"fixture-company",item_id:"fixture-item",created_by:"fixture-user",type:"IN",quantity:2,unit_cost_ars:null},error:null};}return {data:[],error:null};});
     const {user}=setup();await user.click(screen.getByRole("button",{name:"Stock y movimientos"}));
     await user.type(screen.getByLabelText("Cantidad de entrada (m)"),"2");expect(screen.getByRole("button",{name:"Registrar entrada"})).toBeDisabled();
     await user.click(screen.getByRole("checkbox",{name:/Confirmo que esta entrada/}));await user.click(screen.getByRole("button",{name:"Registrar entrada"}));
@@ -109,6 +109,17 @@ describe("item operational sheet", () => {
     await user.click(screen.getByRole("button",{name:"Verificar / reintentar entrada"}));expect(await screen.findByText("Entrada de stock registrada.")).toBeVisible();
     expect(mocks.rpc.mock.calls.filter(c=>c[0]==="register_item_stock_entry_atomic_v2").map(c=>c[1])).toEqual([request,request]);
     expect(mocks.rpc.mock.calls.some(c=>c[0]==="update_item_base_cost")).toBe(false);
+  });
+  it("keeps a pending entry intact and never writes when the schema is missing",async()=>{
+    const pending={id:"pending-id",companyId:"fixture-company",itemId:"fixture-item",userId:"fixture-user",quantity:10,version:2,unitCostArs:6000,supplierId:null,costUnknownConfirmed:false};
+    sessionStorage.setItem("item-entry-attempt:fixture-user:fixture-company:fixture-item",JSON.stringify(pending));
+    mocks.rpc.mockImplementation(async(name)=>name==="stock_entry_capabilities"?{error:{code:"PGRST202"},data:null}:{data:[],error:null});
+    setup();
+    expect(await screen.findByText(/La versión de stock no está disponible/)).toBeVisible();
+    expect(screen.getByRole("button",{name:"Verificar / reintentar entrada"})).toBeDisabled();
+    expect(screen.getByLabelText("Cantidad de entrada (m)")).toHaveValue(10);
+    expect(JSON.parse(sessionStorage.getItem("item-entry-attempt:fixture-user:fixture-company:fixture-item")!)).toEqual(pending);
+    expect(mocks.rpc.mock.calls.some(c=>c[0]==="register_item_stock_entry_atomic_v2")).toBe(false);
   });
   it("does not request pricing data or enable unauthorized controls", async () => {
     const {user,onClose}=setup({canPrice:false,canPriceEdit:false,canStock:false,canStockEdit:false});

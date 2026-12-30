@@ -88,6 +88,7 @@ export type ServiceJobListItem = ServiceJobRow & {
   materialLineCount: number;
   materialTotal: number;
   estimatedMaterialCost: number;
+  actualMaterialCost?: import("@/features/stock/material-cost-coverage").CostCoverageSummary;
   doneServiceCount: number;
   pendingServiceCount: number;
   lastActivityAt: string | null;
@@ -117,6 +118,7 @@ export type ServiceMaterialRemito = {
   created_at: string;
   lineCount: number;
   estimatedCost: number;
+  costCoverage?: import("@/features/stock/material-cost-coverage").MaterialCostCoverage;
 };
 
 export type LinkableMaterialRemito = ServiceMaterialRemito & {
