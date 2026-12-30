@@ -213,6 +213,24 @@
       "auth_exec": true
     },
     {
+      "proname": "correct_stock_lot_unit_cost",
+      "signature": "p_company_id uuid, p_lot_id uuid, p_unit_cost_ars numeric, p_reason text, p_reference text, p_cost_source text, p_expected_revision_id uuid, p_operation_id uuid, p_expected_remaining_quantity numeric",
+      "proargnames": [
+        "p_company_id",
+        "p_lot_id",
+        "p_unit_cost_ars",
+        "p_reason",
+        "p_reference",
+        "p_cost_source",
+        "p_expected_revision_id",
+        "p_operation_id",
+        "p_expected_remaining_quantity"
+      ],
+      "pronargdefaults": 0,
+      "pronargs": 9,
+      "auth_exec": true
+    },
+    {
       "proname": "create_billing_credit_note_b_from_invoice",
       "signature": "p_billing_document_id uuid",
       "proargnames": [
@@ -965,6 +983,22 @@
       ],
       "pronargdefaults": 0,
       "pronargs": 4,
+      "auth_exec": true
+    },
+    {
+      "proname": "register_item_stock_entry_atomic_v2",
+      "signature": "p_company_id uuid, p_item_id uuid, p_operation_id uuid, p_quantity numeric, p_unit_cost_ars numeric, p_supplier_id uuid, p_cost_unknown_confirmed boolean",
+      "proargnames": [
+        "p_company_id",
+        "p_item_id",
+        "p_operation_id",
+        "p_quantity",
+        "p_unit_cost_ars",
+        "p_supplier_id",
+        "p_cost_unknown_confirmed"
+      ],
+      "pronargdefaults": 3,
+      "pronargs": 7,
       "auth_exec": true
     },
     {
