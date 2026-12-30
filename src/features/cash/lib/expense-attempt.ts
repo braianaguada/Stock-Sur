@@ -95,7 +95,7 @@ function clearExpenseAttempt(scope: ExpenseAttemptScope, attempt: ExpenseAttempt
   if (readExpenseAttempt(scope, storage)) throw new Error("No se pudo liberar la solicitud local.");
 }
 
-export class ExpensePendingError extends Error {
+class ExpensePendingError extends Error {
   constructor(message: string) { super(message); this.name = "ExpensePendingError"; }
 }
 
