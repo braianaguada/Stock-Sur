@@ -10,7 +10,7 @@ import type { CashSummary, RemitoOption } from "@/features/cash/types";
 let withoutClosure=false;
 const openCashMock=vi.fn();
 const mutation = { isPending: false, mutate: vi.fn() };
-const auth = { roles: ["admin"], currentCompany: {id:"company-1"}, companyPermissionCodes: [] as string[] };
+const auth = { user: {id:"fixture-user"}, roles: ["admin"], currentCompany: {id:"company-1"}, companyPermissionCodes: [] as string[] };
 const returnDoc: RemitoOption = {id:"return-fixture",doc_type:"REMITO_DEVOLUCION",customer_id:"customer",customer_name:"Cliente devolución",point_of_sale:7,document_number:34,issue_date:"2026-05-15",created_at:"2026-05-15T12:00:00Z",status:"EMITIDO",total:500,origin_document_id:"origin-doc",source_document_number_snapshot:"0007-00000021",technician_id:null,external_invoice_number:null,external_invoice_status:null};
 
 const summary: CashSummary = {
@@ -169,7 +169,7 @@ vi.mock("@/features/billing/hooks/useBillingActions", () => ({
 }));
 
 describe("CashPage visual architecture", () => {
-  beforeEach(() => { mutation.mutate.mockClear(); auth.roles=["admin"]; auth.companyPermissionCodes=[]; withoutClosure=false;openCashMock.mockReset(); });
+  beforeEach(() => { localStorage.clear(); mutation.mutate.mockClear(); auth.roles=["admin"]; auth.companyPermissionCodes=[]; withoutClosure=false;openCashMock.mockReset(); });
 
   it("never opens on render; opens only through the authorized explicit action", async () => {
     withoutClosure=true;
@@ -349,7 +349,7 @@ describe("CashPage visual architecture", () => {
 });
 
 describe("Cash date links", () => {
-  beforeEach(() => { mutation.mutate.mockClear(); auth.roles=["admin"]; auth.companyPermissionCodes=[]; withoutClosure=false;openCashMock.mockReset(); });
+  beforeEach(() => { localStorage.clear(); mutation.mutate.mockClear(); auth.roles=["admin"]; auth.companyPermissionCodes=[]; withoutClosure=false;openCashMock.mockReset(); });
   function Location() { return <output data-testid="cash-url">{useLocation().search}</output>; }
   it("opens a historical operative date and updates the URL when choosing another day", () => {
     render(<MemoryRouter initialEntries={["/cash?date=2026-05-15"]}><CashPage /><Location /></MemoryRouter>);
