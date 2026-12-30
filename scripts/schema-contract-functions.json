@@ -1,6 +1,23 @@
 {
   "rows": [
     {
+      "proname": "_upsert_product_combo_with_lines_impl",
+      "signature": "p_company_id uuid, p_combo_id uuid, p_name text, p_description text, p_is_active boolean, p_lines jsonb, p_expected_updated_at timestamp with time zone, p_expected_line_ids uuid[]",
+      "proargnames": [
+        "p_company_id",
+        "p_combo_id",
+        "p_name",
+        "p_description",
+        "p_is_active",
+        "p_lines",
+        "p_expected_updated_at",
+        "p_expected_line_ids"
+      ],
+      "pronargdefaults": 0,
+      "pronargs": 8,
+      "auth_exec": false
+    },
+    {
       "proname": "apply_physical_inventory_count",
       "signature": "p_company_id uuid, p_count_id uuid, p_revision integer, p_reason text",
       "proargnames": [
@@ -330,6 +347,22 @@
       ],
       "pronargdefaults": 0,
       "pronargs": 5,
+      "auth_exec": true
+    },
+    {
+      "proname": "create_product_combo_atomic_v3",
+      "signature": "p_company_id uuid, p_request_id uuid, p_name text, p_description text, p_is_active boolean, p_lines jsonb, p_cancel_if_missing boolean",
+      "proargnames": [
+        "p_company_id",
+        "p_request_id",
+        "p_name",
+        "p_description",
+        "p_is_active",
+        "p_lines",
+        "p_cancel_if_missing"
+      ],
+      "pronargdefaults": 0,
+      "pronargs": 7,
       "auth_exec": true
     },
     {
