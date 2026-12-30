@@ -31,18 +31,48 @@ type UseCashDataParams = {
   readOnly?: boolean;
 };
 
-export async function loadCashClosureForDate(companyId: string, date: string, readOnly: boolean): Promise<CashClosureRow | null> {
-  const { data: existing, error: readError } = await supabase
+export async function loadCashClosureForDate(companyId: string, date: string): Promise<CashClosureRow | null> {
+  const { data, error } = await supabase
     .from("cash_closures").select("*").eq("company_id", companyId).eq("business_date", date).maybeSingle();
-  if (readError) throw readError;
-  if (readOnly || existing?.status === "CERRADO") return (existing as CashClosureRow | null) ?? null;
-  const { data, error } = await supabase.rpc("get_or_create_cash_closure", {
+  if (error) throw error;
+  return (data as CashClosureRow | null) ?? null;
+}
+
+// This endpoint is only invoked from an explicit, authorized opening action.
+// Company/date is the idempotency key; a reload only reads.
+export async function openCashClosureForDate(companyId: string, date: string): Promise<CashClosureRow> {
+  const { data, error } = await supabase.rpc("open_cash_closure", {
     p_business_date: date, p_company_id: companyId,
   });
   if (error) throw error;
   const row = Array.isArray(data) ? data[0] : data;
-  if (!row) throw new Error("No se encontro el cierre del dia");
+  if (!row || row.company_id !== companyId || row.business_date !== date) throw new Error("No se pudo confirmar la apertura de Caja.");
   return row as CashClosureRow;
+}
+
+export function buildLiveOpenClosure(closure: CashClosureRow | null, sales: CashSaleRow[], expenses: CashExpenseRow[], adjustments: CashAdjustmentRow[]): CashClosureRow | null {
+  if (!closure || closure.status === "CERRADO") return closure;
+  // Mirror the existing SQL closure calculation; keep the actual stored ID and counts.
+  const values = buildCashSummary(sales, expenses, adjustments.filter(row => row.payment_method === "SERVICIOS_REMITO"));
+  const money = (n:number) => Math.round((n+Number.EPSILON)*100)/100;
+  return {
+    ...closure,
+    expected_cash_remito_total: money(values.efectivoRemito),
+    expected_cash_facturable_total: money(values.efectivoFacturable),
+    expected_services_remito_total: money(values.serviciosRemito),
+    expected_cash_sales_total: money(values.efectivoAntesGastos),
+    expected_point_sales_total: money(values.point),
+    expected_transfer_sales_total: money(values.transferencia),
+    expected_account_sales_total: money(values.cuentaCorriente),
+    expected_cash_expenses_total: money(values.gastosEfectivo),
+    expected_account_expenses_total: money(values.gastosNoEfectivo),
+    expected_sales_total: money(values.total),
+    expected_cash_to_render: money(values.efectivoNetoEsperado),
+    expected_non_cash_total: money(values.serviciosRemito+values.point+values.transferencia+values.cuentaCorriente),
+    cash_difference: closure.counted_cash_total == null ? null : money(closure.counted_cash_total-values.efectivoNetoEsperado),
+    point_difference: closure.counted_point_total == null ? null : money(closure.counted_point_total-values.point),
+    transfer_difference: closure.counted_transfer_total == null ? null : money(closure.counted_transfer_total-values.transferencia),
+  };
 }
 
 export function useCashData({
@@ -179,11 +209,11 @@ export function useCashData({
   });
 
   const closureQuery = useQuery({
-    // A consultation must never reuse or refetch an operational write-capable query.
+    // Both query paths are read-only; retain distinct cache keys for consultation.
     queryKey: readOnly ? ["cash-closure-readonly", currentCompanyId, businessDate] : queryKeys.cash.closure(currentCompanyId, businessDate),
     enabled: Boolean(currentCompanyId),
     retry: false,
-    queryFn: () => loadCashClosureForDate(currentCompanyId!, businessDate, readOnly),
+    queryFn: () => loadCashClosureForDate(currentCompanyId!, businessDate),
   });
 
   const linkedDocumentQuery = useQuery({
@@ -297,10 +327,10 @@ export function useCashData({
     () => new Map(closuresHistory.map((closure) => [closure.id, closure])),
     [closuresHistory],
   );
-  const effectiveClosure = closureQuery.data ?? null;
+  const effectiveClosure = useMemo(() => buildLiveOpenClosure(closureQuery.data ?? null, sales, expenses, adjustments), [closureQuery.data,sales,expenses,adjustments]);
   const hasClosedClosureForDay = effectiveClosure?.status === "CERRADO";
   const summary = useMemo(() => {
-    if (!effectiveClosure || (readOnly && effectiveClosure.status !== "CERRADO")) {
+    if (!effectiveClosure) {
       return buildCashSummary(sales, expenses, adjustments);
     }
 
@@ -324,7 +354,7 @@ export function useCashData({
       efectivoAntesGastos,
       efectivoNetoEsperado: Number(effectiveClosure.expected_cash_to_render ?? 0),
     };
-  }, [adjustments, effectiveClosure, expenses, sales, readOnly]);
+  }, [adjustments, effectiveClosure, expenses, sales]);
   const pendingSales = useMemo(
     () => sales.filter((sale) => sale.status === "PENDIENTE_COMPROBANTE"),
     [sales],
@@ -475,12 +505,11 @@ export function useCashData({
   const refreshCash = async (): Promise<void> => {
     if (readOnly) {
       // Even if a future read-only view adds refresh, it must not refetch a
-      // cached operational closure query (which can create a closure).
+      // cached operational closure query.
       await Promise.all([salesQuery.refetch(), adjustmentsQuery.refetch(), expensesQuery.refetch(), closureQuery.refetch(), closuresHistoryQuery.refetch()]);
       return;
     }
-    // Refetching the closure already recalculates an open day server-side.
-    // Never recalculate based on a stale, pre-mutation closure object.
+    // Read current movements and closure separately; open-day totals are computed from complete rows.
     await Promise.all([
       qc.refetchQueries({ queryKey: queryKeys.cash.sales(currentCompanyId, businessDate) }),
       qc.refetchQueries({ queryKey: queryKeys.cash.adjustments(currentCompanyId, businessDate) }),

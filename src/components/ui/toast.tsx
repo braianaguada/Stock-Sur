@@ -15,7 +15,7 @@ const ToastViewport = React.forwardRef<
     ref={ref}
     data-radix-toast-viewport=""
     className={cn(
-      "fixed bottom-0 right-0 z-[100] flex max-h-[100dvh] w-full flex-col gap-2 p-3 sm:max-w-[420px]",
+      "app-toast-viewport pointer-events-none fixed bottom-0 right-0 z-[100] flex max-h-[100dvh] w-full flex-col gap-2 p-3 sm:max-w-[420px]",
       className,
     )}
     {...props}

@@ -551,3 +551,17 @@
     text-align: right;
   }
 }
+/* Keep sticky form actions reachable while a notification is displayed.
+   Outside dialogs notifications retain the standard bottom-right placement. */
+body:has([role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"]) .app-toast-viewport {
+  top: max(0px, env(safe-area-inset-top));
+  bottom: auto;
+  max-height: calc(100dvh - 9rem);
+  overflow-y: auto;
+}
+@media (max-width: 639px) {
+  body:has([role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"]) .app-toast-viewport {
+    top: calc(env(safe-area-inset-top) + 4.5rem);
+    max-height: calc(100dvh - 13rem);
+  }
+}

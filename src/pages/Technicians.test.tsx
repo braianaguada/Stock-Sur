@@ -35,7 +35,7 @@ vi.mock("@/features/technicians/components/TechnicianDailyBoard", () => ({
 }));
 
 const mockTechnicians = [
-  { id: "tech-1", name: "Juan Tecnico", phone: "111", notes: "Turno manana", is_active: true, created_at: "2026-05-01" },
+  { id: "tech-1", name: "Juan Tecnico", phone: "111", notes: "Nota larga de ejemplo que debe poder leerse completa en el celular sin depender de un tooltip de escritorio. Incluye observaciones y horarios críticos.", is_active: true, created_at: "2026-05-01" },
   { id: "tech-2", name: "Ana Inactiva", phone: "222", notes: "Historico", is_active: false, created_at: "2026-05-01" },
 ];
 const toggleActiveMock = vi.fn();
@@ -166,7 +166,7 @@ function renderPage() {
 }
 
 async function openTechniciansTab() {
-  await userEvent.setup().click(screen.getByRole("tab", { name: "Tecnicos" }));
+  await userEvent.setup().click(screen.getByRole("tab", { name: "Técnicos" }));
 }
 
 async function openFirstMaterialControl() {
@@ -178,7 +178,7 @@ describe("TechniciansPage", () => {
   it("opens the daily board by default", () => {
     renderPage();
 
-    expect(screen.getByRole("heading", { level: 1, name: "Tecnicos" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Técnicos" })).toBeInTheDocument();
     expect(screen.getByText("Estado actual de tecnicos")).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Tablero diario" })).toHaveAttribute("data-state", "active");
   });
@@ -187,11 +187,21 @@ describe("TechniciansPage", () => {
     renderPage();
     await openTechniciansTab();
 
-    expect(screen.getByRole("button", { name: /Nuevo tecnico/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Nuevo técnico/i })).toBeInTheDocument();
     expect(screen.getByText("Juan Tecnico")).toBeInTheDocument();
     expect(screen.getByText("Ana Inactiva")).toBeInTheDocument();
     expect(screen.getByText("Inactivo")).toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: /Ver control/i })).toHaveLength(2);
+  });
+
+  it("allows opening long notes with an accessible details disclosure", async () => {
+    renderPage();
+    await openTechniciansTab();
+    const summary = screen.getByText("Ver notas");
+    expect(summary.closest("details")).not.toHaveAttribute("open");
+    await userEvent.setup().click(summary);
+    expect(summary.closest("details")).toHaveAttribute("open");
+    expect(screen.getByText(/Incluye observaciones y horarios críticos/)).toBeInTheDocument();
   });
 
   it("allows toggling technician active state from the technicians tab", async () => {
@@ -240,7 +250,7 @@ describe("TechniciansPage", () => {
     await openFirstMaterialControl();
 
     expect(screen.getByLabelText("Vista imprimible de movimientos")).toBeInTheDocument();
-    expect(screen.getByText("Control de materiales por tecnico")).toBeInTheDocument();
+    expect(screen.getByText("Control de materiales por técnico")).toBeInTheDocument();
     expect(screen.getByText("Documento interno de control. No reemplaza comprobantes fiscales.")).toBeInTheDocument();
   });
 
