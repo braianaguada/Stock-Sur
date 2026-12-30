@@ -26,9 +26,10 @@ function stripMigration(src){
   if(controls.length!==2||controls[0]!==stmts[0]||controls[1]!==stmts.at(-1)||controls[0].text!=="begin"||controls[1].text!=="commit")throw Error("Unexpected transaction control in migration: "+controls.map(s=>s.text).join(", "));
   return src.slice(controls[0].end,controls[1].start);
 }
-function assemble(files){
+function assemble(files,smoke=""){
+ if(smoke&&statements(smoke).some(s=>tx.test(s.text)))throw Error("Smoke must contain no transaction controls");
  const chunks=files.map(({file,sql})=>"\n-- Validation of "+file+"\n"+stripMigration(sql));
- const out="BEGIN;\n"+chunks.join("\n")+"\nSELECT 'STAGING_STAGED_DDL_ROLLBACK_OK' AS verification;\nROLLBACK;\n";
+ const out="BEGIN;\n"+chunks.join("\n")+"\n"+smoke+"\nSELECT 'STAGING_STAGED_DDL_ROLLBACK_OK' AS verification;\nROLLBACK;\n";
  const controls=statements(out).filter(s=>tx.test(s.text)).map(s=>s.text);
  assert.deepEqual(controls,["begin","rollback"],"Exactly one outer BEGIN and ROLLBACK; no COMMIT");
  return out;
@@ -41,11 +42,13 @@ if(process.argv.includes("--self-test")){
  assert.doesNotThrow(()=>assemble([{file:"unwrapped",sql:"select 'COMMIT;'; /* nested /* comment */ OK */ select 1;"}]));
  console.log("PASS transaction-boundary parser");process.exit(0);
 }
-const [output,...files]=process.argv.slice(2);
+const [output,...args]=process.argv.slice(2);
+const smoke=args.includes("--smoke")?fs.readFileSync("qa-fixtures/audit-integral-staging-smoke.sql","utf8"):"";
+const files=args.filter(a=>a!=="--smoke");
 if(!output||!files.length||new Set(files).size!==files.length)throw Error("Usage: node qa-fixtures/build-staging-rollback-preflight.mjs OUTPUT VERSION_NAME.sql ...");
 let previous="";
 const inputs=files.map(file=>{
  if(!/^\d{14}_[a-z0-9_]+\.sql$/.test(file)||file<=previous)throw Error("Explicit ordered migration filenames only");
  previous=file;const full=path.join("supabase","migrations",file);return {file,sql:fs.readFileSync(full,"utf8").replace(/^\uFEFF/,"")};
 });
-const sql=assemble(inputs);fs.writeFileSync(output,sql,{encoding:"utf8",flag:"wx"});console.log(JSON.stringify({files,transactionControls:["begin","rollback"],bytes:Buffer.byteLength(sql)}));
+const sql=assemble(inputs,smoke);fs.writeFileSync(output,sql,{encoding:"utf8",flag:"wx"});console.log(JSON.stringify({files,transactionControls:["begin","rollback"],bytes:Buffer.byteLength(sql)}));

@@ -25,7 +25,7 @@ async function openFixture(browser,viewer,mobile){
   await page.setViewport(mobile?{width:390,height:844,isMobile:true,hasTouch:true}:{width:1440,height:900});
   if(mobile)await page.emulateMediaFeatures([{name:"prefers-color-scheme",value:"dark"}]);
   await page.evaluateOnNewDocument(s=>{if(!sessionStorage.getItem("fixture-seeded")){localStorage.setItem("sb-stock-sur-tests-auth-token",JSON.stringify(s));sessionStorage.setItem("fixture-seeded","yes");}},session);
-  const mock=structuredClone(initial), attempts=[], requests=[], state={failRead:false,stale:false};
+  const mock=structuredClone(initial), attempts=[], createAttempts=[], createReceipts=new Map(), requests=[], state={failRead:false,stale:false,loseCreate:false};
   await page.setRequestInterception(true);
   page.on("request",async req=>{
     const u=new URL(req.url());if(u.origin===origin)return req.continue();requests.push(req.method()+" "+u.hostname+u.pathname);
@@ -45,6 +45,19 @@ async function openFixture(browser,viewer,mobile){
       case "company_settings":payload={company_id:company,id:1,app_name:"Stock Sur",legal_name:"Empresa QA",quick_price_floating_enabled:false};break;
       case "items":payload=[item1,item2];break;
       case "get_product_combo_catalog_v2":if(state.failRead){status=503;payload={message:"QA error catálogo"};}else payload=mock;break;
+      case "create_product_combo_atomic_v3":{
+        const args=JSON.parse(req.postData());createAttempts.push(args);
+        const prior=createReceipts.get(args.p_request_id);
+        if(prior){assert.deepEqual(args,prior.args);payload=prior.result;break;}
+        assert.equal(args.p_cancel_if_missing,false);
+        const id="combo-2",result={state:"CREATED",comboId:id};
+        createReceipts.set(args.p_request_id,{args,result});
+        mock.combos.push({id,company_id:company,name:args.p_name,description:args.p_description,is_active:args.p_is_active,created_at:"2026-12-30T12:00:00Z",updated_at:"2026-12-30T12:00:00Z",created_by:uid});
+        mock.lines.push(...args.p_lines.map((line,i)=>({...line,id:"created-line-"+i,combo_id:id,created_at:"2026-12-30T12:00:00Z"})));
+        mock.comboCount=mock.combos.length;mock.lineCount=mock.lines.length;
+        if(state.loseCreate){state.loseCreate=false;status=503;payload={message:"QA respuesta perdida después del commit"};}else payload=result;
+        break;
+      }
       case "upsert_product_combo_with_lines_v2":{
         const args=JSON.parse(req.postData());attempts.push(args);
         if(state.stale){mock.combos[0].updated_at="2026-12-30T12:01:00Z";state.stale=false;status=409;payload={code:"40001",message:"El combo cambió. Volvé a cargarlo."};break;}
@@ -59,7 +72,7 @@ async function openFixture(browser,viewer,mobile){
     return req.respond({status,headers,body:JSON.stringify(payload)});
   });
   await page.goto(origin+"/combos",{waitUntil:"domcontentloaded"});try{await page.waitForFunction(()=>document.querySelector("#combo-name")?.value==="Kit QA",{timeout:20000})}catch(e){console.error("fixture",viewer,mobile,await page.evaluate(()=>document.body.innerText),errors,requests);throw e;}
-  return {page,context,errors,attempts,state};
+  return {page,context,errors,attempts,createAttempts,createReceipts,state};
 }
 function button(page,text){return page.evaluateHandle(t=>Array.from(document.querySelectorAll("button")).find(b=>b.textContent.trim()===t),text);}
 async function clickText(page,text){const handle=await button(page,text);const element=handle.asElement();assert(element,"Button not found: "+text);await element.click();}
@@ -88,6 +101,26 @@ try {
     assert.equal(await viewer.page.$eval("#combo-name",e=>e.disabled),true);
     assert.equal(await viewer.page.evaluate(()=>Array.from(document.querySelectorAll("button")).some(b=>["Nuevo combo","Guardar combo","Desactivar","Activar"].includes(b.textContent.trim()))),false);
     assert.deepEqual(viewer.errors,[]);await viewer.context.close();
+    const creation=await openFixture(browser,false,mobile), cp=creation.page;
+    creation.state.loseCreate=true;
+    await clickText(cp,"Nuevo combo");
+    await cp.waitForFunction(()=>document.querySelector("#combo-name")?.value==="");
+    await change(cp,"#combo-name","Kit nuevo QA");
+    await change(cp,"#combo-description","Descripción nueva");
+    await cp.locator('input[aria-label="Buscar productos del combo"]').fill("Manguera QA");
+    await cp.waitForFunction(()=>Array.from(document.querySelectorAll("button")).some(b=>b.textContent.trim()==="Agregar"&&!b.disabled));
+    await clickText(cp,"Agregar");await clickText(cp,"Guardar combo");
+    await cp.waitForFunction(()=>Array.from(document.querySelectorAll("button")).some(b=>b.textContent.trim()==="Verificar / reintentar"&&!b.disabled));
+    assert.equal(creation.createAttempts.length,1);assert.equal(creation.createReceipts.size,1);
+    assert.equal(await cp.$eval("#combo-name",e=>e.disabled),true);
+    await cp.reload({waitUntil:"domcontentloaded"});
+    await cp.waitForFunction(()=>document.querySelector("#combo-name")?.value==="Kit nuevo QA"&&document.querySelector("#combo-name").disabled);
+    await clickText(cp,"Verificar / reintentar");
+    await cp.waitForFunction(()=>document.querySelector("#combo-name")?.value==="Kit nuevo QA"&&!document.querySelector("#combo-name").disabled&&!Array.from(document.querySelectorAll("button")).some(b=>b.textContent.trim()==="Verificar / reintentar"));
+    assert.equal(creation.createAttempts.length,2);assert.deepEqual(creation.createAttempts[0],creation.createAttempts[1]);
+    assert.equal(creation.createReceipts.size,1);assert.equal(await cp.evaluate(()=>localStorage.getItem("stock-sur.combo-create.v1:"+"11111111-1111-4111-8111-111111111111"+":"+"22222222-2222-4222-8222-222222222222")),null);
+    assert.deepEqual(creation.errors,[]);await creation.context.close();
+    console.log("PASS",mobile?"mobile":"desktop","creation lost response recovered across F5 with same UUID, one committed combo");
     console.log("PASS",mobile?"mobile":"desktop","rename preserved all details, F5 persisted, stale edit blocked with draft retained, read-only role, no overflow/page error");
   }
 } finally {await browser.close();server.close();}
