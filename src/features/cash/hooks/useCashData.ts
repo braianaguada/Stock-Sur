@@ -18,6 +18,7 @@ import type {
   SituationFilter,
 } from "../types";
 import { fetchAllCashRows } from "../lib/fetchAllCashRows";
+import { isCommercialCashRemito, isCommercialCashReturn, matchingCashReferences, chunkCashReferences } from "../lib/cash-remito-selection";
 import { cashDocumentDateFilter } from "../lib/cashBusinessDateFilter";
 import { buildCashSummary, getClosureSituationWithClosure } from "../utils";
 
@@ -29,6 +30,8 @@ type UseCashDataParams = {
   situationFilter: SituationFilter;
   currentCompanyId: string | null;
   readOnly?: boolean;
+  enableDocumentSelection?: boolean;
+  enableHistory?: boolean;
 };
 
 export async function loadCashClosureForDate(companyId: string, date: string): Promise<CashClosureRow | null> {
@@ -83,11 +86,14 @@ export function useCashData({
   situationFilter,
   currentCompanyId,
   readOnly = false,
+  enableDocumentSelection = !readOnly,
+  enableHistory = true,
 }: UseCashDataParams) {
   const qc = useQueryClient();
+  const documentSelectionEnabled = Boolean(currentCompanyId && !readOnly && enableDocumentSelection);
   const customersQuery = useQuery({
     queryKey: queryKeys.cash.customers(currentCompanyId),
-    enabled: Boolean(currentCompanyId && !readOnly),
+    enabled: documentSelectionEnabled,
     queryFn: async () => {
       return fetchAllCashRows<CustomerOption>((from, to) => supabase
         .from("customers")
@@ -144,46 +150,17 @@ export function useCashData({
     },
   });
 
-  const allSalesReferencesQuery = useQuery({
-    queryKey: queryKeys.cash.sales(currentCompanyId, "all-references"),
-    enabled: Boolean(currentCompanyId && !readOnly),
-    queryFn: async () => {
-      return fetchAllCashRows((from, to) => supabase
-        .from("cash_sales")
-        .select("id, status, document_id, receipt_kind, receipt_reference", { count: "exact" })
-        .eq("company_id", currentCompanyId!)
-        .neq("status", "ANULADA")
-        .order("sold_at", { ascending: false })
-        .order("id", { ascending: true })
-        .range(from, to));
-    },
-  });
-
-  const allAdjustmentReferencesQuery = useQuery({
-    queryKey: queryKeys.cash.adjustments(currentCompanyId, "all-references"),
-    enabled: Boolean(currentCompanyId && !readOnly),
-    queryFn: async () => {
-      return fetchAllCashRows((from, to) => supabase
-        .from("cash_adjustments")
-        .select("id, document_id, cancelled_at", { count: "exact" })
-        .eq("company_id", currentCompanyId!)
-        .is("cancelled_at", null)
-        .order("occurred_at", { ascending: false })
-        .order("id", { ascending: true })
-        .range(from, to));
-    },
-  });
-
   const remitosQuery = useQuery({
     queryKey: queryKeys.cash.remitos(currentCompanyId, businessDate),
-    enabled: Boolean(currentCompanyId && !readOnly),
+    enabled: documentSelectionEnabled,
     queryFn: async () => {
       return fetchAllCashRows<RemitoOption>((from, to) => supabase
         .from("documents")
-        .select("id, doc_type, customer_id, customer_name, point_of_sale, document_number, issue_date, created_at, status, total, origin_document_id, source_document_number_snapshot, technician_id, external_invoice_number, external_invoice_status, customers(id, company_id, name, cuit, email, phone, is_occasional, customer_fiscal_profiles(*))", { count: "exact" })
+        .select("id, doc_type, customer_kind, internal_remito_type, customer_id, customer_name, point_of_sale, document_number, issue_date, created_at, status, total, origin_document_id, source_document_number_snapshot, technician_id, external_invoice_number, external_invoice_status, customers(id, company_id, name, cuit, email, phone, is_occasional, customer_fiscal_profiles(*))", { count: "exact" })
         .eq("company_id", currentCompanyId!)
         .eq("doc_type", "REMITO")
         .eq("status", "EMITIDO")
+        .neq("customer_kind", "INTERNO")
         .or(cashDocumentDateFilter(businessDate))
         .order("document_number", { ascending: false })
         .order("id", { ascending: true })
@@ -193,19 +170,54 @@ export function useCashData({
 
   const returnsQuery = useQuery({
     queryKey: queryKeys.cash.remitos(currentCompanyId, `${businessDate}:returns`),
-    enabled: Boolean(currentCompanyId && !readOnly),
+    enabled: documentSelectionEnabled,
     queryFn: async () => {
       return fetchAllCashRows<RemitoOption>((from, to) => supabase
         .from("documents")
-        .select("id, doc_type, customer_id, customer_name, point_of_sale, document_number, issue_date, created_at, status, total, origin_document_id, source_document_number_snapshot, technician_id, external_invoice_number, external_invoice_status, technicians(name)", { count: "exact" })
+        .select("id, doc_type, customer_kind, internal_remito_type, customer_id, customer_name, point_of_sale, document_number, issue_date, created_at, status, total, origin_document_id, source_document_number_snapshot, technician_id, external_invoice_number, external_invoice_status, technicians(name)", { count: "exact" })
         .eq("company_id", currentCompanyId!)
         .eq("doc_type", "REMITO_DEVOLUCION")
         .eq("status", "EMITIDO")
+        .neq("customer_kind", "INTERNO")
         .or(cashDocumentDateFilter(businessDate))
         .order("document_number", { ascending: false })
         .order("id", { ascending: true })
         .range(from, to).overrideTypes<RemitoOption[], { merge: false }>());
     },
+  });
+
+  // Only inspect references for the documents available for this day.
+  // Cross-day registration remains protected: lookups span all dates,
+  // but are bounded to candidate document IDs / exact invoice numbers.
+  const remitos = useMemo(() => (remitosQuery.data ?? []).filter(isCommercialCashRemito), [remitosQuery.data]);
+  const returnRemitos = useMemo(() => (returnsQuery.data ?? []).filter(isCommercialCashReturn), [returnsQuery.data]);
+  const candidates = useMemo(() => matchingCashReferences(remitos), [remitos]);
+  const returnIds = useMemo(() => returnRemitos.map(row => row.id).sort(), [returnRemitos]);
+  const allSalesReferencesQuery = useQuery({
+    queryKey: [...queryKeys.cash.sales(currentCompanyId, "candidate-references:" + businessDate), candidates],
+    enabled: documentSelectionEnabled && remitosQuery.isSuccess,
+    queryFn: async () => {
+      const load = (field: "document_id" | "receipt_reference", keys: string[]) =>
+        fetchAllCashRows((from, to) => supabase.from("cash_sales")
+          .select("id, status, document_id, receipt_kind, receipt_reference", { count: "exact" })
+          .eq("company_id", currentCompanyId!).neq("status", "ANULADA")
+          .in(field, keys).order("id").range(from, to));
+      const chunks = await Promise.all([
+        ...chunkCashReferences(candidates.ids).map(ids => load("document_id", ids)),
+        ...chunkCashReferences(candidates.references).map(refs => load("receipt_reference", refs)),
+      ]);
+      return [...new Map(chunks.flat().map(row => [row.id, row])).values()];
+    },
+  });
+  const allAdjustmentReferencesQuery = useQuery({
+    queryKey: [...queryKeys.cash.adjustments(currentCompanyId, "candidate-references:" + businessDate), returnIds],
+    enabled: documentSelectionEnabled && returnsQuery.isSuccess,
+    queryFn: async () => (await Promise.all(chunkCashReferences(returnIds).map(ids =>
+      fetchAllCashRows((from, to) => supabase.from("cash_adjustments")
+        .select("id, document_id, cancelled_at", { count: "exact" })
+        .eq("company_id", currentCompanyId!).is("cancelled_at", null).in("document_id", ids)
+        .order("id").range(from, to))
+    ))).flat(),
   });
 
   const closureQuery = useQuery({
@@ -273,7 +285,7 @@ export function useCashData({
 
   const closuresHistoryQuery = useQuery({
     queryKey: queryKeys.cash.closuresHistory(currentCompanyId),
-    enabled: Boolean(currentCompanyId),
+    enabled: Boolean(currentCompanyId && enableHistory),
     queryFn: async () => {
       return fetchAllCashRows<CashClosureHistoryRow>((from, to) => supabase
         .from("cash_closures")
@@ -320,8 +332,6 @@ export function useCashData({
   const sales = useMemo(() => salesQuery.data ?? [], [salesQuery.data]);
   const adjustments = useMemo(() => adjustmentsQuery.data ?? [], [adjustmentsQuery.data]);
   const expenses = useMemo(() => expensesQuery.data ?? [], [expensesQuery.data]);
-  const remitos = useMemo(() => remitosQuery.data ?? [], [remitosQuery.data]);
-  const returnRemitos = useMemo(() => returnsQuery.data ?? [], [returnsQuery.data]);
   const closuresHistory = useMemo(() => closuresHistoryQuery.data ?? [], [closuresHistoryQuery.data]);
   const closuresById = useMemo(
     () => new Map(closuresHistory.map((closure) => [closure.id, closure])),
@@ -506,7 +516,7 @@ export function useCashData({
     if (readOnly) {
       // Even if a future read-only view adds refresh, it must not refetch a
       // cached operational closure query.
-      await Promise.all([salesQuery.refetch(), adjustmentsQuery.refetch(), expensesQuery.refetch(), closureQuery.refetch(), closuresHistoryQuery.refetch()]);
+      await Promise.all([salesQuery.refetch(), adjustmentsQuery.refetch(), expensesQuery.refetch(), closureQuery.refetch(), ...(enableHistory ? [closuresHistoryQuery.refetch()] : [])]);
       return;
     }
     // Read current movements and closure separately; open-day totals are computed from complete rows.
@@ -514,12 +524,9 @@ export function useCashData({
       qc.refetchQueries({ queryKey: queryKeys.cash.sales(currentCompanyId, businessDate) }),
       qc.refetchQueries({ queryKey: queryKeys.cash.adjustments(currentCompanyId, businessDate) }),
       qc.refetchQueries({ queryKey: queryKeys.cash.expenses(currentCompanyId, businessDate) }),
-      qc.refetchQueries({ queryKey: queryKeys.cash.sales(currentCompanyId, "all-references") }),
-      qc.refetchQueries({ queryKey: queryKeys.cash.adjustments(currentCompanyId, "all-references") }),
       qc.refetchQueries({ queryKey: queryKeys.cash.closure(currentCompanyId, businessDate) }),
-      qc.refetchQueries({ queryKey: queryKeys.cash.remitos(currentCompanyId, businessDate) }),
-      qc.refetchQueries({ queryKey: queryKeys.cash.remitos(currentCompanyId, `${businessDate}:returns`) }),
-      qc.refetchQueries({ queryKey: queryKeys.cash.closuresHistory(currentCompanyId) }),
+      ...(documentSelectionEnabled ? [remitosQuery.refetch(), returnsQuery.refetch(), allSalesReferencesQuery.refetch(), allAdjustmentReferencesQuery.refetch()] : []),
+      qc.invalidateQueries({ queryKey: queryKeys.cash.closuresHistory(currentCompanyId) }),
       qc.invalidateQueries({ queryKey: ["cash-totals", currentCompanyId ?? "no-company"] }),
       qc.invalidateQueries({ queryKey: ["dashboard-overview", currentCompanyId ?? "no-company"] }),
       qc.invalidateQueries({ queryKey: ["dashboard", "period", currentCompanyId ?? "no-company"] }),
@@ -537,8 +544,8 @@ export function useCashData({
   };
 
   const retryCashData = () => Promise.all([
-    salesQuery.refetch(), expensesQuery.refetch(), adjustmentsQuery.refetch(), closureQuery.refetch(), closuresHistoryQuery.refetch(),
-    ...(!readOnly ? [customersQuery.refetch(), allSalesReferencesQuery.refetch(), allAdjustmentReferencesQuery.refetch(), remitosQuery.refetch(), returnsQuery.refetch()] : []),
+    salesQuery.refetch(), expensesQuery.refetch(), adjustmentsQuery.refetch(), closureQuery.refetch(), ...(enableHistory ? [closuresHistoryQuery.refetch()] : []),
+    ...(documentSelectionEnabled ? [customersQuery.refetch(), allSalesReferencesQuery.refetch(), allAdjustmentReferencesQuery.refetch(), remitosQuery.refetch(), returnsQuery.refetch()] : []),
   ]);
 
   return {
@@ -552,18 +559,18 @@ export function useCashData({
     closureError: closureQuery.error,
     salesLoading: salesQuery.isLoading || adjustmentsQuery.isLoading,
     expensesLoading: expensesQuery.isLoading,
-    cashDataLoading: [salesQuery, expensesQuery, adjustmentsQuery, closureQuery, ...(!readOnly ? [customersQuery, allSalesReferencesQuery, allAdjustmentReferencesQuery, remitosQuery, returnsQuery] : [])].some((query) => query.isLoading),
-    cashDataFetching: [salesQuery, expensesQuery, adjustmentsQuery, closureQuery].some((query) => query.isFetching),
-    customersError: readOnly ? null : customersQuery.error,
+    cashDataLoading: [salesQuery, expensesQuery, adjustmentsQuery, closureQuery, ...(documentSelectionEnabled ? [customersQuery, allSalesReferencesQuery, allAdjustmentReferencesQuery, remitosQuery, returnsQuery] : [])].some((query) => query.isLoading),
+    cashDataFetching: [salesQuery, expensesQuery, adjustmentsQuery, closureQuery, ...(documentSelectionEnabled ? [customersQuery, allSalesReferencesQuery, allAdjustmentReferencesQuery, remitosQuery, returnsQuery] : [])].some((query) => query.isFetching),
+    customersError: !documentSelectionEnabled ? null : customersQuery.error,
     historyError: closuresHistoryQuery.error,
     historyLoading: closuresHistoryQuery.isLoading,
     previewError: selectedClosureSalesQuery.error ?? selectedClosureAdjustmentsQuery.error,
     previewLoading: selectedClosureSalesQuery.isLoading || selectedClosureAdjustmentsQuery.isLoading,
     retryClosurePreview: () => Promise.all([selectedClosureSalesQuery.refetch(),selectedClosureAdjustmentsQuery.refetch()]),
     retryCashData,
-    salesError: salesQuery.error ?? adjustmentsQuery.error ?? (readOnly ? null : allSalesReferencesQuery.error ?? allAdjustmentReferencesQuery.error),
+    salesError: salesQuery.error ?? adjustmentsQuery.error ?? (!documentSelectionEnabled ? null : allSalesReferencesQuery.error ?? allAdjustmentReferencesQuery.error),
     expensesError: expensesQuery.error,
-    remitosError: readOnly ? null : remitosQuery.error ?? returnsQuery.error,
+    remitosError: !documentSelectionEnabled ? null : remitosQuery.error ?? returnsQuery.error,
     linkedDocument: linkedDocumentQuery.data ?? null,
     linkedDetailLoading: linkedDocumentQuery.isLoading || linkedDocumentLinesQuery.isLoading || linkedDocumentEventsQuery.isLoading,
     linkedDetailError: linkedDocumentQuery.error || linkedDocumentLinesQuery.error || linkedDocumentEventsQuery.error,

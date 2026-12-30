@@ -14,10 +14,10 @@ const matches = (needle: string, values: unknown[]) => !needle || norm(values.jo
 const amountText = (amount: number) => [String(amount), amount.toLocaleString("es-AR",{minimumFractionDigits:2,maximumFractionDigits:2})];
 export function filterCashMovements(rows: CashMovementRow[], filters: MovementFilters) {
   return rows.filter(row =>
-    (filters.payment === "ALL" || row.payment_method === filters.payment || (filters.payment === "EFECTIVO_REMITO" && row.payment_method === "EFECTIVO")) &&
+    (filters.payment === "ALL" || (row.movement_kind === "ADJUSTMENT" ? filters.payment === "UNATTRIBUTED" : row.payment_method === filters.payment || (filters.payment === "EFECTIVO_REMITO" && row.payment_method === "EFECTIVO"))) &&
     (filters.status === "ALL" || row.status === filters.status) &&
     (filters.kind === "ALL" || row.movement_kind === filters.kind) &&
-    matches(filters.search,[row.customer_name_snapshot ?? "Consumidor final",row.receipt_reference,RECEIPT_LABEL[row.receipt_kind],PAYMENT_LABEL[row.payment_method],STATUS_LABEL[row.status],...amountText(Number(row.display_amount))]));
+    matches(filters.search,[row.customer_name_snapshot ?? "Consumidor final",row.receipt_reference,RECEIPT_LABEL[row.receipt_kind],row.movement_kind==="ADJUSTMENT"?"Ajuste comercial sin medio atribuido":PAYMENT_LABEL[row.payment_method],STATUS_LABEL[row.status],...amountText(Number(row.display_amount))]));
 }
 export function summarizeVisibleMovements(rows: CashMovementRow[]) {
   const active = rows.filter(row=>row.status !== "ANULADA");

@@ -3205,6 +3205,14 @@ export type Database = {
       apply_reviewed_item_normalization: { Args: { p_company_id: string; p_operation_id: string; p_rows: Json }; Returns: Json }
       list_item_normalization_events: { Args: { p_company_id: string; p_page?: number; p_page_size?: number }; Returns: Json }
       revert_item_normalization: { Args: { p_company_id: string; p_event_id: string; p_expected_updated_at: string }; Returns: Json }
+      register_cash_expense_atomic: {
+        Args: { p_company_id: string; p_operation_id: string; p_business_date: string; p_expense_kind: Database["public"]["Enums"]["cash_expense_kind"]; p_category: string; p_amount: number; p_description: string; p_has_receipt: boolean; p_receipt_reference: string | null; p_notes: string | null }
+        Returns: Json
+      }
+      verify_cash_expense_attempt: {
+        Args: { p_company_id: string; p_operation_id: string }
+        Returns: Json
+      }
       register_manual_stock_movement_atomic: {
         Args: { p_company_id: string; p_item_id: string; p_operation_id: string; p_type: Database["public"]["Enums"]["movement_type"]; p_quantity: number; p_reference: string | null; p_unit_cost_ars: number | null; p_purchase_supplier: string | null }
         Returns: Database["public"]["Tables"]["stock_movements"]["Row"]

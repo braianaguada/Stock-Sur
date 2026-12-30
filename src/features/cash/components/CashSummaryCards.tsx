@@ -17,7 +17,8 @@ export function CashOverviewPanel({summary,movementCount=0,pendingCount=summary.
   const breakdown = [
     {label:"Efectivo remito",value:summary.efectivoRemito, cash:true},
     {label:"Efectivo facturable",value:summary.efectivoFacturable,cash:true},
-    {label:"Servicios / remito (neto)",value:summary.serviciosRemito},
+    {label:returnTotal==null?"Servicios / remito (neto de ajustes)":"Servicios / remito (ventas)",value:summary.serviciosRemito-(returnTotal??0)},
+    ...(returnTotal==null?[]:[{label:"Ajustes comerciales por devolución",value:returnTotal}]),
     {label:"Point / Mercado Pago",value:summary.point},
     {label:"Transferencias",value:summary.transferencia},
     {label:"Cuenta corriente",value:summary.cuentaCorriente},
@@ -33,10 +34,10 @@ export function CashOverviewPanel({summary,movementCount=0,pendingCount=summary.
     </div>
     <Card className="min-w-0 border-border/70 shadow-none">
       <CardContent className="space-y-2 p-3 sm:p-4">
-        <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-semibold">Composición {closureCut?"al corte":"de la jornada"}</h3>{returnTotal != null && <span className="text-xs text-muted-foreground">Devoluciones incluidas: {formatMoney(returnTotal)}</span>}</div>
+        <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-semibold">Composición {closureCut?"al corte":"de la jornada"}</h3>{returnTotal != null && <span className="text-xs text-muted-foreground">Incluye ajustes comerciales, sin atribución de medio</span>}</div>
         <div className="hidden sm:block">{breakdownRows}</div>
-        <details className="sm:hidden"><summary className="flex min-h-10 cursor-pointer items-center justify-between gap-2 text-sm font-semibold">Ver los seis medios de pago <ChevronDown className="size-4"/></summary>{breakdownRows}</details>
-        <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-xs text-muted-foreground">Efectivo bruto {formatMoney(summary.efectivoAntesGastos)}. Solo los dos medios de efectivo ingresan al efectivo a rendir. Cuenta corriente no equivale a cobro.</p>
+        <details className="sm:hidden"><summary className="flex min-h-10 cursor-pointer items-center justify-between gap-2 text-sm font-semibold">Ver desglose de ventas y ajustes <ChevronDown className="size-4"/></summary>{breakdownRows}</details>
+        <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-xs text-muted-foreground">Efectivo bruto {formatMoney(summary.efectivoAntesGastos)}. Solo los dos medios de efectivo ingresan al efectivo a rendir. Los ajustes por devolución reducen ventas comerciales, no atribuyen medio ni salida física. Cuenta corriente no equivale a cobro.</p>
           {pendingCount>0 && <div className="flex gap-2 items-center"><StatusBadge tone="warning">Sin comprobante</StatusBadge><span className="text-xs tabular-nums">{pendingCount}</span>{onReviewPending&&<Button type="button" variant="ghost" size="sm" onClick={onReviewPending}>Ver pendientes</Button>}</div>}
         </div>
       </CardContent>

@@ -113,7 +113,7 @@ describe("cash totals report", () => {
     expect(report.summary.grossSalesTotal).toBe(1300);
   });
 
-  it("applies remito returns as negative services/remito without cash, expense or sale count impact", () => {
+  it("keeps commercial returns separate from actual services, physical cash and counts", () => {
     const report = buildCashTotalsReport(
       [
         baseSale({ amount_total: 1000, payment_method: "SERVICIOS_REMITO" }),
@@ -123,7 +123,8 @@ describe("cash totals report", () => {
       [baseAdjustment({ amount_total: 250, signed_amount: -250 })],
     );
 
-    expect(report.summary.servicesRemitoTotal).toBe(750);
+    expect(report.summary.servicesRemitoTotal).toBe(1000);
+    expect(report.summary.netTotal).toBe(1100);
     expect(report.summary.adjustmentsTotal).toBe(-250);
     expect(report.summary.returnsTotal).toBe(250);
     expect(report.summary.grossSalesTotal).toBe(1150);

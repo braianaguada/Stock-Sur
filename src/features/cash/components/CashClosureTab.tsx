@@ -56,7 +56,7 @@ export function CashClosureTab({effectiveClosure,closureLoading,closureError,clo
             <DetailLine label="Ventas − devoluciones" value={Number(closure.expected_sales_total??0)}/>
             <DetailLine label="Efectivo remito" value={Number(closure.expected_cash_remito_total??0)}/>
             <DetailLine label="Efectivo facturable" value={Number(closure.expected_cash_facturable_total??0)}/>
-            <DetailLine label="Servicios / remito neto" value={Number(closure.expected_services_remito_total??0)}/>
+            <DetailLine label="Servicios / remito (neto de ajustes)" value={Number(closure.expected_services_remito_total??0)}/>
             <DetailLine label="Point esperado" value={Number(closure.expected_point_sales_total??0)}/>
             <DetailLine label="Transferencias" value={Number(closure.expected_transfer_sales_total??0)}/>
             <DetailLine label="Cuenta corriente" value={Number(closure.expected_account_sales_total??0)}/>

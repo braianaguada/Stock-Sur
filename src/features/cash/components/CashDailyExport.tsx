@@ -52,6 +52,6 @@ export function CashDailyExport({ companyId, date, compact = false }: { companyI
   </>;
   if (!compact) return choices;
   return <Dialog><DialogTrigger asChild><Button type="button" variant="outline" disabled={busy}>Excel del día <ChevronDown className="ml-2 size-4"/></Button></DialogTrigger>
-    <DialogContent className="sm:max-w-sm"><DialogHeader><DialogTitle>Exportar Caja</DialogTitle><DialogDescription>Jornada completa, sin depender de los filtros ni de la página.</DialogDescription></DialogHeader><div className="grid gap-2">{choices}</div></DialogContent>
+    <DialogContent className="sm:max-w-sm"><DialogHeader><DialogTitle>Exportar Caja</DialogTitle><DialogDescription>Jornada completa, sin depender de los filtros ni de la página. Por compatibilidad con el Excel, los ajustes por devolución figuran en Servicios / remito; no representan un medio de pago ni efectivo físico.</DialogDescription></DialogHeader><div className="grid gap-2">{choices}</div></DialogContent>
   </Dialog>;
 }

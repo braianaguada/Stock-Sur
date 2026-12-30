@@ -177,7 +177,8 @@ export function buildCashTotalsReport(
     day.adjustmentsTotal += signedAmount;
     day.returnsTotal += amount;
     day.grossSalesTotal += signedAmount;
-    addAmountForPaymentMethod(day, adjustment.payment_method, signedAmount);
+    // The stored SERVICIOS_REMITO bucket is only a commercial adjustment
+    // convention; it does not attribute an actual payment method or cash outflow.
   }
 
   const days = Array.from(daysByDate.values())

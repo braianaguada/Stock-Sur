@@ -136,7 +136,14 @@ export function getClosureSituationWithClosure(
 }
 
 export function parseCashExpenseAmount(value: string) {
-  return Number(value.replace(",", "."));
+  const trimmed = value.trim();
+  // Accept ungrouped decimal input and Argentine grouping, without
+  // silently accepting exponent notation or fractions beyond cents.
+  if (/^\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?$/.test(trimmed)) {
+    return Number(trimmed.replace(/\./g, "").replace(",", "."));
+  }
+  if (!/^\d+(?:[.,]\d{1,2})?$/.test(trimmed)) return NaN;
+  return Number(trimmed.replace(",", "."));
 }
 
 export function validateCashExpenseForm(form: CashExpenseFormState) {
@@ -145,6 +152,7 @@ export function validateCashExpenseForm(form: CashExpenseFormState) {
   if (!form.category) return "La categoria es obligatoria";
   if (!form.description.trim()) return "La descripcion es obligatoria";
   if (!Number.isFinite(amount) || amount <= 0) return "El monto debe ser mayor a cero";
+  if (amount > 999999999999.99) return "El monto supera el máximo admitido";
   return null;
 }
 
@@ -234,7 +242,7 @@ export function buildCashClosurePrintHtml({
       <tr>
         <td>${formatTime(movement.sold_at)}</td>
         <td>${escapeHtml(movement.customer_name_snapshot ?? "Consumidor final")}</td>
-        <td>${escapeHtml(PAYMENT_LABEL[movement.payment_method])}</td>
+        <td>${escapeHtml(movement.movement_kind === "ADJUSTMENT" ? "Sin medio atribuido" : PAYMENT_LABEL[movement.payment_method])}</td>
         <td>${escapeHtml(movement.receipt_reference ?? RECEIPT_LABEL[movement.receipt_kind])}</td>
         <td style="text-align:right">${currency.format(Number(movement.display_amount))}</td>
       </tr>
@@ -311,7 +319,7 @@ export function buildCashClosurePrintHtml({
                 <div class="big">${currency.format(Number(closure.expected_cash_facturable_total))}</div>
               </div>
               <div class="mini alt-blue">
-                <div class="eyebrow">Servicios / remito</div>
+                <div class="eyebrow">Servicios / remito (neto de ajustes)</div>
                 <div class="big">${currency.format(Number(closure.expected_services_remito_total))}</div>
               </div>
               <div class="mini alt-blue">

@@ -27,7 +27,7 @@ export function CashClosureSalesTable({ movements }: CashClosureSalesTableProps)
     {
       accessorKey: "payment_method",
       header: () => "Pago",
-      cell: ({ row }) => PAYMENT_LABEL[row.original.payment_method],
+      cell: ({ row }) => row.original.movement_kind === "ADJUSTMENT" ? "Sin medio atribuido" : PAYMENT_LABEL[row.original.payment_method],
       meta: {
         className: "w-[160px]",
       },

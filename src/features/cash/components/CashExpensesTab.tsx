@@ -41,6 +41,10 @@ type CashExpensesTabProps = {
   form: CashExpenseFormState;
   onFormChange: (form: CashExpenseFormState) => void;
   onSubmit: () => void;
+  pendingAttempt?: boolean;
+  canVerifyAttempt?: boolean;
+  onVerifyAttempt?: () => void;
+  onRetryAttempt?: () => void;
   onCancelExpense: (expenseId: string) => void;
   canCreateExpense: boolean;
   canCancelExpense: (expense: CashExpenseRow) => boolean;
@@ -59,6 +63,7 @@ export function CashExpensesTab({
   form,
   onFormChange,
   onSubmit,
+  pendingAttempt = false, canVerifyAttempt = false, onVerifyAttempt, onRetryAttempt,
   onCancelExpense,
   canCreateExpense,
   canCancelExpense,
@@ -79,11 +84,13 @@ export function CashExpensesTab({
   useEffect(()=>{if(!open)setAttempted(false)},[open]);
   const dirty = !!(form.description || form.amount || form.notes || form.receiptReference ||
     form.hasReceipt || form.category !== "OTROS" || form.expenseKind !== "CAJA");
-  useNavigationRisk({ dirty: open && dirty, busy: open && createPending, protectReload: true });
+  useNavigationRisk({ dirty: open && dirty && !pendingAttempt, busy: open && createPending, protectReload: true });
+  const editBlocked = pendingAttempt || hasClosedClosureForDay || createPending || !canCreateExpense;
   const validationError = validateCashExpenseForm(form);
   const amount = parseCashExpenseAmount(form.amount);
   const requestClose = () => {
     if (createPending) return;
+    if (pendingAttempt) { onOpenChange(false); return; }
     if (dirty) {
       setDiscardOpen(true);
       return;
@@ -167,10 +174,13 @@ export function CashExpensesTab({
         title="Registrar gasto"
         description={`Fecha operativa: ${formatBusinessDate(form.businessDate)}. Los gastos de efectivo reducen el importe a rendir.`}
         footer={<>
-          <Button type="button" variant="outline" disabled={createPending} onClick={requestClose}>Cancelar</Button>
-          <Button data-ux-control="cash.expense" type="submit" form="cash-expense-form" disabled={createPending || !canCreateExpense || hasClosedClosureForDay}>
+          <Button type="button" variant="outline" disabled={createPending} onClick={requestClose}>{pendingAttempt ? "Cerrar" : "Cancelar"}</Button>
+          {pendingAttempt ? <>
+            <Button type="button" variant="outline" disabled={createPending || !canVerifyAttempt} onClick={onVerifyAttempt}>Verificar gasto</Button>
+            <Button type="button" disabled={createPending || !canCreateExpense || hasClosedClosureForDay} onClick={onRetryAttempt}>{createPending ? "Comprobando..." : "Reintentar misma solicitud"}</Button>
+          </> : <Button data-ux-control="cash.expense" type="submit" form="cash-expense-form" disabled={createPending || !canCreateExpense || hasClosedClosureForDay}>
             {createPending ? "Guardando..." : "Guardar gasto"}
-          </Button>
+          </Button>}
         </>}
       >
           <form
@@ -179,16 +189,17 @@ export function CashExpensesTab({
             onSubmit={(event) => {
               event.preventDefault();
               setAttempted(true);
-              if (!canCreateExpense || hasClosedClosureForDay || createPending || validationError) return;
+              if (editBlocked || validationError) return;
               onSubmit();
             }}
           >
+            {pendingAttempt && <div role="alert" className="rounded-lg border border-warning/30 bg-warning/5 p-3 text-sm"><p className="font-semibold">La confirmación del gasto está pendiente.</p><p>Se conservaron los mismos datos e identificador. Verificá si quedó registrado o reintentá la misma solicitud; no se creará un duplicado.</p></div>}
             <div className="space-y-2">
               <Label htmlFor="expense-category">Categoría</Label>
               <Select
                 value={form.category}
                 onValueChange={(value) => setField("category", value as CashExpenseCategory)}
-                disabled={hasClosedClosureForDay || createPending || !canCreateExpense}
+                disabled={editBlocked}
               >
                 <SelectTrigger id="expense-category">
                   <SelectValue placeholder="Seleccionar categoría" />
@@ -210,7 +221,7 @@ export function CashExpensesTab({
                 value={form.description}
                 onChange={(event) => setField("description", event.target.value)}
                 placeholder="Ej: bolsas, comida, envio"
-                disabled={hasClosedClosureForDay || createPending || !canCreateExpense}
+                disabled={editBlocked}
               />
             </div>
 
@@ -223,7 +234,7 @@ export function CashExpensesTab({
                   value={form.amount}
                   onChange={(event) => setField("amount", event.target.value)}
                   placeholder="0,00"
-                  disabled={hasClosedClosureForDay || createPending || !canCreateExpense}
+                  disabled={editBlocked}
                 />
               </div>
               <div className="space-y-2">
@@ -231,7 +242,7 @@ export function CashExpensesTab({
                 <Select
                   value={form.expenseKind}
                   onValueChange={(value) => setField("expenseKind", value as CashExpenseKind)}
-                  disabled={hasClosedClosureForDay || createPending || !canCreateExpense}
+                  disabled={editBlocked}
                 >
                   <SelectTrigger id="expense-kind">
                     <SelectValue />
@@ -249,7 +260,7 @@ export function CashExpensesTab({
                 id="expense-has-receipt"
                 checked={form.hasReceipt}
                 onCheckedChange={(checked) => setField("hasReceipt", checked === true)}
-                disabled={hasClosedClosureForDay || createPending || !canCreateExpense}
+                disabled={editBlocked}
               />
               <Label htmlFor="expense-has-receipt" className="cursor-pointer">Tiene comprobante</Label>
             </div>
@@ -261,7 +272,7 @@ export function CashExpensesTab({
                 value={form.receiptReference}
                 onChange={(event) => setField("receiptReference", event.target.value)}
                 placeholder="Ticket, factura o nota interna"
-                disabled={!form.hasReceipt || hasClosedClosureForDay || createPending || !canCreateExpense}
+                disabled={!form.hasReceipt || editBlocked}
               />
             </div>
 
@@ -272,13 +283,13 @@ export function CashExpensesTab({
                 rows={3}
                 value={form.notes}
                 onChange={(event) => setField("notes", event.target.value)}
-                disabled={hasClosedClosureForDay || createPending || !canCreateExpense}
+                disabled={editBlocked}
               />
             </div>
 
             {hasClosedClosureForDay ? (
               <p className="rounded-lg border border-warning/25 bg-warning/10 px-3 py-2 text-sm text-warning">
-                La caja de esta fecha esta cerrada. No se pueden registrar gastos.
+                La caja de esta fecha está cerrada. No se pueden registrar gastos nuevos; podés verificar una solicitud previa.
               </p>
             ) : null}
 
@@ -308,7 +319,7 @@ export function CashExpensesTab({
       </div>
       <Card className="min-w-0 border-border/70 shadow-none">
         <CardHeader className="flex flex-wrap gap-2 pb-3"><div><CardTitle>Gastos del día</CardTitle><p className="text-xs text-muted-foreground">{visible.length} visibles de {expenses.length} gastos · Neto visible: {formatMoney(visibleSummary.total)} (sin anulados ni efecto de paginación).</p></div>
-          {showCreateButton&&!readOnly&&<Button data-ux-control="cash.new-expense" onClick={()=>{setAttempted(false);onOpenChange(true);}} disabled={expensesLoading||!canCreateExpense||hasClosedClosureForDay||createPending}><Plus className="mr-2 size-4"/>Registrar gasto</Button>}
+          {showCreateButton&&!readOnly&&<Button data-ux-control="cash.new-expense" onClick={()=>{setAttempted(false);onOpenChange(true);}} disabled={expensesLoading||!canCreateExpense||hasClosedClosureForDay||createPending||pendingAttempt}><Plus className="mr-2 size-4"/>Registrar gasto</Button>}
         </CardHeader>
         <ExpenseFilterBar filters={filters} onChange={f=>{setFilters(f);setPage(1);}}/>
         <CardContent className="p-0">

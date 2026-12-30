@@ -1,5 +1,5 @@
 import { CashDailyExport } from "@/features/cash/components/CashDailyExport";
-import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { validatedCashBusinessDate } from "@/features/cash/lib/cashBusinessDateFilter";
 import { AppLayout } from "@/components/AppLayout";
@@ -33,6 +33,7 @@ import { CashSalesTab } from "@/features/cash/components/CashSalesTab";
 import { CashOverviewPanel } from "@/features/cash/components/CashSummaryCards";
 import { useCashData, openCashClosureForDate } from "@/features/cash/hooks/useCashData";
 import { useCashMutations } from "@/features/cash/hooks/useCashMutations";
+import { cashExpenseAttemptKey, makeExpenseAttempt, readExpenseAttempt, type ExpenseAttempt, type ExpenseAttemptMode, type ExpenseAttemptScope } from "@/features/cash/lib/expense-attempt";
 import { useBillingActions } from "@/features/billing/hooks/useBillingActions";
 import { useActiveBillingSourceIds, useBillingSettings } from "@/features/billing/hooks/useBillingData";
 import { canUseCustomerForInvoiceA } from "@/features/customers/fiscal";
@@ -81,6 +82,11 @@ function CashDialogLoader() {
   );
 }
 
+function blankExpenseForm(businessDate:string):CashExpenseFormState {
+  return { businessDate, category:"OTROS", description:"", amount:"", expenseKind:"CAJA",
+    hasReceipt:false, receiptReference:"", notes:"" };
+}
+
 type CashConfirmation = {
   companyId: string;
   date: string;
@@ -114,7 +120,7 @@ export default function CashPage() {
 function CashWorkspace({ requestedDate, requestedStatus,readOnly, tab, setTab, onDateChange }: { requestedDate: string | null; requestedStatus:string; readOnly: boolean; tab: string; setTab:(tab:string)=>void; onDateChange: (date: string) => void }) {
   const navigate = useNavigate();
   const PAGE_SIZE_OPTIONS = [10, 50, 100, 200] as const;
-  const { roles, currentCompany, companyRoleCodes, companyPermissionCodes } = useAuth();
+  const { roles, currentCompany, companyRoleCodes, companyPermissionCodes, user, actorUser } = useAuth();
   const canCash = (permission: string) => !readOnly && (roles.includes("superadmin") || roles.includes("admin") || companyPermissionCodes?.includes(permission) || false);
   const canCloseCashAction = canCash("cash.close");
   const { toast } = useToast();
@@ -138,16 +144,7 @@ function CashWorkspace({ requestedDate, requestedStatus,readOnly, tab, setTab, o
   const [closeNotes, setCloseNotes] = useState("");
   const [isCloseNotesDirty, setIsCloseNotesDirty] = useState(false);
   const [situationFilter, setSituationFilter] = useState<SituationFilter>("TODAS");
-  const [expenseForm, setExpenseForm] = useState<CashExpenseFormState>({
-    businessDate,
-    category: "OTROS",
-    description: "",
-    amount: "",
-    expenseKind: "CAJA",
-    hasReceipt: false,
-    receiptReference: "",
-    notes: "",
-  });
+  const [expenseForm, setExpenseForm] = useState(() => blankExpenseForm(businessDate));
   const [saleOpen,setSaleOpen] = useState(false);
   const [openingCash,setOpeningCash] = useState(false);
   const openingCashLock = useRef(false);
@@ -156,6 +153,44 @@ function CashWorkspace({ requestedDate, requestedStatus,readOnly, tab, setTab, o
   const [movementFilters,setMovementFilters] = useState({...EMPTY_MOVEMENT_FILTERS,status:requestedStatus});
   const [historyFilters,setHistoryFilters] = useState(EMPTY_HISTORY_FILTERS);
   const [expenseOpen, setExpenseOpen] = useState(false);
+  const expenseScope = useMemo<ExpenseAttemptScope | null>(() => currentCompany?.id && user?.id && !readOnly ? { companyId: currentCompany.id, userId: user.id, contextId: actorUser?.id ?? user.id } : null, [currentCompany?.id, user?.id, actorUser?.id, readOnly]);
+  const [expenseAttempt,setExpenseAttempt] = useState<ExpenseAttempt | null>(null);
+  const [expenseStorageError,setExpenseStorageError] = useState<string | null>(null);
+  const [expenseHydrated,setExpenseHydrated] = useState(false);
+  const expenseSubmitLock = useRef(false);
+  const expenseAttemptRef = useRef(expenseAttempt); expenseAttemptRef.current = expenseAttempt;
+  const refreshCashRef = useRef<(() => Promise<void>) | null>(null);
+  const rawTabRef = useRef(tab); rawTabRef.current = tab;
+  const syncExpenseAttempt = useCallback(() => {
+    if (!expenseScope) { setExpenseAttempt(null); setExpenseStorageError(null); setExpenseHydrated(true); return null; }
+    try {
+      const pending = readExpenseAttempt(expenseScope);
+      setExpenseAttempt(pending); setExpenseStorageError(null);
+      if (pending?.form.businessDate === businessDate) setExpenseForm(pending.form);
+      return pending;
+    } catch (error) {
+      setExpenseStorageError(getErrorMessage(error,"No se pudo verificar la solicitud local de gasto."));
+      return null;
+    } finally { setExpenseHydrated(true); }
+  },[expenseScope,businessDate]);
+  useEffect(() => {
+    const pending = syncExpenseAttempt();
+    if (pending?.form.businessDate === businessDate && rawTabRef.current === "expenses") setExpenseOpen(true);
+    const onStorage = (event:StorageEvent) => {
+      if (!expenseScope || event.key !== cashExpenseAttemptKey(expenseScope) || expenseSubmitLock.current) return;
+      const prior = expenseAttemptRef.current;
+      syncExpenseAttempt();
+      // A second tab may already have verified and cleared the same operation.
+      // Never unlock the old populated form as a fresh expense.
+      if (prior && event.newValue===null) {
+        setExpenseOpen(false); setExpenseForm(blankExpenseForm(businessDate));
+        toast({title:"Solicitud actualizada en otra pestaña",description:"Revisá los movimientos de Caja antes de registrar otro gasto."});
+        void refreshCashRef.current?.().catch(()=>toast({title:"No se pudo actualizar Caja",description:"Volvé a consultar antes de operar.",variant:"destructive"}));
+      }
+    };
+    window.addEventListener("storage",onStorage);
+    return () => window.removeEventListener("storage",onStorage);
+  }, [syncExpenseAttempt,expenseScope,businessDate,toast]);
   const [confirmation, setConfirmation] = useState<CashConfirmation | null>(null);
   const [salesPage, setSalesPage] = useState(1);
   const [salesPageSize, setSalesPageSize] = useState<(typeof PAGE_SIZE_OPTIONS)[number]>(10);
@@ -207,12 +242,15 @@ function CashWorkspace({ requestedDate, requestedStatus,readOnly, tab, setTab, o
   } = useCashData({
     businessDate,
     readOnly: readOnly || tab === "history",
+    enableDocumentSelection: tab === "day",
+    enableHistory: tab === "history",
     detailDocumentId: detailSale?.status === "ANULADA" ? null : detailSale?.document_id ?? null,
     detailReceiptReference: detailSale?.status === "ANULADA" ? null : detailSale?.receipt_reference ?? null,
     selectedClosureId,
     situationFilter,
     currentCompanyId: currentCompany?.id ?? null,
   });
+  refreshCashRef.current = refreshCash;
   const remitosById = useMemo(() => new Map(remitos.map((remito) => [remito.id, remito])), [remitos]);
   const billingSettingsQuery = useBillingSettings(currentCompany?.id ?? null);
   const { billedSourceIds } = useActiveBillingSourceIds(currentCompany?.id ?? null);
@@ -268,18 +306,7 @@ function CashWorkspace({ requestedDate, requestedStatus,readOnly, tab, setTab, o
     setNotes("");
   };
 
-  const resetExpenseForm = () => {
-    setExpenseForm({
-      businessDate,
-      category: "OTROS",
-      description: "",
-      amount: "",
-      expenseKind: "CAJA",
-      hasReceipt: false,
-      receiptReference: "",
-      notes: "",
-    });
-  };
+  const resetExpenseForm = () => { setExpenseForm(blankExpenseForm(businessDate)); };
 
   const resetPendingReceiptForm = () => {
     setReceiptDialogOpen(false);
@@ -308,14 +335,15 @@ function CashWorkspace({ requestedDate, requestedStatus,readOnly, tab, setTab, o
     refreshCash,
     toast,
     onCreateSaleSuccess: () => { resetSaleForm(); setSaleOpen(false); },
-    onCreateExpenseSuccess: () => { resetExpenseForm(); setExpenseOpen(false); },
+    expenseScope,
+    onCreateExpenseSuccess: () => { setExpenseAttempt(null); resetExpenseForm(); setExpenseOpen(false); },
     onAttachReceiptSuccess: resetPendingReceiptForm,
   });
 
   const saleGuard = useDialogDiscardGuard({open:saleOpen,snapshot:JSON.stringify([paymentMethod,receiptKind,selectedRemitoId,receiptReference,notes]),busy:createSaleMutation.isPending,onClose:()=>{resetSaleForm();setSaleOpen(false);}});
   useEffect(() => {
     if (!currentCompany || !canCloseCashAction || tab === "history") return;
-    if (!closure || closure.status !== "ABIERTO" || closureError || cashDataLoading || cashDataFetching || closeClosureMutation.isPending) return;
+    if (!closure || closure.status !== "ABIERTO" || closureError || cashDataLoading || cashDataFetching || closeClosureMutation.isPending || createExpenseMutation.isPending) return;
     const { hour: currentHour, minute: currentMinute } = currentTimeInBuenosAires();
     const result = shouldAutoCloseCashClosure({
       enabled: companySettings.auto_close_cash_enabled,
@@ -336,7 +364,7 @@ function CashWorkspace({ requestedDate, requestedStatus,readOnly, tab, setTab, o
       countedTransferTotal: Number(closure.expected_transfer_sales_total ?? 0),
       notes: "Cierre automatico por hora maxima configurada",
     });
-  }, [businessDate, closure, closeClosureMutation, companySettings.auto_close_cash_enabled, companySettings.auto_close_cash_time, currentCompany, closureError, cashDataLoading, cashDataFetching, canCloseCashAction, tab]);
+  }, [businessDate, closure, closeClosureMutation, companySettings.auto_close_cash_enabled, companySettings.auto_close_cash_time, currentCompany, closureError, cashDataLoading, cashDataFetching, canCloseCashAction, tab, createExpenseMutation.isPending]);
 
   const formatCashOptionCustomer = (remito: (typeof availableRemitos)[number]) => {
     const recipient = resolveDocumentRecipient(remito);
@@ -499,6 +527,47 @@ function CashWorkspace({ requestedDate, requestedStatus,readOnly, tab, setTab, o
     } finally { openingCashLock.current=false;setOpeningCash(false); }
   };
   const operationUnavailable = readOnly || tab === "history" || openingCash || !effectiveClosure || Boolean(cashError || cashDataLoading || cashDataFetching);
+  const canVerifyExpense = Boolean(expenseScope && canCash("cash.view"));
+  const canSubmitExpense = Boolean(canVerifyExpense && expenseHydrated && canCreateExpense && !operationUnavailable && !hasClosedClosureForDay);
+  const handleExpenseSubmit = async (mode: ExpenseAttemptMode) => {
+    if (!expenseScope || !expenseHydrated || expenseStorageError || expenseSubmitLock.current || !canVerifyExpense) return;
+    if (mode !== "verify" && !canSubmitExpense) return;
+    expenseSubmitLock.current = true;
+    try {
+      let attempt: ExpenseAttempt | null;
+      try { attempt = readExpenseAttempt(expenseScope); }
+      catch (error) { setExpenseStorageError(getErrorMessage(error,"No se pudo comprobar la solicitud local.")); return; }
+      if (mode === "new" && attempt) {
+        setExpenseAttempt(attempt);
+        if (attempt.form.businessDate === businessDate) setExpenseForm(attempt.form);
+        toast({title:"Hay otro gasto pendiente",description:"Verificá esa solicitud antes de registrar otro.",variant:"destructive"});
+        return;
+      }
+      if (mode === "new") {
+        try { attempt = makeExpenseAttempt(expenseScope, { ...expenseForm, businessDate }); }
+        catch (error) { toast({ title:"Revisá los datos del gasto",description:getErrorMessage(error,"Datos inválidos"),variant:"destructive" }); return; }
+      }
+      if (!attempt || attempt.form.businessDate !== businessDate) return;
+      setExpenseAttempt(attempt);
+      try { await createExpenseMutation.mutateAsync({attempt,mode}); }
+      catch { /* The mutation reports its specific error; the marker remains if uncertain. */ }
+      syncExpenseAttempt();
+    } finally { expenseSubmitLock.current = false; }
+  };
+  const openExpense = () => {
+    if (!expenseScope || !expenseHydrated || expenseStorageError || expenseSubmitLock.current) return;
+    let pending:ExpenseAttempt|null;
+    try { pending = readExpenseAttempt(expenseScope); setExpenseAttempt(pending); }
+    catch(error) { setExpenseStorageError(getErrorMessage(error,"No se pudo comprobar la solicitud local.")); return; }
+    if (pending) {
+      if (pending.form.businessDate !== businessDate) {
+        navigate("/cash?date="+encodeURIComponent(pending.form.businessDate)+"&tab=expenses");
+      } else { setExpenseForm(pending.form); setTab("expenses"); setExpenseOpen(true); }
+      return;
+    }
+    if (canSubmitExpense) { resetExpenseForm(); setExpenseOpen(true); }
+  };
+
   const requestCancelSale = (saleId: string) => {
     const sale = filteredSales.find((row) => row.id === saleId) ?? (detailSale?.id === saleId ? detailSale : null);
     if (!currentCompany || !sale || !canCancelSale(sale) || operationUnavailable) return;
@@ -611,12 +680,14 @@ function CashWorkspace({ requestedDate, requestedStatus,readOnly, tab, setTab, o
             {tab !== "history" && currentCompany && <CashDailyExport key={currentCompany.id} companyId={currentCompany.id} date={businessDate} compact />}
             {tab==="day" && canReviewReturns && <Button variant="outline" disabled={operationUnavailable} onClick={()=>{setReturnSearch("");setReturnReviewOpen(true);}}>Revisar devoluciones</Button>}
             {tab==="day" && !readOnly && canCreateSale && <Button data-ux-control="cash.new-sale" disabled={operationUnavailable} onClick={()=>{resetSaleForm();setSaleOpen(true);}}><Plus className="mr-2 h-4 w-4"/> Nueva venta</Button>}
-            {tab==="expenses" && !readOnly && canCreateExpense && <Button data-ux-control="cash.new-expense" disabled={operationUnavailable || hasClosedClosureForDay} onClick={()=>{resetExpenseForm();setExpenseOpen(true);}}><Plus className="mr-2 h-4 w-4"/> Registrar gasto</Button>}
+            {tab==="expenses" && !readOnly && canCreateExpense && <Button data-ux-control="cash.new-expense" disabled={!canSubmitExpense || Boolean(expenseAttempt || expenseStorageError)} onClick={openExpense}><Plus className="mr-2 h-4 w-4"/> Registrar gasto</Button>}
           </>)}
         />
 
         {!readOnly && tab!=="history" && !effectiveClosure && !cashError && !cashDataLoading && !cashDataFetching && <p className="rounded-md border bg-muted/20 p-3 text-sm text-muted-foreground">{canOpenCash?"Todavía no se abrió la caja de esta fecha. Abrila para registrar operaciones; consultar no modifica registros.":"Todavía no hay una apertura para esta fecha."}</p>}
         {readOnly && <p className="rounded-md border border-info/20 bg-info/5 p-3 text-sm text-muted-foreground">Solo consulta del día enlazado. No crea ni modifica cierres.</p>}
+        {!readOnly && expenseStorageError && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm">{expenseStorageError} <Button variant="ghost" size="sm" onClick={()=>syncExpenseAttempt()}>Volver a comprobar</Button></p>}
+        {!readOnly && expenseAttempt && !expenseStorageError && <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warning/30 bg-warning/5 p-3 text-sm"><div><p className="font-semibold">Gasto pendiente de confirmación</p><p>Fecha: {formatBusinessDate(expenseAttempt.form.businessDate)}. No lo registres nuevamente como un gasto nuevo.</p></div><div className="flex flex-wrap gap-2">{expenseAttempt.form.businessDate!==businessDate||tab!=="expenses"||(!expenseOpen&&!cashError&&!cashDataLoading) ? <Button variant="outline" size="sm" disabled={createExpenseMutation.isPending} onClick={openExpense}>Revisar solicitud</Button>:null}{expenseAttempt.form.businessDate===businessDate&&(cashError||cashDataLoading)&&canVerifyExpense?<Button variant="outline" size="sm" disabled={createExpenseMutation.isPending} onClick={()=>void handleExpenseSubmit("verify")}>Comprobar solicitud</Button>:null}</div></div>}
         {tab!=="history" && cashDataFetching && !cashDataLoading && !cashError ? <p role="status" className="text-sm text-muted-foreground">Actualizando Caja…</p> : null}
 
         {tab!=="history" && !cashError && !cashDataLoading && hasClosedClosureForDay && unclosedSalesAfterClosure.length > 0 ? (
@@ -710,13 +781,17 @@ function CashWorkspace({ requestedDate, requestedStatus,readOnly, tab, setTab, o
                 expenses={expenses}
                 expensesLoading={expensesLoading}
                 form={expenseForm}
-                onFormChange={setExpenseForm}
+                onFormChange={form=>{ if (!expenseAttempt && !expenseSubmitLock.current) setExpenseForm(form); }}
                 open={expenseOpen}
                 onOpenChange={setExpenseOpen}
                 onDiscard={resetExpenseForm}
-                onSubmit={() => { if (!createExpenseMutation.isPending && !operationUnavailable) createExpenseMutation.mutate({ ...expenseForm, businessDate }); }}
+                onSubmit={() => void handleExpenseSubmit("new")}
+                pendingAttempt={expenseAttempt?.form.businessDate===businessDate}
+                canVerifyAttempt={canVerifyExpense}
+                onVerifyAttempt={()=>void handleExpenseSubmit("verify")}
+                onRetryAttempt={()=>void handleExpenseSubmit("retry")}
                 onCancelExpense={requestCancelExpense}
-                canCreateExpense={canCreateExpense && !operationUnavailable}
+                canCreateExpense={canSubmitExpense && !expenseStorageError && (!expenseAttempt || expenseAttempt.form.businessDate===businessDate)}
                 canCancelExpense={canCancelExpense}
                 createPending={createExpenseMutation.isPending}
                 cancelPending={cancelExpenseMutation.isPending}

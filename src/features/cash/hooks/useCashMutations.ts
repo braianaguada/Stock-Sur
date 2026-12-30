@@ -6,13 +6,13 @@ import { formatDocumentNumber } from "@/lib/formatters";
 import { registerCashSaleFromRemito } from "../api/registerCashSaleFromRemito";
 import type {
   CashClosureRow,
-  CashExpenseFormState,
   CashPendingReceiptState,
   CashSaleFormState,
   CustomerOption,
   RemitoOption,
 } from "../types";
-import { parseCashExpenseAmount, validateCashExpenseForm } from "../utils";
+import { resolveExpenseAttempt, type ExpenseAttempt, type ExpenseAttemptMode, type ExpenseAttemptScope } from "../lib/expense-attempt";
+import { isCommercialCashRemito } from "../lib/cash-remito-selection";
 
 type MutationDeps = {
   currentCompanyId: string | null;
@@ -27,6 +27,7 @@ type MutationDeps = {
   toast: (args: { title: string; description?: string; variant?: "default" | "destructive" }) => void;
   onCreateSaleSuccess: () => void;
   onCreateExpenseSuccess: () => void;
+  expenseScope?: ExpenseAttemptScope | null;
   onAttachReceiptSuccess: () => void;
 };
 
@@ -43,6 +44,7 @@ export function useCashMutations({
   toast,
   onCreateSaleSuccess,
   onCreateExpenseSuccess,
+  expenseScope,
   onAttachReceiptSuccess,
 }: MutationDeps) {
   const customersById = useMemo(
@@ -86,6 +88,9 @@ export function useCashMutations({
       const usesDocumentSelection =
         form.receiptKind === "REMITO" || form.receiptKind === "FACTURA";
 
+      if (usesDocumentSelection && selectedRemito && !isCommercialCashRemito(selectedRemito)) {
+        throw new Error("El remito interno no genera una venta de Caja.");
+      }
       if (usesDocumentSelection && !selectedRemito) {
         throw new Error("El remito seleccionado ya no esta disponible. Recarga la caja e intenta de nuevo");
       }
@@ -162,6 +167,7 @@ export function useCashMutations({
         throw new Error("El remito seleccionado ya no esta disponible. Recarga la caja e intenta de nuevo");
       }
 
+      if (selectedRemito && !isCommercialCashRemito(selectedRemito)) throw new Error("El remito no corresponde a una venta comercial de Caja.");
       const receiptAmount = Number(selectedRemito?.total ?? 0);
       if (!Number.isFinite(receiptAmount) || receiptAmount <= 0) {
         throw new Error("No se pudo determinar un importe valido");
@@ -213,40 +219,23 @@ export function useCashMutations({
 
   const createExpenseMutation = useMutation({
     meta: { uxFlow: "cash.expense" },
-    mutationFn: async (form: CashExpenseFormState) => {
-      if (!currentCompanyId) throw new Error("Selecciona una empresa para registrar el gasto");
-      const validationError = validateCashExpenseForm(form);
-      if (validationError) throw new Error(validationError);
-
-      const { data: userData, error: userError } = await supabase.auth.getUser();
-      if (userError) throw userError;
-      const userId = userData.user?.id;
-      if (!userId) throw new Error("Debes iniciar sesion para registrar gastos");
-
-      const { error } = await supabase.from("cash_expenses").insert({
-        company_id: currentCompanyId,
-        business_date: form.businessDate,
-        spent_at: new Date().toISOString(),
-        expense_kind: form.expenseKind,
-        category: form.category,
-        amount_total: parseCashExpenseAmount(form.amount),
-        description: form.description.trim(),
-        has_receipt: form.hasReceipt,
-        receipt_reference: form.hasReceipt ? form.receiptReference.trim() || null : null,
-        notes: form.notes.trim() || null,
-        created_by: userId,
-      });
-      if (error) throw error;
+    mutationFn: async ({ attempt, mode }: { attempt: ExpenseAttempt; mode: ExpenseAttemptMode }) => {
+      if (!currentCompanyId || !expenseScope || attempt.companyId !== currentCompanyId || attempt.payload.business_date !== businessDate) {
+        throw new Error("Seleccioná la empresa y la fecha de la solicitud pendiente.");
+      }
+      return resolveExpenseAttempt(expenseScope, attempt, mode);
     },
-    onSuccess: async () => {
+    onSuccess: async (outcome) => {
       await refreshAfterCommit();
       onCreateExpenseSuccess();
-      toast({ title: "Gasto registrado" });
+      if (outcome.status === "REGISTERED") toast({ title: "Gasto registrado" });
+      else if (outcome.status === "CANCELLED") toast({ title: "El gasto ya se registró y fue anulado", description: "No se generó otro gasto." });
+      else toast({ title: "El gasto se registró, pero su fila ya no está disponible", description: "No se generó otro gasto. Revisá el historial.", variant: "destructive" });
     },
     onError: (error: unknown) => {
       toast({
-        title: "No se pudo registrar el gasto",
-        description: getErrorMessage(error, "Error desconocido"),
+        title: "No se pudo confirmar el gasto",
+        description: getErrorMessage(error, "Verificá el resultado antes de volver a enviarlo."),
         variant: "destructive",
       });
     },
