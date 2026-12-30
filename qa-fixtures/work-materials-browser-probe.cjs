@@ -41,8 +41,8 @@ async function context(browser,viewport,viewer=false){
       case "service_job_services":payload=[service];break;
       case "service_job_service_technicians":payload=[{id:id(9),company_id:company,service_id:service.id,technician_id:tech.id,technicians:tech}];break;
       case "work_material_rows":payload=rows;break;
-      case "search_items":payload=[{id:id(40),name:"Filtro secador",sku:"FS-01",unit:"u"}];break;
-      case "create_work_material_withdrawal":{const body=r.postDataJSON();creations.push(body);assert.equal(body.p_service_id,service.id);assert.equal(body.p_technician_id,tech.id);assert.deepEqual(body.p_lines,[{item_id:id(40),quantity:3}]);payload=id(90);rows.push({...fixtureRows[0],document_id:payload,document_number:null,document_status:"BORRADOR",line_id:id(91),item_id:id(40),description:"Filtro secador",unit:"u",draft_quantity:3,delivered:0,returned:0,consumed:0,pending:0,unit_cost:null});break;}
+      case "search_internal_material_items_v2":payload=[{id:id(40),name:"Filtro secador",sku:"FS-01",unit:"u",brand:"Marca QA",model:null,attributes:"LEGADO OCULTO QA",stock:10,characteristics_v2:[{key:"diametro",label:"Diámetro",value:"1/4",unit:null,commercial:true,order:20},{key:"privado",label:"Nota interna",value:"PRIVADO OCULTO QA",unit:null,commercial:false,order:30}]}];break;
+      case "create_work_material_withdrawal":{const body=r.postDataJSON();creations.push(body);assert.equal(body.p_service_id,service.id);assert.equal(body.p_technician_id,tech.id);assert.deepEqual(body.p_lines,[{item_id:id(40),quantity:3}]);payload=id(90);rows.push({...fixtureRows[0],document_id:payload,document_number:null,document_status:"BORRADOR",line_id:id(91),item_id:id(40),description:"Filtro secador · Marca QA · Diámetro: 1/4",unit:"u",draft_quantity:3,delivered:0,returned:0,consumed:0,pending:0,unit_cost:null});break;}
       case "issue_document":{const body=r.postDataJSON();issues.push(body);assert.equal(body.p_document_id,id(90));rows=rows.map(row=>row.document_id===id(90)?{...row,document_status:"EMITIDO",document_number:185,delivered:3,pending:3}:row);payload={id:id(90),status:"EMITIDO"};break;}
       case "confirm_work_material":{const body=r.postDataJSON(); requests.push(body); rows=rows.map(x=>x.line_id===body.p_line_id?{...x,consumed:body.p_consumed,pending:x.delivered-x.returned-body.p_consumed}:x);payload=null;break;}
       default:payload=u.pathname.includes("/rpc/")?{}:[];
@@ -70,8 +70,9 @@ await page.getByRole("option",{name:"Instalación equipo",exact:true}).click();
 await page.getByRole("combobox",{name:"Técnico receptor",exact:true}).click();
 await page.getByRole("option",{name:"Martín R.",exact:true}).click();
 await page.getByLabel("Materiales del catálogo").fill("Filtro");
+await page.getByText("Filtro secador · Marca QA · Diámetro: 1/4",{exact:true}).waitFor();assert.equal(await page.getByText("LEGADO OCULTO QA",{exact:false}).count(),0);assert.equal(await page.getByText("PRIVADO OCULTO QA",{exact:false}).count(),0);
 await page.getByRole("button",{name:"Agregar",exact:true}).click();
-await page.getByLabel("Cantidad Filtro secador").fill("3");
+await page.getByLabel("Cantidad Filtro secador · Marca QA · Diámetro: 1/4").fill("3");
 await page.screenshot({path:path.join(out,size+"-retiro.png")});
 await Promise.all([page.waitForResponse(r=>r.url().includes("/rpc/create_work_material_withdrawal")&&r.status()===200),page.getByRole("button",{name:"Guardar borrador",exact:true}).click()]);
 assert.equal(f.creations.length,1);assert.equal(f.issues.length,0);
@@ -82,7 +83,7 @@ await page.getByRole("button",{name:"Emitir retiro",exact:true}).waitFor();
 await page.screenshot({path:path.join(out,size+"-emitir.png")});
 await Promise.all([page.waitForResponse(r=>r.url().includes("/rpc/issue_document")&&r.status()===200),page.getByRole("button",{name:"Emitir retiro",exact:true}).click()]);
 assert.equal(f.issues.length,1);
-await page.getByText("Filtro secador",{exact:true}).filter({visible:true}).first().waitFor();
+await page.getByText("Filtro secador · Marca QA · Diámetro: 1/4",{exact:true}).filter({visible:true}).first().waitFor();assert.equal(await page.getByText("LEGADO OCULTO QA",{exact:false}).count(),0);
 await page.goto(origin+"/technicians?tab=materials",{waitUntil:"domcontentloaded"});await page.getByText("Caño cobre 1/4″",{exact:true}).filter({visible:true}).first().waitFor({timeout:20000});
 await page.screenshot({path:path.join(out,size+"-tecnicos.png"),fullPage:true});
 assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);assert.equal(errors.length,0);results.push({size,errors,consumptionWrites:f.requests.length,drafts:f.creations.length,issues:f.issues.length,overflow:false});

@@ -2,6 +2,8 @@ import { useState, useDeferredValue } from "react";
 import { useMutation,useQuery,useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { serviceDb } from "@/features/services/db";
+import { searchInternalMaterialItems, type InternalMaterialItem } from "@/features/documents/internal-material";
+import { buildItemDisplayName } from "@/lib/item-display";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
@@ -16,6 +18,7 @@ import { Select,SelectContent,SelectItem,SelectTrigger,SelectValue } from "@/com
 import { Table,TableBody,TableCell,TableHead,TableHeader,TableRow } from "@/components/ui/table";
 import { fetchAllWorkMaterialRows, formatMaterialQuantity, summarizeWorkMaterials, type WorkMaterialRow } from "../lib/workMaterials";
 import type { ServiceWithTechnicians } from "../types";
+const materialLabel=(item:InternalMaterialItem)=>buildItemDisplayName({name:item.name,sku:item.sku,brand:item.brand,model:item.model,attributes:item.attributes,characteristics_v2:item.characteristics_v2});
 const label=(r:WorkMaterialRow)=>r.document_number ? `${String(r.point_of_sale).padStart(4,"0")}-${String(r.document_number).padStart(8,"0")}` : "Borrador";
 export function WorkMaterialsPanel({companyId, jobId, services=[], readonly=false, pointOfSale=1, technicians=[], allowStandaloneConfirmation=false}:{
   companyId:string; jobId?:string; services?:ServiceWithTechnicians[]; readonly?:boolean; pointOfSale?:number;
@@ -31,7 +34,6 @@ export function WorkMaterialsPanel({companyId, jobId, services=[], readonly=fals
   const canEdit=Boolean(!readonly && jobId && has("customers.edit") && has("documents.edit") && has("stock.view"));
   const [serviceId,setServiceId]=useState("");const [technicianId,setTechnicianId]=useState("");
   type DraftItem={item_id:string;description:string;unit:string|null;quantity:string};
-  type SearchItem={id:string;name:string;sku:string;unit:string};
   const [draftId,setDraftId]=useState<string|null>(null); const [itemSearch,setItemSearch]=useState("");
   const deferredSearch=useDeferredValue(itemSearch.trim());
   const [draftItems,setDraftItems]=useState<DraftItem[]>([]); const [issueId,setIssueId]=useState<string|null>(null);
@@ -52,10 +54,7 @@ export function WorkMaterialsPanel({companyId, jobId, services=[], readonly=fals
     ? "El módulo de materiales todavía no está habilitado en esta base. No se pueden registrar retiros."
     : "No se pudo comprobar la disponibilidad de materiales. Reintentá antes de registrar cambios.";
   const refresh=()=>qc.invalidateQueries({queryKey:["service-jobs","work-materials",companyId]});
-  const itemQuery=useQuery({queryKey:["work-material-item-search",companyId,deferredSearch],enabled:creating&&deferredSearch.length>=2,queryFn:async()=>{
-    const {data,error}=await serviceDb.rpc("search_items",{p_company_id:companyId,p_query:deferredSearch,p_limit:20});
-    if(error)throw error; return (data??[]) as SearchItem[];
-  }});
+  const itemQuery=useQuery({queryKey:["work-material-item-search-v2",companyId,deferredSearch],enabled:creating&&deferredSearch.length>=2,queryFn:()=>searchInternalMaterialItems(companyId,deferredSearch)});
   const validDraft=draftItems.length>0&&draftItems.every(r=>r.quantity.trim()&&Number.isFinite(Number(r.quantity.replace(",",".")))&&Number(r.quantity.replace(",","."))>0);
   const doCreate=useMutation({mutationFn:async()=>{
     if(!moduleAvailable)throw new Error(unavailableMessage);
@@ -127,7 +126,7 @@ export function WorkMaterialsPanel({companyId, jobId, services=[], readonly=fals
     {itemQuery.isError&&<p className="text-sm text-destructive">No se pudo buscar. <Button variant="ghost" onClick={()=>void itemQuery.refetch()}>Reintentar</Button></p>}
     {itemQuery.isFetching&&<p className="text-sm text-muted-foreground">Buscando…</p>}
     {itemQuery.data?.length===0&&deferredSearch.length>=2&&<p className="text-sm text-muted-foreground">Sin resultados.</p>}
-    <div className="max-h-40 overflow-auto divide-y">{(itemQuery.data??[]).map(item=><div key={item.id} className="flex items-center gap-2 justify-between py-1"><div className="min-w-0 text-sm"><p className="break-words">{item.name}</p><p className="text-xs text-muted-foreground">{item.sku} · {item.unit}</p></div><Button size="sm" variant="outline" disabled={draftItems.some(x=>x.item_id===item.id)} onClick={()=>{setDraftItems(old=>[...old,{item_id:item.id,description:item.name,unit:item.unit,quantity:"1"}]);setItemSearch("")}}>Agregar</Button></div>)}</div>
+    <div className="max-h-40 overflow-auto divide-y">{(itemQuery.data??[]).map(item=><div key={item.id} className="flex items-center gap-2 justify-between py-1"><div className="min-w-0 text-sm"><p className="break-words">{materialLabel(item)}</p><p className="text-xs text-muted-foreground">{item.sku} · {item.unit} · {item.stock===null?"Stock sin verificar":`Stock ${formatMaterialQuantity(item.stock,item.unit)}`}</p></div><Button size="sm" variant="outline" disabled={draftItems.some(x=>x.item_id===item.id)} onClick={()=>{setDraftItems(old=>[...old,{item_id:item.id,description:materialLabel(item),unit:item.unit,quantity:"1"}]);setItemSearch("")}}>Agregar</Button></div>)}</div>
     <div className="divide-y">{draftItems.map(item=><div className="flex flex-wrap items-center gap-2 py-2" key={item.item_id}><span className="min-w-0 flex-1 break-words text-sm">{item.description} · {item.unit}</span><Input aria-label={`Cantidad ${item.description}`} inputMode="decimal" className="w-24" value={item.quantity} onChange={e=>setDraftItems(old=>old.map(x=>x.item_id===item.item_id?{...x,quantity:e.target.value}:x))}/><Button variant="ghost" size="sm" onClick={()=>setDraftItems(old=>old.filter(x=>x.item_id!==item.item_id))}>Quitar</Button></div>)}</div>
   </EntityDialog>
   <EntityDialog open={Boolean(issueId)} title="Emitir retiro de materiales" busy={issue.isPending} onOpenChange={open=>{if(!open&&!issue.isPending)setIssueId(null)}} footer={<><Button variant="outline" disabled={issue.isPending} onClick={()=>setIssueId(null)}>Cancelar</Button><Button disabled={!moduleAvailable||issue.isPending} onClick={()=>issue.mutate()}>Emitir retiro</Button></>}>
