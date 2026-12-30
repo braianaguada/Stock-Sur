@@ -2,12 +2,12 @@ import { useNavigationRisk } from "@/hooks/use-navigation-risk";
 import { ClearableSearchInput } from "@/components/common/ClearableSearchInput";
 import { RowActionButton } from "@/components/common/RowActions";
 import { TableEmptyState } from "@/components/common/TableEmptyState";
-import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2, Plus, Power, Trash2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppLayout } from "@/components/AppLayout";
-import { CategoryBadge, CountBadge, StatusBadge } from "@/components/common/VisualSystem";
+import { StatusBadge } from "@/components/common/VisualSystem";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -50,6 +50,16 @@ type ItemOption = {
   is_active: boolean;
 };
 
+const comboMobileMedia = "(max-width: 767px)";
+function subscribeComboMobile(callback: () => void) {
+  const media = typeof matchMedia === "function" ? matchMedia(comboMobileMedia) : null;
+  media?.addEventListener("change", callback);
+  return () => media?.removeEventListener("change", callback);
+}
+function isComboMobile() {
+  return typeof matchMedia === "function" && matchMedia(comboMobileMedia).matches;
+}
+
 export default function CombosPage() {
   const { currentCompany, user, roles, companyPermissionCodes, switchingCompany, loading } = useAuth();
   const globalAdmin = roles.includes("superadmin") || roles.includes("admin");
@@ -68,6 +78,7 @@ export default function CombosPage() {
 
 function CombosWorkspace({ canEdit }: { canEdit: boolean }) {
   const { currentCompany, user } = useAuth();
+  const mobileEditor = useSyncExternalStore(subscribeComboMobile, isComboMobile, () => false);
   const { toast } = useToast();
   const qc = useQueryClient();
   const [search, setSearch] = useState("");
@@ -264,7 +275,7 @@ function CombosWorkspace({ canEdit }: { canEdit: boolean }) {
 
   const addProductToCombo = (itemId: string) => {
     if (hasComboProductLine(form.lines, itemId)) {
-      toast({ title: "El producto ya esta en el combo", description: "Edita la cantidad en la linea existente." });
+      toast({ title: "El producto ya está en el combo", description: "Editá la cantidad en la línea existente." });
       return;
     }
     setIsDirty(true);
@@ -336,11 +347,35 @@ function CombosWorkspace({ canEdit }: { canEdit: boolean }) {
   });
 
   const activeComboCount = combos.filter((combo) => combo.is_active).length;
+  const emptyLinesTitle = snapshotReady ? "Todavía no agregaste productos al combo" : "Seleccioná un combo para consultar su composición";
+  const renderLineIdentity = (line: ProductComboFormLine) => {
+    const item = itemsById.get(line.item_id);
+    return <div className="min-w-0 space-y-1">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="min-w-0 text-sm font-medium leading-5 break-words">{item ? buildItemDisplayName(item) : "Producto no encontrado"}</span>
+        {item && !item.is_active && <StatusBadge tone="muted">Inactivo</StatusBadge>}
+      </div>
+      {item && <div className="text-xs text-muted-foreground break-words">
+        {buildItemDisplayMeta(item) || "Sin identificadores"}{" | "}{item.category || "Sin categoría"}
+      </div>}
+      {line.notes && <div className="text-xs text-muted-foreground break-words">{line.notes}</div>}
+    </div>;
+  };
+  const renderLineQuantity = (line: ProductComboFormLine, index: number) => (
+    <Input className="h-11 w-full md:h-10 md:w-24" type="number"
+      aria-label={"Cantidad de producto " + (index + 1)} disabled={editingDisabled} min={0.001} step="any"
+      value={line.quantity} onChange={(event) => updateLine(index, { quantity: Number(event.target.value) || 0 })} />
+  );
+  const renderRemoveLine = (index: number) => (
+    <RowActionButton disabled={editingDisabled} tone="danger" label={"Quitar producto " + (index + 1)} onClick={() => removeLine(index)}>
+      <Trash2 className="h-4 w-4" />
+    </RowActionButton>
+  );
 
   return (
     <AppLayout>
       <PageContainer archetype="workspace" className="page-shell domain-inventory">
-      <PageHeader title="Combos" meta={combosError || combosLoading ? undefined : <StatusBadge tone="success">{activeComboCount} activos</StatusBadge>} actions={canEdit ? <Button type="button" disabled={busy || combosLoading || combosFetching || combosError} onClick={() => requestSelection("new")}><Plus /> Nuevo combo</Button> : undefined} />
+      <PageHeader title="Combos" meta={combosError || combosLoading ? undefined : <span className="text-sm text-muted-foreground tabular-nums">{activeComboCount} combo{activeComboCount === 1 ? "" : "s"} activo{activeComboCount === 1 ? "" : "s"}</span>} actions={canEdit ? <Button type="button" disabled={busy || combosLoading || combosFetching || combosError} onClick={() => requestSelection("new")}><Plus /> Nuevo combo</Button> : undefined} />
       <div className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(280px,360px)_minmax(0,1fr)]">
         <Card ref={catalogRef} tabIndex={-1} aria-label="Catálogo de combos" className="overflow-hidden border-border/70 shadow-none xl:sticky xl:top-[4.5rem]">
           <CardHeader className="space-y-2 border-b p-3 sm:p-4">
@@ -389,16 +424,16 @@ function CombosWorkspace({ canEdit }: { canEdit: boolean }) {
                         </Button> : null}
                       </div>
                     </div>
-                    <div className="mt-2 flex flex-wrap gap-1">
+                    <div className="mt-2 space-y-1 text-xs text-muted-foreground">
                       {comboLines.slice(0, 3).map((line) => {
                         const item = itemsById.get(line.item_id);
                         return (
-                          <CategoryBadge key={line.id}>
+                          <div key={line.id} className="break-words tabular-nums">
                             {item?.name ?? "Producto"} x {line.quantity}
-                          </CategoryBadge>
+                          </div>
                         );
                       })}
-                      {comboLines.length > 3 ? <CountBadge>+{comboLines.length - 3}</CountBadge> : null}
+                      {comboLines.length > 3 ? <div className="text-xs text-muted-foreground">y {comboLines.length - 3} más</div> : null}
                     </div>
                 </div>
               ))
@@ -447,12 +482,12 @@ function CombosWorkspace({ canEdit }: { canEdit: boolean }) {
               }} placeholder="Kit aire acondicionado 1/4 - 1/2" />
             </div>
             <div className="space-y-2">
-              <Label>Estado</Label>
+              <Label htmlFor="combo-state">Estado</Label>
               <Select disabled={editingDisabled} value={form.is_active ? "active" : "inactive"} onValueChange={(value) => {
                 setIsDirty(true);
                 setForm((previous) => ({ ...previous, is_active: value === "active" }));
               }}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectTrigger id="combo-state"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="active">Activo</SelectItem>
                   <SelectItem value="inactive">Inactivo</SelectItem>
@@ -483,11 +518,11 @@ function CombosWorkspace({ canEdit }: { canEdit: boolean }) {
             ) : null}
 
             {canEdit && <div className="space-y-3 rounded-lg border bg-background p-3">
-              <div className="min-w-0"><ClearableSearchInput aria-label="Buscar productos del combo" value={productSearch} onValueChange={setProductSearch} placeholder="Buscar SKU, nombre, marca o categoría…" /></div>
+              <div className="min-w-0"><ClearableSearchInput aria-label="Buscar productos del combo" value={productSearch} onValueChange={setProductSearch} placeholder="SKU, nombre o marca…" /></div>
               {productSearch.trim() ? (
                 <div className="space-y-2">
                   {filteredProductResults.length === 0 ? (
-                    <div className="rounded-lg border border-dashed px-3 py-4 text-sm text-muted-foreground">No hay productos activos para esa busqueda.</div>
+                    <div className="rounded-lg border border-dashed px-3 py-4 text-sm text-muted-foreground">No hay productos activos para esa búsqueda.</div>
                   ) : filteredProductResults.map((item) => (
                     <div key={item.id} className="flex flex-col gap-3 rounded-lg border border-border/60 px-3 py-3 md:flex-row md:items-center md:justify-between">
                       <div className="min-w-0">
@@ -495,7 +530,7 @@ function CombosWorkspace({ canEdit }: { canEdit: boolean }) {
                         <div className="text-xs text-muted-foreground break-words">
                           {buildItemDisplayMeta(item) || "Sin identificadores"}
                           {" | "}
-                          {item.category || "Sin categoria"}
+                          {item.category || "Sin categoría"}
                           {" | Unidad: "}
                           {item.unit || "Sin unidad"}
                         </div>
@@ -510,64 +545,53 @@ function CombosWorkspace({ canEdit }: { canEdit: boolean }) {
               ) : null}
             </div>}
 
+            {mobileEditor ? (
+              <div className="space-y-2" aria-label="Productos del combo">
+                {!form.lines.some(line => line.item_id) ? (
+                  <p className="rounded-lg border border-dashed p-3 text-sm text-muted-foreground">{emptyLinesTitle}</p>
+                ) : form.lines.map((line, index) => line.item_id ? (
+                  <div key={line.clientId} className="rounded-lg border bg-background p-3 space-y-3" data-combo-mobile-line>
+                    {renderLineIdentity(line)}
+                    <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-end gap-3">
+                      <div className="min-w-0 space-y-1">
+                        <p className="text-xs font-medium text-muted-foreground">Cantidad</p>
+                        {renderLineQuantity(line, index)}
+                      </div>
+                      <div className="min-w-0 space-y-1">
+                        <p className="text-xs font-medium text-muted-foreground">Unidad</p>
+                        <div className="flex h-11 items-center text-sm break-words">{itemsById.get(line.item_id)?.unit || "Sin unidad"}</div>
+                      </div>
+                      {canEdit && renderRemoveLine(index)}
+                    </div>
+                  </div>
+                ) : null)}
+              </div>
+            ) : (
               <div className="overflow-x-auto rounded-lg border bg-background">
                 <Table tableId="combo-editor-lines" pattern="editor">
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Producto</TableHead>
-                  <TableHead className="w-32">Cantidad</TableHead>
-                  <TableHead className="w-20">Unidad</TableHead>
-                  {canEdit && <TableHead className="text-right">Acciones</TableHead>}
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {!form.lines.some(line => line.item_id) ? (
-                  <TableEmptyState colSpan={canEdit ? 4 : 3} title={snapshotReady ? "Todavía no agregaste productos al combo" : "Seleccioná un combo para consultar su composición"} />
-                ) : form.lines.map((line, index) => {
-                  if (!line.item_id) return null;
-                  const item = itemsById.get(line.item_id);
-                  return (
-                    <TableRow key={line.clientId}>
-                      <TableCell className="py-3">
-                        <div className="min-w-0">
-                          <div className="text-sm font-medium leading-5 break-words">
-                            {item ? buildItemDisplayName(item) : "Producto no encontrado"}
-                            {item && !item.is_active && <StatusBadge tone="muted">Inactivo</StatusBadge>}
-                          </div>
-                          {item ? (
-                            <div className="text-xs text-muted-foreground break-words">
-                              {buildItemDisplayMeta(item) || "Sin identificadores"}
-                              {" | "}
-                              {item.category || "Sin categoria"}
-                            </div>
-                          ) : null}
-                          {line.notes && <div className="text-xs text-muted-foreground break-words">{line.notes}</div>}
-                        </div>
-                      </TableCell>
-                      <TableCell className="py-3 align-middle">
-                        <Input
-                          className="h-11 w-24 md:h-10"
-                          type="number"
-                          aria-label={`Cantidad de producto ${index + 1}`}
-                          disabled={editingDisabled}
-                          min={0.001}
-                          step="any"
-                          value={line.quantity}
-                          onChange={(event) => updateLine(index, { quantity: Number(event.target.value) || 0 })}
-                        />
-                      </TableCell>
-                      <TableCell className="py-3 text-sm align-middle">{item?.unit || "-"}</TableCell>
-                      {canEdit && <TableCell className="py-3 text-right align-middle">
-                        <RowActionButton disabled={editingDisabled} tone="danger" label={`Quitar producto ${index + 1}`} onClick={() => removeLine(index)}>
-                          <Trash2 className="h-4 w-4" />
-                        </RowActionButton>
-                      </TableCell>}
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Producto</TableHead>
+                      <TableHead className="w-32">Cantidad</TableHead>
+                      <TableHead className="w-20">Unidad</TableHead>
+                      {canEdit && <TableHead className="text-right">Acciones</TableHead>}
                     </TableRow>
-                  );
-                })}
-              </TableBody>
+                  </TableHeader>
+                  <TableBody>
+                    {!form.lines.some(line => line.item_id) ? (
+                      <TableEmptyState colSpan={canEdit ? 4 : 3} title={emptyLinesTitle} />
+                    ) : form.lines.map((line, index) => line.item_id ? (
+                      <TableRow key={line.clientId}>
+                        <TableCell className="py-3">{renderLineIdentity(line)}</TableCell>
+                        <TableCell className="py-3 align-middle">{renderLineQuantity(line, index)}</TableCell>
+                        <TableCell className="py-3 text-sm align-middle">{itemsById.get(line.item_id)?.unit || "Sin unidad"}</TableCell>
+                        {canEdit && <TableCell className="py-3 text-right align-middle">{renderRemoveLine(index)}</TableCell>}
+                      </TableRow>
+                    ) : null)}
+                  </TableBody>
                 </Table>
               </div>
+            )}
             </div>
 
             {canEdit && <div className="flex items-center justify-end gap-2">
