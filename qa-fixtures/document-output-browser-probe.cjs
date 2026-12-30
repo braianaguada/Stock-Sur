@@ -181,7 +181,7 @@ const assert=require('node:assert/strict');
   await page.waitForFunction(n=>window.__qaPrintEvents.filter(e=>e.type==="beforeprint").length>n,beforeManual,{timeout:10000});
   const targets=ctx.pages().map(current=>current.url()); console.log("native print targets",viewport,targets);
   assert.equal(targets.filter(url=>url.startsWith(origin)).length,1,"app opened another tab");
-  for(const target of ctx.pages())if(target!==page&&!target.url().startsWith(origin))await target.close().catch(()=>{});
+
   slowPrint=false;
   await printDialog.getByRole("button",{name:"Cerrar",exact:true}).click();
   await printDialog.waitFor({state:"hidden"});
