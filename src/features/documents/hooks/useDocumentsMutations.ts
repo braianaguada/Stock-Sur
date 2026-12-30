@@ -85,23 +85,24 @@ export function normalizeDraftLine({
   }
 
   const priceRow = priceListItemByItemId.get(line.item_id);
-  if (!priceRow || !priceByItem.has(line.item_id) || !hasVerifiedCatalogPrice(priceRow) || ((priceRow as PriceListItemRow & {needs_recalculation?:boolean}).needs_recalculation && line.pricing_mode === "MANUAL_MARGIN")) {
+  if (!priceRow || !priceByItem.has(line.item_id) || !hasVerifiedCatalogPrice(priceRow) || (line.pricing_mode === "MANUAL_MARGIN" && (priceRow.needs_recalculation || priceRow.base_cost == null))) {
     throw new Error("Hay productos sin precio confirmado en la lista seleccionada. Revisá el catálogo antes de guardar.");
   }
 
   const operationalPrice = getOperationalPrice({
-    calculatedPrice: Number(priceRow.calculated_price) || priceByItem.get(line.item_id) || 0,
+    calculatedPrice: priceRow.calculated_price ?? priceByItem.get(line.item_id) ?? 0,
     manualOverridePrice: priceRow.final_price_override,
     manualPriceEnabled: priceRow.manual_price_enabled,
     config: priceRoundingConfig,
   });
   const suggestedUnitPrice = operationalPrice.price;
-  const baseCost = Number(priceRow.base_cost) || 0;
+  const baseCost = typeof priceRow.base_cost === "number" && Number.isFinite(priceRow.base_cost) && priceRow.base_cost >= 0 ? priceRow.base_cost : null;
   const listFletePct = priceRow.flete_pct !== null ? Number(priceRow.flete_pct) : null;
   const listUtilidadPct = priceRow.utilidad_pct !== null ? Number(priceRow.utilidad_pct) : null;
   const listImpuestoPct = priceRow.impuesto_pct !== null ? Number(priceRow.impuesto_pct) : null;
 
   if (line.pricing_mode === "MANUAL_MARGIN") {
+    if (baseCost === null) throw new Error("El margen manual requiere un costo base confirmado.");
     const manualMarginPct = Number(line.manual_margin_pct ?? listUtilidadPct ?? 0);
     return {
       ...line,

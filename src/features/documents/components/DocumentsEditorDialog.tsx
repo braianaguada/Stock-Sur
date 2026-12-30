@@ -983,7 +983,7 @@ export function DocumentsEditorDialog({
                         <SelectTrigger aria-label={`Modo de precio de ${line.description}`} className="h-9 text-sm"><SelectValue /></SelectTrigger>
                         <SelectContent>
                           <SelectItem value="LIST_PRICE">{PRICING_MODE_LABEL.LIST_PRICE}</SelectItem>
-                          <SelectItem value="MANUAL_MARGIN">{PRICING_MODE_LABEL.MANUAL_MARGIN}</SelectItem>
+                          <SelectItem value="MANUAL_MARGIN" disabled={line.base_cost_snapshot == null || !Number.isFinite(line.base_cost_snapshot)}>{PRICING_MODE_LABEL.MANUAL_MARGIN}</SelectItem>
                           <SelectItem value="MANUAL_PRICE">{PRICING_MODE_LABEL.MANUAL_PRICE}</SelectItem>
                         </SelectContent>
                       </Select>}

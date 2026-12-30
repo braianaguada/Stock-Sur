@@ -1,7 +1,7 @@
 import { useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { fetchAllPages } from "@/lib/supabase-pagination";
-import type { DocRow, DocumentFormState, LineDraft } from "../types";
+import type { DocLineRow, DocRow, DocumentFormState, LineDraft } from "../types";
 
 type UseDocumentDraftLoaderParams = {
   documentsById: Map<string, DocRow>;
@@ -34,9 +34,9 @@ export function useDocumentDraftLoader({ documentsById, currentCompanyId }: UseD
 
     const lineRows = await fetchAllPages(() => supabase
       .from("document_lines")
-      .select("item_id, sku_snapshot, description, unit, quantity, unit_price, pricing_mode, suggested_unit_price, base_cost_snapshot, list_flete_pct_snapshot, list_utilidad_pct_snapshot, list_impuesto_pct_snapshot, manual_margin_pct, price_overridden_by, price_overridden_at")
+      .select("item_id, sku_snapshot, description, unit, quantity, unit_price, pricing_mode, suggested_unit_price, base_cost_snapshot, base_cost_snapshot_known, list_flete_pct_snapshot, list_utilidad_pct_snapshot, list_impuesto_pct_snapshot, manual_margin_pct, price_overridden_by, price_overridden_at")
       .eq("document_id", docId)
-      .order("line_order").order("id"));
+      .order("line_order").order("id")) as unknown as Array<DocLineRow & {base_cost_snapshot_known?:boolean|null}>;
 
     const draftLines = lineRows.map((line) => ({
       item_id: line.item_id,
@@ -46,8 +46,8 @@ export function useDocumentDraftLoader({ documentsById, currentCompanyId }: UseD
       quantity: Number(line.quantity) || 0,
       unit_price: Number(line.unit_price) || 0,
       pricing_mode: line.pricing_mode ?? "MANUAL_PRICE",
-      suggested_unit_price: Number(line.suggested_unit_price) || Number(line.unit_price) || 0,
-      base_cost_snapshot: line.base_cost_snapshot !== null ? Number(line.base_cost_snapshot) : null,
+      suggested_unit_price: line.suggested_unit_price != null ? Number(line.suggested_unit_price) : (Number(line.unit_price) || 0),
+      base_cost_snapshot: line.base_cost_snapshot != null && (Number(line.base_cost_snapshot)>0 || line.base_cost_snapshot_known===true) ? Number(line.base_cost_snapshot) : null,
       list_flete_pct_snapshot: line.list_flete_pct_snapshot !== null ? Number(line.list_flete_pct_snapshot) : null,
       list_utilidad_pct_snapshot: line.list_utilidad_pct_snapshot !== null ? Number(line.list_utilidad_pct_snapshot) : null,
       list_impuesto_pct_snapshot: line.list_impuesto_pct_snapshot !== null ? Number(line.list_impuesto_pct_snapshot) : null,

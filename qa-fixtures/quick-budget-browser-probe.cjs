@@ -35,6 +35,7 @@ async function mockContext(browser,variant){
    case 'list_items_page':payload={items:[item],total:1,page:1,stats:{total:1,active:1,inStock:1,noStock:0},categories:['Cañería'],suppliers:['Proveedor Demo']};break;
    case 'suppliers':payload=[{id:'supplier-demo',company_id:company,name:'Proveedor Demo',is_active:true}];break;
    case 'price_lists':payload=[{id:listId,name:'Principal',flete_pct:10,utilidad_pct:55,impuesto_pct:21,round_mode:'none',round_to:null}];break;
+   case 'item_pricing_base':payload=[{item_id:item.id,base_cost:10000,cost_known:true}];break;
    case 'price_list_items':payload=[{item_id:item.id,is_active:true,base_cost:10000,calculated_price:19900,flete_pct:10,utilidad_pct:55,impuesto_pct:21,final_price_override:null,manual_price_enabled:false}];break;
    case 'get_remito_workflow_capability':payload={version:1,can_create:true,can_edit:true,can_issue:true,can_annul:true,can_refund:true};break;
    case 'list_document_salespeople':case 'documents_page_cash_usage':payload=[];break;

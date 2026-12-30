@@ -11,9 +11,9 @@ type LivePriceRow = PriceListItemRow & { needs_recalculation?: boolean };
 export function hasVerifiedCatalogPrice(row: LivePriceRow | undefined) {
   if (!row || !row.is_active) return false;
   const override = row.final_price_override;
-  if (row.manual_price_enabled && override !== null && Number.isFinite(Number(override)) && Number(override) >= 0) return true;
-  return !row.needs_recalculation && row.calculated_price !== null && row.calculated_price !== undefined &&
-    Number.isFinite(Number(row.calculated_price)) && Number(row.calculated_price) >= 0;
+  if (row.manual_price_enabled) return typeof override === "number" && Number.isFinite(override) && override >= 0;
+  return !row.needs_recalculation && typeof row.base_cost === "number" && Number.isFinite(row.base_cost) && row.base_cost >= 0 &&
+    typeof row.calculated_price === "number" && Number.isFinite(row.calculated_price) && row.calculated_price >= 0;
 }
 
 export type DraftPriceChange = { index: number; before: LineDraft; current: LineDraft };
@@ -39,7 +39,7 @@ export function inspectDraftPricing(input: {
       blocked.push(`Línea ${index + 1}: ${line.description} no está disponible con la unidad cotizada.`);
       continue;
     }
-    if (!hasVerifiedCatalogPrice(row) || (row?.needs_recalculation && line.pricing_mode === "MANUAL_MARGIN")) {
+    if (!hasVerifiedCatalogPrice(row) || (line.pricing_mode === "MANUAL_MARGIN" && (row?.needs_recalculation || row?.base_cost == null))) {
       blocked.push(`Línea ${index + 1}: ${line.description} no tiene un precio confirmado en la lista elegida.`);
       continue;
     }

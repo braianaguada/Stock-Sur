@@ -39,5 +39,11 @@ describe("explicit document price review",()=>{
   const review=inspectDraftPricing({lines:[line("a",200)],items,prices:new Map([["a",override]]),rounding,ready:true});
   expect(review.changes[0].current.unit_price).toBe(157);
   expect(hasVerifiedCatalogPrice(row("a",0,{manual_price_enabled:true,final_price_override:0}))).toBe(true);
+  expect(hasVerifiedCatalogPrice(row("a",0,{base_cost:null}))).toBe(false);
+  expect(hasVerifiedCatalogPrice(row("a",0,{base_cost:0}))).toBe(true);
+  expect(hasVerifiedCatalogPrice(row("a",100,{manual_price_enabled:true,final_price_override:null}))).toBe(false);
+  const unknown=row("a",0,{base_cost:null,manual_price_enabled:true,final_price_override:157});
+  expect(hasVerifiedCatalogPrice(unknown)).toBe(true);
+  expect(inspectDraftPricing({lines:[line("a",157,"MANUAL_MARGIN")],items,prices:new Map([["a",unknown]]),rounding,ready:true}).blocked).toHaveLength(1);
  });
 });

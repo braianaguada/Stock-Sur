@@ -11,7 +11,8 @@ const state = vi.hoisted(() => ({
   rpc: vi.fn(),
   filters: [] as [string, unknown][],
   orders: [] as [string, string][],
-  ranges: [] as [number, number][],
+  ranges: [] as [string, number, number][],
+  basePages: new Map<number, unknown[]>(),
   pages: new Map<number, unknown[]>(),
   pageError: null as unknown,
 }));
@@ -30,9 +31,9 @@ vi.mock("@/integrations/supabase/client", () => ({
         eq: (field: string, value: unknown) => { state.filters.push([field, value]); return builder; },
         order: (column: string) => { state.orders.push([table,column]); return builder; },
         range: async (from: number, to: number) => {
-          state.ranges.push([from,to]);
+          state.ranges.push([table,from,to]);
           if (table === "price_list_items" && state.orders.some(([t,column])=>t===table && column==="id")) return {data:null,error:new Error("42703: column price_list_items.id does not exist")};
-          return {data:state.pages.get(from)??[],error:state.pageError};
+          return {data:(table==="item_pricing_base"?state.basePages:state.pages).get(from)??[],error:state.pageError};
         },
         maybeSingle: async () => ({ data: null, error: null }),
       };
@@ -55,7 +56,7 @@ function query(prefix: string, id?: string) {
   return state.queries.find(q => q.queryKey[0] === prefix && (!id || q.queryKey.includes(id)))!;
 }
 beforeEach(() => {
-  state.queries = []; state.results.clear(); state.filters = []; state.orders = []; state.ranges = []; state.pages.clear(); state.pageError = null;
+  state.queries = []; state.results.clear(); state.filters = []; state.orders = []; state.ranges = []; state.pages.clear(); state.basePages.clear(); state.pageError = null;
   state.rpc.mockReset().mockResolvedValue({ data: { rows: [], total: 0, page: 1 }, error: null });
 });
 describe("server document pagination", () => {
@@ -150,15 +151,21 @@ describe("server document pagination", () => {
   });
   it("reads all list articles using the real composite key, and propagates database failures", async () => {
     const company="company-a",list="list-1";
-    const first=Array.from({length:1000},(_,index)=>({item_id:String(index),calculated_price:121}));
-    const tail=[{item_id:"1000",calculated_price:242}];
+    const first=Array.from({length:1000},(_,index)=>({item_id:String(index),calculated_price:121,base_cost:100}));
+    const tail=[{item_id:"1000",calculated_price:242,base_cost:200}];
     state.pages.set(0,first);state.pages.set(1000,tail);
+    state.basePages.set(0,first.map(row=>({item_id:row.item_id,base_cost:100,cost_known:true})));state.basePages.set(1000,[{item_id:"1000",base_cost:200,cost_known:false}]);
     renderData({editorOpen:true,selectedPriceListId:list});
     const dataQuery=state.queries.find(q=>JSON.stringify(q.queryKey)===JSON.stringify(queryKeys.documents.priceListItems(company,list)))!;
-    expect(await dataQuery.queryFn()).toEqual([...first,...tail]);
-    expect(state.orders).toEqual([["price_list_items","item_id"],["price_list_items","item_id"]]);
-    expect(state.ranges).toEqual([[0,999],[1000,1999]]);
-    expect(state.filters).toEqual([["company_id",company],["price_list_id",list],["is_active",true],["company_id",company],["price_list_id",list],["is_active",true]]);
+    const rows=await dataQuery.queryFn() as Array<{item_id:string;base_cost:number|null;needs_recalculation:boolean}>;
+    expect(rows).toHaveLength(1001);
+    expect(rows[0]).toMatchObject({...first[0],needs_recalculation:false});
+    expect(rows[1000]).toMatchObject({...tail[0],base_cost:null,needs_recalculation:false});
+    expect(state.orders.filter(([t])=>t==="price_list_items")).toEqual([["price_list_items","item_id"],["price_list_items","item_id"]]);
+    expect(state.orders.filter(([t])=>t==="item_pricing_base")).toEqual([["item_pricing_base","item_id"],["item_pricing_base","item_id"]]);
+    expect(state.ranges).toEqual(expect.arrayContaining([["price_list_items",0,999],["price_list_items",1000,1999],["item_pricing_base",0,999],["item_pricing_base",1000,1999]]));
+    expect(state.filters.filter(([field])=>field==="company_id")).toEqual(Array(4).fill(["company_id",company]));
+    expect(state.filters.filter(([field])=>field==="price_list_id")).toEqual(Array(2).fill(["price_list_id",list]));
     const error=new Error("503 real list failure");state.pageError=error;
     await expect(dataQuery.queryFn()).rejects.toBe(error);
   });

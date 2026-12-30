@@ -82,7 +82,7 @@ export function buildDocumentLineFromItem({
     };
   }
 
-  const calculatedPrice = Number(priceListRow.calculated_price) || priceByItem.get(priceListRow.item_id) || 0;
+  const calculatedPrice = priceListRow.calculated_price ?? priceByItem.get(priceListRow.item_id) ?? 0;
   const operationalPrice = getOperationalPrice({
     calculatedPrice,
     manualOverridePrice: priceListRow.final_price_override,
@@ -90,7 +90,7 @@ export function buildDocumentLineFromItem({
     roundFormula: applyRounding,
   });
   const suggestedUnitPrice = operationalPrice.price;
-  const baseCost = Number(priceListRow.base_cost) || 0;
+  const baseCost = typeof priceListRow.base_cost === "number" && Number.isFinite(priceListRow.base_cost) && priceListRow.base_cost >= 0 ? priceListRow.base_cost : null;
   const listFlete = priceListRow.flete_pct !== null ? Number(priceListRow.flete_pct) : null;
   const listUtilidad = priceListRow.utilidad_pct !== null ? Number(priceListRow.utilidad_pct) : null;
   const listImpuesto = priceListRow.impuesto_pct !== null ? Number(priceListRow.impuesto_pct) : null;
@@ -127,7 +127,7 @@ export function buildDocumentLineFromItem({
     return {
       ...nextLine,
       manual_margin_pct: marginPct,
-      unit_price: calculatePriceFromCostBase(baseCost, listFlete, marginPct, listImpuesto),
+      unit_price: baseCost === null ? baseLine.unit_price : calculatePriceFromCostBase(baseCost, listFlete, marginPct, listImpuesto),
     };
   }
 

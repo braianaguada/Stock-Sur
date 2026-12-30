@@ -13,10 +13,10 @@ const item={id:'30000000-0000-4000-8000-000000000001',company_id:company,sku:'10
 const routes=['/','/items','/combos','/stock','/market-radar','/suppliers','/purchase-orders/new','/purchase-orders/30000000-0000-4000-8000-000000000001/edit','/purchase-orders','/price-lists','/imports','/quotes','/documents','/documents/follow-up','/services/documents','/service-jobs','/print/service-document/30000000-0000-4000-8000-000000000001','/cash','/cash-totals','/settlements','/billing','/print/billing/30000000-0000-4000-8000-000000000001','/customers','/customers/occasional','/customer-account','/technicians','/users','/settings','/items/catalog/import-legacy','/legacy-catalog-import','/public/document/qa-invalid-token','/public/service-document/qa-invalid-token','/ruta-que-no-existe'];
 const variants={desktop:{width:1366,height:768},mobile:{width:390,height:844,isMobile:true,hasTouch:true}};
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
-let stored=null, savedLines=[], savedRequests=[], writeResources=[], currentPrice=19900, priceFail=false;
+let stored=null, savedLines=[], savedRequests=[], writeResources=[], currentPrice=19900, priceFail=false, baseKnown=true;
 const listId='40000000-0000-4000-8000-000000000001',list2='40000000-0000-4000-8000-000000000002', docId='50000000-0000-4000-8000-000000000001';
 async function mockContext(browser,variant){
- stored=null;savedLines=[];savedRequests=[];writeResources=[];currentPrice=19900;priceFail=false;
+ stored=null;savedLines=[];savedRequests=[];writeResources=[];currentPrice=19900;priceFail=false;baseKnown=true;
  const context=await browser.newContext({viewport:{width:variant.width,height:variant.height},isMobile:variant.isMobile??false,hasTouch:variant.hasTouch??false});
  await context.addInitScript(s=>{if(window.top!==window)return;window.print=()=>{window.__qaPrintCalled=true;};if(!sessionStorage.getItem('ux-qa-seeded')){localStorage.setItem('sb-stock-sur-tests-auth-token',JSON.stringify(s));sessionStorage.setItem('ux-qa-seeded','yes')}},session);
  await context.route('**/*',async route=>{
@@ -35,6 +35,7 @@ async function mockContext(browser,variant){
    case 'list_items_page':payload={items:[item],total:1,page:1,stats:{total:1,active:1,inStock:1,noStock:0},categories:['Cañería'],suppliers:['Proveedor Demo']};break;
    case 'suppliers':payload=[{id:'supplier-demo',company_id:company,name:'Proveedor Demo',is_active:true}];break;
    case 'price_lists':payload=[{id:listId,name:'Principal',flete_pct:10,utilidad_pct:55,impuesto_pct:21,round_mode:'none',round_to:null},{id:list2,name:'Segunda lista',flete_pct:10,utilidad_pct:55,impuesto_pct:21,round_mode:'none',round_to:null}];break;
+   case 'item_pricing_base':if(u.searchParams.get('order')!=='item_id.asc')return route.fulfill({status:400,headers:h,body:JSON.stringify({code:'42703',message:'bad base catalog order'})});payload=[{item_id:item.id,base_cost:baseKnown?10000:0,cost_known:baseKnown}];break;
    case 'price_list_items':if(u.searchParams.get('order')!=='item_id.asc')return route.fulfill({status:400,headers:h,body:JSON.stringify({code:'42703',message:'column price_list_items.id does not exist'})});if(priceFail)return route.fulfill({status:503,headers:h,body:JSON.stringify({message:'Lista temporalmente no disponible'})});payload=[{item_id:item.id,is_active:true,base_cost:10000,calculated_price:20630.5,flete_pct:10,utilidad_pct:55,impuesto_pct:21,final_price_override:u.searchParams.get('price_list_id')==='eq.'+list2?23000:currentPrice,manual_price_enabled:true,needs_recalculation:false}];break;
    case 'list_document_salespeople':case 'documents_page_cash_usage':payload=[];break;
    case 'list_documents_page':payload={rows:stored?[stored]:[],total:stored?1:0,page:1};break;
@@ -108,6 +109,7 @@ const assert=require('node:assert/strict');
   assert.equal(savedRequests[0].p_header.subtotal,16646.28);
   assert.equal(savedRequests[0].p_header.tax_total,3495.72);
   assert.equal(savedRequests[0].p_lines[0].unit_price,19900);
+  assert.equal(savedRequests[0].p_lines[0].base_cost_snapshot,10000);
   assert.equal(savedRequests[0].p_lines[1].item_id,null);
   assert.equal(await page.evaluate(id=>localStorage.getItem('stock-sur:document-vat-display:11111111-1111-4111-8111-111111111111:'+id),docId),'compact');
   currentPrice=22100;
@@ -140,6 +142,7 @@ const assert=require('node:assert/strict');
   await ctx.close();
   // Regress the same real catalog query in Nuevo remito -> Entrega comercial.
   const remitoCtx=await mockContext(browser,variant);
+  baseKnown=false; // Particular remains valid, but estimated margin cannot invent a free cost.
   const remitoPage=await remitoCtx.newPage();const remitoErrors=[];remitoPage.on('pageerror',e=>remitoErrors.push(e.message));
   await remitoPage.goto(origin+'/documents',{waitUntil:'domcontentloaded'});
   await remitoPage.getByRole('button',{name:'Nuevo remito',exact:true}).click({timeout:15000});
@@ -155,9 +158,10 @@ const assert=require('node:assert/strict');
   assert.equal(savedRequests[0].p_header.total,19900);
   assert.equal(savedRequests[0].p_lines[0].unit_price,19900);
   assert.equal(savedRequests[0].p_lines[0].item_id,item.id);
+  assert.equal(savedRequests[0].p_lines[0].base_cost_snapshot,null);
   assert(!writeResources.some(resource=>['issue_document','stock_movements','register_cash_sale_from_remito'].includes(resource)));
   assert.deepEqual(remitoErrors,[]);
-  results.push({viewport,remito:true,total:19900,stockCashWrites:0,errors:remitoErrors});
+  results.push({viewport,remito:true,total:19900,costSnapshot:null,stockCashWrites:0,errors:remitoErrors});
   await remitoCtx.close();
  }
  console.log(JSON.stringify(results,null,2));

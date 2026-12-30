@@ -174,14 +174,27 @@ export function useDocumentsData({
     queryKey: queryKeys.documents.priceListItems(currentCompanyId, selectedPriceListId),
     enabled: !!selectedPriceListId && Boolean(currentCompanyId) && editorOpen,
     queryFn: async () => {
-      return fetchAllPages(() => supabase
-        .from("price_list_items")
+      // List rows use a historical NOT NULL numeric zero default; only the
+      // authoritative item-cost record can tell us if a zero was confirmed.
+      const [raw,baseCosts] = await Promise.all([
+        fetchAllPages(() => supabase
+          .from("price_list_items")
         .select("item_id, is_active, base_cost, calculated_price, flete_pct, utilidad_pct, impuesto_pct, final_price_override, manual_price_enabled, manual_price_note, needs_recalculation")
         .eq("company_id", currentCompanyId!)
         .eq("price_list_id", selectedPriceListId)
         .eq("is_active", true)
         // Composite primary key (price_list_id, item_id): the table has no id.
-        .order("item_id")) as Promise<PriceListItemRow[]>;
+        .order("item_id")) as Promise<PriceListItemRow[]>,
+        fetchAllPages(() => supabase.from("item_pricing_base")
+          .select("item_id,base_cost,cost_known").eq("company_id",currentCompanyId!).order("item_id")) as unknown as Promise<Array<{item_id:string;base_cost:number;cost_known:boolean}>>
+      ]);
+      const baseById=new Map(baseCosts.map(base=>[base.item_id,base]));
+      return raw.map(row=>{
+        const base=baseById.get(row.item_id);
+        const known=base?.cost_known===true && typeof base.base_cost==="number" && Number.isFinite(base.base_cost) && base.base_cost>=0;
+        return {...row,base_cost:known ? base.base_cost:null,
+          needs_recalculation:Boolean(row.needs_recalculation || (known && row.base_cost!==base.base_cost))};
+      });
     },
   });
 
@@ -239,7 +252,7 @@ export function useDocumentsData({
         if (row.manual_price_enabled && overridePrice !== null) {
           effective_price = overridePrice;
           price_source = "Particular";
-        } else if (row.needs_recalculation || row.manual_price_enabled || calculatedPrice === null || (calculatedPrice === 0 && row.base_cost == null)) {
+        } else if (row.needs_recalculation || row.manual_price_enabled || calculatedPrice === null || row.base_cost == null) {
           price_state = row.needs_recalculation ? "pending" : "unknown";
         } else {
           const effective = getOperationalPrice({ calculatedPrice, config: rounding });
