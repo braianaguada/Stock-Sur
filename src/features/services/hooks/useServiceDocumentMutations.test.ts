@@ -234,11 +234,11 @@ describe("useServiceDocumentMutations", () => {
     rpc.mockResolvedValue({data:{id:"doc-1",created_by:"user-1"},error:null});
     const inputs=[{description:"Sin cargo",quantity:2,unit:"u",unit_price:0,line_total:300,sort_order:1},{description:"Trabajo",quantity:1.005,unit:"u",unit_price:10,line_total:0,sort_order:2}];
     const mutation=useServiceDocumentMutations({companyId:"company-1",editingDocumentId:null,form,lines:inputs,toast,onDone:vi.fn()});
-    await mutation.upsertMutation.mutationFn("DRAFT");
+    await (mutation.upsertMutation as unknown as {mutationFn:(intent:"DRAFT"|"SENT")=>Promise<unknown>}).mutationFn("DRAFT");
     expect(rpc).toHaveBeenLastCalledWith("save_service_document_with_sections",expect.objectContaining({p_lines:[expect.objectContaining({unit_price:0,line_total:0}),expect.objectContaining({quantity:1.005,line_total:10.05})]}));
     rpc.mockClear();
     const negative=useServiceDocumentMutations({companyId:"company-1",editingDocumentId:null,form:{...form,currency:"USD",exchange_rate:"-10"},lines:inputs,toast,onDone:vi.fn()});
-    await expect(negative.upsertMutation.mutationFn()).rejects.toThrow("cotizacion USD");
+    await expect((negative.upsertMutation as unknown as {mutationFn:()=>Promise<unknown>}).mutationFn()).rejects.toThrow("cotizacion USD");
     expect(rpc).not.toHaveBeenCalled();
   });
 
