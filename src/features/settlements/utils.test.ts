@@ -20,11 +20,11 @@ describe("settlement utils", () => {
     const totals = calculateSettlementTotals(
       [
         { cash_amount: "100", other_amount: "25.50" },
-        { cash_amount: "10,25", other_amount: "-8" },
+        { cash_amount: "10,25", other_amount: "0" },
       ],
       [
         { cash_amount: "30", other_amount: "5.25" },
-        { cash_amount: "bad-value", other_amount: 4 },
+        { cash_amount: "0", other_amount: 4 },
       ],
     );
 
@@ -41,12 +41,15 @@ describe("settlement utils", () => {
 
   it("normalizes money input without accepting negative or invalid values", () => {
     expect(parseMoneyInput("1,5")).toBe(1.5);
-    expect(parseMoneyInput("-1")).toBe(0);
-    expect(parseMoneyInput("sin-numero")).toBe(0);
+    expect(parseMoneyInput("1.234,56")).toBe(1234.56);
+    expect(parseMoneyInput("1.234")).toBe(1234);
+    expect(parseMoneyInput("1234.56")).toBe(1234.56);
+    expect(parseMoneyInput("", true)).toBe(0);
+    for (const value of ["-1", "sin-numero", "", "1,234", "12.345,678", "1e3", "1000000000000", "1,2.3"]) expect(() => parseMoneyInput(value)).toThrow();
   });
 
   it("formats settlement numbers and status editability", () => {
-    expect(formatSettlementNumber(null)).toBe("Sin numero");
+    expect(formatSettlementNumber(null)).toBe("Sin número");
     expect(formatSettlementNumber(7)).toBe("#00007");
     expect(isDraftSettlement("DRAFT")).toBe(true);
     expect(isDraftSettlement("SUBMITTED")).toBe(false);

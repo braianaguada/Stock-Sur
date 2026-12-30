@@ -52,7 +52,7 @@ describe("buildSettlementPrintHtml", () => {
     expect(html).toContain("Cantidad ingresos");
     expect(html).toContain("Cantidad egresos");
     expect(html).toContain("Firma");
-    expect(html).toContain("Aclaracion");
+    expect(html).toContain("Aclaración");
     expect(html).toContain("<span>Fecha</span>");
     expect(html).toContain("125");
     expect(html).toContain("https://example.com/company-logo.png");
