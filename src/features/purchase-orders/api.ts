@@ -8,7 +8,7 @@ import type {
   UpdateSupplierPurchaseOrderDraftInput,
 } from "@/features/purchase-orders/types";
 
-type QueryResult<T> = PromiseLike<{ data: T | null; error: { message: string } | null }>;
+type QueryResult<T> = PromiseLike<{ data: T | null; error: { message: string; code?: string } | null }>;
 type PurchaseOrderClient = {
   rpc: (
     name:
@@ -109,9 +109,12 @@ export interface ManualPurchaseOrderInput {
   form: Record<string, string>;
   lines: Array<{ description: string; code: string; quantity: number; unit_cost: number; currency: "ARS" | "USD" }>;
 }
+export class ManualPurchaseOrderError extends Error {
+  constructor(message: string, public readonly definiteRejection: boolean) { super(message); }
+}
 export async function saveManualPurchaseOrder(input: ManualPurchaseOrderInput) {
   const { data, error } = await client.rpc("save_manual_purchase_order", { p_company_id: input.companyId, p_request_id: input.requestId, p_order_id: input.orderId, p_supplier_id: input.supplierId, p_form: input.form, p_lines: input.lines });
-  if (error) throw new Error(error.message);
-  if (!data) throw new Error("No se pudo guardar la orden de compra");
+  if (error) throw new ManualPurchaseOrderError(error.message, Boolean(error.code && /^(22|23|40|42|P0)/.test(error.code)));
+  if (!data || data.company_id !== input.companyId || data.supplier_id !== input.supplierId || !data.id || (input.orderId ? data.id !== input.orderId : (data as SupplierPurchaseOrder & {request_id?:string}).request_id !== input.requestId)) throw new ManualPurchaseOrderError("La respuesta no permite comprobar que el guardado corresponde a esta orden.", false);
   return data;
 }
