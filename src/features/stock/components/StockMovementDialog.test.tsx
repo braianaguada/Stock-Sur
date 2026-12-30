@@ -82,6 +82,21 @@ describe("StockMovementDialog", () => {
     expect(onItemSearchChange).toHaveBeenCalledWith("");
   });
 
+  it("shows canonical details in the search result, not legacy or internal text, and retries failed searches",()=>{
+    const current={...item,attributes:"Detalle anterior",characteristics_v2:[
+      {key:"diametro",label:"Diámetro",value:"3/8",unit:"pulg",commercial:true,order:10},
+      {key:"privado",label:"Nota",value:"Uso privado",unit:null,commercial:false,order:20}
+    ]};
+    const retry=vi.fn(),props={open:true,form,itemSearch:"3/8",availableItems:[current],stockByItemId:new Map(),selectedItem:null,searchingItems:false,isSaving:false,onOpenChange:vi.fn(),onSubmit:vi.fn(),onFormChange:vi.fn(),onItemSearchChange:vi.fn(),onSelectedItemChange:vi.fn(),onRetrySearch:retry};
+    const {rerender}=render(<StockMovementDialog {...props}/>);
+    expect(screen.getByRole("button",{name:/Diámetro: 3\/8 pulg/})).toBeInTheDocument();
+    expect(screen.queryByText(/Detalle anterior|Uso privado/)).not.toBeInTheDocument();
+    rerender(<StockMovementDialog {...props} searchError={new Error("503")}/>);
+    expect(screen.getByRole("alert")).toHaveTextContent("No se pudo consultar el catálogo.");
+    expect(screen.queryByRole("button",{name:/Diámetro/})).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button",{name:"Reintentar"}));expect(retry).toHaveBeenCalledOnce();
+  });
+
   it("offers cost snapshots only for positive ingress and blocks invalid values", () => {
     const props = { open: true, form: {...form,item_id:item.id,quantity:"3",unit_cost_ars:"abc"}, itemSearch:"", availableItems:[],stockByItemId:new Map([[item.id,2]]),selectedItem:item,searchingItems:false,isSaving:false,onOpenChange:vi.fn(),onSubmit:vi.fn(),onFormChange:vi.fn(),onItemSearchChange:vi.fn(),onSelectedItemChange:vi.fn() };
     const { rerender } = render(<StockMovementDialog {...props} />);

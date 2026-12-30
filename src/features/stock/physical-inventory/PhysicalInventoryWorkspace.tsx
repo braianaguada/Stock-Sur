@@ -185,8 +185,8 @@ function CreateCount({ companyId, userId, catalog, catalogLoading, catalogError,
     onBack();
   };
   const filtered = useMemo(() => catalog.filter(row => (!onlySelected || selected.has(row.item_id)) &&
-    (!search.trim() || matchesNaturalItemSearch({ id: row.item_id, sku: row.item_sku, name: row.item_name, unit: row.item_unit,
-      category: row.item_category, supplier: row.item_supplier, brand: row.item_brand, model: row.item_model, attributes: row.item_attributes }, search.trim()))),
+    (!search.trim() || matchesNaturalItemSearch({ id: row.item_id, sku: row.item_sku, name: [row.item_name,row.item_legacy_name].filter(Boolean).join(" "), unit: row.item_unit,
+      category: row.item_category, supplier: row.item_supplier, brand: row.item_brand, model: row.item_model, attributes: row.item_attributes, characteristics_v2:row.item_characteristics_v2 }, search.trim()))),
   [catalog, onlySelected, selected, search]);
   const safePage = Math.min(page, Math.max(1, Math.ceil(filtered.length / 12)));
   const toggle = (id: string) => {

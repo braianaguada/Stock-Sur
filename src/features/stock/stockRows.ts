@@ -1,3 +1,4 @@
+import type { ProductCharacteristic } from "@/features/items/characteristics";
 import type {
   DemandProfile,
   MovementType,
@@ -14,6 +15,7 @@ export type StockItemSource = {
   brand: string | null;
   model: string | null;
   attributes: string | null;
+  characteristics_v2?: ProductCharacteristic[] | null;
   category: string | null;
   demand_profile: DemandProfile | null;
   demand_monthly_estimate: number | null;
@@ -31,6 +33,7 @@ export type StockMovementSource = {
     brand?: string | null;
     model?: string | null;
     attributes?: string | null;
+    characteristics_v2?: ProductCharacteristic[] | null;
     demand_profile?: DemandProfile | null;
     demand_monthly_estimate?: number | null;
   } | null;
@@ -64,6 +67,7 @@ function createAccumulatedRow(
     item_brand: item.brand ?? null,
     item_model: item.model ?? null,
     item_attributes: item.attributes ?? null,
+    item_characteristics_v2: item.characteristics_v2,
     item_category: item.category ?? null,
     total: 0,
     avg_daily_out_30d: 0,
@@ -114,7 +118,7 @@ function finalizeStockRows(rowsByItem: Map<string, AccumulatedStockRow>): StockR
       return {
         item_id: row.item_id, item_name: row.item_name, item_sku: row.item_sku, item_unit: row.item_unit,
         item_supplier: row.item_supplier, item_brand: row.item_brand, item_model: row.item_model,
-        item_attributes: row.item_attributes, item_category: row.item_category, total: row.total,
+        item_attributes: row.item_attributes, item_characteristics_v2: row.item_characteristics_v2, item_category: row.item_category, total: row.total,
         avg_daily_out_30d: avgDailyOut30, avg_daily_out_90d: avgDailyOut90, avg_daily_out_365d: avgDailyOut365,
         demand_daily: demandDaily, days_of_cover: daysOfCover,
         months_of_cover_low_rotation: monthlyDemandLowRotation > 0 ? row.total / monthlyDemandLowRotation : null,
@@ -152,6 +156,7 @@ export function buildStockRows(
     row.item_brand = movement.items?.brand ?? row.item_brand;
     row.item_model = movement.items?.model ?? row.item_model;
     row.item_attributes = movement.items?.attributes ?? row.item_attributes;
+    if (movement.items?.characteristics_v2 !== undefined) row.item_characteristics_v2 = movement.items.characteristics_v2;
     row.demand_profile = movement.items?.demand_profile ?? row.demand_profile;
     row.demand_monthly_estimate =
       movement.items?.demand_monthly_estimate ?? row.demand_monthly_estimate;
@@ -189,7 +194,7 @@ export function buildStockRowsFromSummary(summaries: StockSummarySource[]): Stoc
       ...createAccumulatedRow(summary.item_id, {
         name: summary.item_name, sku: summary.item_sku, unit: summary.item_unit,
         supplier: summary.item_supplier, brand: summary.item_brand, model: summary.item_model,
-        attributes: summary.item_attributes, category: summary.item_category,
+        attributes: summary.item_attributes, characteristics_v2:summary.item_characteristics_v2, category: summary.item_category,
         demand_profile: summary.demand_profile,
         demand_monthly_estimate: summary.demand_monthly_estimate,
       }),

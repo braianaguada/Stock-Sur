@@ -56,10 +56,12 @@ export function StockMovementsTable({
       cell: ({ row }) => (
         <PrimaryCell title={onView ? <button type="button" className="w-full break-words text-left font-semibold hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring" onClick={() => onView(row.original)}>{row.original.items?.name ?? "Producto no disponible"}</button> : row.original.items?.name ?? "—"} metadata={row.original.items
               ? buildItemDisplayMeta({
+                  name: row.original.items.name,
                   sku: row.original.items.sku,
                   brand: row.original.items.brand,
                   model: row.original.items.model,
                   attributes: row.original.items.attributes,
+                  characteristics_v2: row.original.items.characteristics_v2,
                 })
               : ""} />
       ),

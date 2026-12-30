@@ -1,3 +1,4 @@
+import type { ProductCharacteristic } from "@/features/items/characteristics";
 export type MovementType = "IN" | "OUT" | "ADJUSTMENT";
 export type StockHealth = "GREEN" | "YELLOW" | "RED" | "GRAY";
 export type DemandProfile = "LOW" | "MEDIUM" | "HIGH";
@@ -11,6 +12,8 @@ export interface StockRow {
   item_brand: string | null;
   item_model: string | null;
   item_attributes: string | null;
+  item_characteristics_v2?: ProductCharacteristic[] | null;
+  item_legacy_name?: string | null;
   item_category: string | null;
   total: number;
   avg_daily_out_30d: number;
@@ -41,6 +44,7 @@ export interface Movement {
     brand?: string | null;
     model?: string | null;
     attributes?: string | null;
+    characteristics_v2?: ProductCharacteristic[] | null;
   } | null;
 }
 
@@ -53,6 +57,7 @@ export interface SearchableItem {
   brand?: string | null;
   model?: string | null;
   attributes?: string | null;
+  characteristics_v2?: ProductCharacteristic[] | null;
   category?: string | null;
 }
 

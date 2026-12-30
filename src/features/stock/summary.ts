@@ -101,8 +101,8 @@ export function filterStockSummary(entries: StockSummaryEntry[], criteria: Stock
       (criteria.kind === "ALL" || entry.reasons.some(reason => reason.kind === criteria.kind)) &&
       (criteria.demand === "ALL" || row.demand_profile === criteria.demand) &&
       (!search || matchesNaturalItemSearch({
-        id: row.item_id, name: row.item_name, sku: row.item_sku, brand: row.item_brand,
-        model: row.item_model, supplier: row.item_supplier, attributes: row.item_attributes,
+        id: row.item_id, name: [row.item_name,row.item_legacy_name].filter(Boolean).join(" "), sku: row.item_sku, brand: row.item_brand,
+        model: row.item_model, supplier: row.item_supplier, attributes: row.item_attributes, characteristics_v2:row.item_characteristics_v2,
         category: row.item_category, unit: row.item_unit,
       }, search));
   });
