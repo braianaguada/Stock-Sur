@@ -37,6 +37,7 @@ declare
   v_pricing_mode text := coalesce(p_pricing_mode, 'DETAILED');
   v_currency text := coalesce(p_currency, 'ARS');
   v_line jsonb; v_quantity numeric; v_price numeric; v_amount numeric;
+  v_prior_id uuid; v_used_legacy_ids uuid[]:=array[]::uuid[];
 begin
   if v_actor is null then
     raise exception 'Debes iniciar sesion para guardar documentos de servicio';
@@ -55,6 +56,14 @@ begin
   end if;
 
 
+  -- Scope and lock an existing draft before comparing any historical line.
+  if not public.is_company_member(v_actor,p_company_id) or not public.has_company_permission(v_actor,p_company_id,case when p_document_id is null then 'documents.create' else 'documents.edit' end) then
+    raise exception 'Sin permiso para guardar documentos de esta empresa' using errcode='42501';
+  end if;
+  if p_document_id is not null then
+    perform 1 from public.service_documents where id=p_document_id and company_id=p_company_id and status='DRAFT' for update;
+    if not found then raise exception 'Documento de servicio no editable' using errcode='42501';end if;
+  end if;
   if p_status is null then raise exception 'Estado inválido' using errcode='22023'; end if;
   if p_customer_id is not null and not exists(select 1 from public.customers where id=p_customer_id and company_id=p_company_id) then
     raise exception 'Cliente no disponible en esta empresa' using errcode='23514';
@@ -82,6 +91,20 @@ begin
       -- amount at persisted scale. Legacy explicit totals with a missing field remain readable/editable.
       if v_quantity is not null and v_price is not null and round(v_amount,2) is distinct from round(round(v_quantity,3)*round(v_price,2),2) then
         raise exception 'El importe de una línea no coincide con cantidad y precio. Revisá el total.' using errcode='22023';
+      elsif (v_quantity is null or v_price is null) and v_amount>0 then
+        -- Only a one-to-one match to a persisted legacy line may retain an
+        -- explicit total without both inputs. New lines must supply inputs.
+        select old.id into v_prior_id from public.service_document_lines old
+        where old.document_id=p_document_id and coalesce(old.line_type,'ITEM')='ITEM'
+          and old.description=btrim(v_line->>'description')
+          and old.quantity is not distinct from round(v_quantity,3)
+          and old.unit is not distinct from nullif(v_line->>'unit','')
+          and old.unit_price is not distinct from round(v_price,2)
+          and old.line_total=round(v_amount,2)
+          and not old.id=any(v_used_legacy_ids)
+        order by old.sort_order,old.id limit 1;
+        if not found then raise exception 'Ingresá cantidad y precio para un importe nuevo' using errcode='22023';end if;
+        v_used_legacy_ids:=array_append(v_used_legacy_ids,v_prior_id);
       end if;
     end if;
   end loop;
