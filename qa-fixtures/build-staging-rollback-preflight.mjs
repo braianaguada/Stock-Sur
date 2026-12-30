@@ -10,7 +10,7 @@ function statements(src) {
     if(src.startsWith("--",i)){const e=src.indexOf("\n",i+2);i=e<0?src.length:e+1;token+=" ";continue;}
     if(src.startsWith("/*",i)){let depth=1;i+=2;while(i<src.length&&depth){if(src.startsWith("/*",i)){depth++;i+=2;}else if(src.startsWith("*/",i)){depth--;i+=2;}else i++;}if(depth)throw Error("Unterminated block comment");token+=" ";continue;}
     const c=src[i];
-    if(c==="'"||c==='"'){const quote=c;i++;let closed=false;while(i<src.length){if(src[i]===quote){i++;if(src[i]===quote){i++;continue;}closed=true;break;}if(src[i]==="\\"&&quote==="'"&&src[i+1]!==undefined){i+=2;continue;}i++;}if(!closed)throw Error("Unterminated string");token+=" ? ";continue;}
+    if(c==="'"||c==='"'){const quote=c,escape=quote==="'"&&/(?:^|[^A-Za-z0-9_])[Ee]$/.test(src.slice(0,i));i++;let closed=false;while(i<src.length){if(src[i]===quote){i++;if(src[i]===quote){i++;continue;}closed=true;break;}if(src[i]==="\\"&&escape&&src[i+1]!==undefined){i+=2;continue;}i++;}if(!closed)throw Error("Unterminated string");token+=" ? ";continue;}
     const tag=src.slice(i).match(/^\$(?:[A-Za-z_][A-Za-z0-9_]*)?\$/)?.[0];
     if(tag){const end=src.indexOf(tag,i+tag.length);if(end<0)throw Error("Unterminated dollar quote");i=end+tag.length;token+=" ? ";continue;}
     if(c===";"){out.push({start,end:i+1,text:token.trim().replace(/\s+/g," ").toLowerCase()});start=i+1;token="";i++;continue;}
