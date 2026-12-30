@@ -132,9 +132,9 @@ const date='2026-12-28';
        await page.waitForTimeout(450);
        const actual=await dlg.evaluate(el=>Array.from(el.querySelectorAll('[data-slot="dialog-footer"] button')).map(btn=>{
          const r=btn.getBoundingClientRect(),hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);
-         return {label:btn.innerText,reachable:!!hit&&btn.contains(hit),inside:r.x>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight};
+         const activeToast=document.querySelector('[data-radix-toast-viewport] [data-state="open"]'); const t=activeToast?.getBoundingClientRect(); const covered=!!t&&r.x<t.right&&r.right>t.x&&r.y<t.bottom&&r.bottom>t.y; return {label:btn.innerText,reachable:!covered&&(btn.disabled||!!hit&&btn.contains(hit)),inside:r.x>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight,disabled:btn.disabled,covered};
        }));
-       assert(actual.length>=2);assert(actual.every(x=>x.reachable&&x.inside),JSON.stringify(actual));
+       assert(actual.length>=2);assert(actual.every(x=>x.reachable&&x.inside),JSON.stringify(actual)); assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
        await dlg.getByRole('button',{name:'Cancelar',exact:true}).click();
      }
      // Existing and read-only refresh cannot create again, even after a lost reply.
