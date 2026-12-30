@@ -94,7 +94,7 @@ export default function StockPage() {
   const {
     currentCompany,
     dialogOpen,
-    form,
+    form, cleanForm,
     itemSearch,
     availableItems,
     stockByItemId,
@@ -431,7 +431,7 @@ export default function StockPage() {
         onDiscard={() => { if (pendingTab && getNavigationRisk() !== "busy") setTab(pendingTab); setPendingTab(null); }} />
       <StockMovementDialog
         open={dialogOpen && canEditStock}
-        form={form}
+        form={form} cleanForm={cleanForm}
         itemSearch={itemSearch}
         availableItems={availableItems}
         stockByItemId={stockByItemId}

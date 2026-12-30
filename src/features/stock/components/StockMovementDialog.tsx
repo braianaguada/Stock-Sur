@@ -27,6 +27,7 @@ import type { MovementType, SearchableItem, StockMovementForm } from "@/features
 type StockMovementDialogProps = {
   open: boolean;
   form: StockMovementForm;
+  cleanForm?: StockMovementForm;
   itemSearch: string;
   availableItems: SearchableItem[];
   stockByItemId: Map<string, number>;
@@ -44,7 +45,7 @@ type StockMovementDialogProps = {
 
 export function StockMovementDialog({
   open,
-  form,
+  form, cleanForm,
   itemSearch,
   availableItems,
   stockByItemId,
@@ -58,7 +59,7 @@ export function StockMovementDialog({
   onSelectedItemChange,
 }: StockMovementDialogProps) {
   const formId = useId();
-  const guard = useDialogDiscardGuard({ open, snapshot: JSON.stringify(form), busy: isSaving, onClose: () => onOpenChange(false) });
+  const guard = useDialogDiscardGuard({ open, snapshot: JSON.stringify(form), baselineSnapshot: cleanForm ? JSON.stringify(cleanForm) : undefined, busy: isSaving, onClose: () => onOpenChange(false) });
   const selectedStock = selectedItem ? stockByItemId.get(selectedItem.id) : undefined;
   const hasSearch = itemSearch.trim().length > 0;
   const [confirmRemove, setConfirmRemove] = useState(false);

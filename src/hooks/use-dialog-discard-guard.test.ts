@@ -23,6 +23,23 @@ describe("dialog discard protection", () => {
     act(() => result.current.discard());
     expect(close).toHaveBeenCalledOnce();
   });
+  it("uses a persisted baseline for a restored draft and only resets when confirmed",()=>{
+    const close=vi.fn();
+    const {result,rerender}=renderHook(({snapshot,baselineSnapshot,busy})=>useDialogDiscardGuard({open:true,snapshot,baselineSnapshot,busy,onClose:close}),{initialProps:{snapshot:"restored draft",baselineSnapshot:"clean",busy:false}});
+    act(()=>result.current.requestClose());
+    expect(result.current.confirmOpen).toBe(true);expect(close).not.toHaveBeenCalled();
+    act(()=>result.current.setConfirmOpen(false));
+    rerender({snapshot:"restored draft",baselineSnapshot:"clean",busy:true});
+    act(()=>result.current.requestClose());expect(close).not.toHaveBeenCalled();
+    // A failed save must not change the baseline.
+    rerender({snapshot:"restored draft",baselineSnapshot:"clean",busy:false});
+    act(()=>result.current.requestClose());expect(result.current.confirmOpen).toBe(true);
+    act(()=>result.current.setConfirmOpen(false));
+    // The editor explicitly supplies the confirmed, empty same-item state.
+    rerender({snapshot:"same item",baselineSnapshot:"same item",busy:false});
+    act(()=>result.current.requestClose());expect(close).toHaveBeenCalledOnce();expect(result.current.confirmOpen).toBe(false);
+  });
+
   it("prevents closing during an active save and recognizes delayed hydration", () => {
     const close = vi.fn();
     const { result, rerender } = renderHook(({ busy, ready, snapshot }) => useDialogDiscardGuard({ open: true, snapshot, busy, ready, onClose: close }), { initialProps: { busy: true, ready: false, snapshot: "" } });

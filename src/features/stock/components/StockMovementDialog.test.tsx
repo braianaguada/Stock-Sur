@@ -108,6 +108,20 @@ describe("StockMovementDialog", () => {
     expect(screen.queryByLabelText("Costo unitario sin IVA (ARS)")).not.toBeInTheDocument();
     expect(screen.getByRole("button", {name:"Registrar"})).toBeEnabled();
   });
+  it("closes a confirmed same-item state without discard and preserves genuinely edited drafts",()=>{
+    const close=vi.fn(),selected={...form,item_id:item.id};
+    const props={open:true,form: {...selected,quantity:"3"},cleanForm:form,itemSearch:"",availableItems:[],stockByItemId:new Map([[item.id,2]]),selectedItem:item,searchingItems:false,isSaving:false,onOpenChange:close,onSubmit:vi.fn(),onFormChange:vi.fn(),onItemSearchChange:vi.fn(),onSelectedItemChange:vi.fn()};
+    const {rerender}=render(<StockMovementDialog {...props}/>);
+    fireEvent.click(screen.getByRole("button",{name:"Cancelar"}));
+    expect(screen.getByRole("alertdialog")).toHaveTextContent("¿Descartar los cambios?");
+    expect(close).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button",{name:"Seguir editando"}));
+    rerender(<StockMovementDialog {...props} form={selected} cleanForm={selected}/>);
+    fireEvent.click(screen.getByRole("button",{name:"Cancelar"}));
+    expect(close).toHaveBeenCalledExactlyOnceWith(false);
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  });
+
   it("previews the stock effect and only registers a removal after confirmation", () => {
     const onSubmit = vi.fn();
     render(<StockMovementDialog open form={{...form, item_id: item.id, type: "ADJUSTMENT", adjustment_direction: "REMOVE", quantity: "3"}} itemSearch="" availableItems={[]} stockByItemId={new Map([[item.id, 2]])} selectedItem={item} searchingItems={false} isSaving={false} onOpenChange={vi.fn()} onSubmit={onSubmit} onFormChange={vi.fn()} onItemSearchChange={vi.fn()} onSelectedItemChange={vi.fn()}/>);

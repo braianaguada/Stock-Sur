@@ -4,13 +4,15 @@ import { useNavigationRisk } from "./use-navigation-risk";
 type GuardOptions = {
   open: boolean;
   snapshot: string;
+  /** Optional committed baseline supplied by an editor that remains open after saving. */
+  baselineSnapshot?: string;
   ready?: boolean;
   busy?: boolean;
   onClose: () => void;
 };
 
 /** Confirm only if the current editor differs from the initial loaded snapshot. */
-export function useDialogDiscardGuard({ open, snapshot, ready = true, busy = false, onClose }: GuardOptions) {
+export function useDialogDiscardGuard({ open, snapshot, baselineSnapshot, ready = true, busy = false, onClose }: GuardOptions) {
   const initial = useRef<string | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
   useEffect(() => {
@@ -22,7 +24,8 @@ export function useDialogDiscardGuard({ open, snapshot, ready = true, busy = fal
     }
   }, [open, ready, snapshot]);
 
-  const isDirty = initial.current !== null && initial.current !== snapshot;
+  const baseline = baselineSnapshot ?? initial.current;
+  const isDirty = baseline !== null && baseline !== snapshot;
   useNavigationRisk({ dirty: open && isDirty, busy: open && busy, protectReload: true });
   return {
     requestClose: () => {
