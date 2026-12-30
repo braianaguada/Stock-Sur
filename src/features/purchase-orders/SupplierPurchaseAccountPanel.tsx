@@ -37,17 +37,18 @@ export function SupplierPurchaseAccountPanel({companyId,supplierId,userId,canEdi
  const validAdditional=additional.every(x=>{const n=amount(x.amount);return n!==null&&n>0&&n<=x.invoice.balance&&x.invoice.currency===balanceCurrency;});
  const totalAllocation=paymentAlloc===null||!validAdditional?null:paymentAlloc+additional.reduce((sum,x)=>sum+amount(x.amount)!,0);
  const paid=totalAllocation===null||!Number.isFinite(conversion)||conversion<=0?null:currency===balanceCurrency?roundArs(totalAllocation,1):currency==="ARS"?roundArs(totalAllocation,conversion):roundArs(totalAllocation,1/conversion);
- const canPost=!!target&&!!date&&!!reference.trim()&&checked&&paymentAlloc!==null&&paymentAlloc>0&&paymentAlloc<=max&&validAdditional&&paid!==null&&paid>0&&Number.isFinite(conversion)&&conversion<=1e9&&(method!=="EFECTIVO_CAJA"||canCash&&currency==="ARS");
+ const canPost=canEdit&&!!target&&!!date&&!!reference.trim()&&checked&&paymentAlloc!==null&&paymentAlloc>0&&paymentAlloc<=max&&validAdditional&&paid!==null&&paid>0&&Number.isFinite(conversion)&&conversion<=1e9&&(method!=="EFECTIVO_CAJA"||canCash&&currency==="ARS");
  const match=useQuery({queryKey:["supplier-payment-existing-cash",companyId,date,paid],enabled:!!target&&method==="EFECTIVO_CAJA"&&canLinkCash&&searchExisting&&paid!==null&&paid>0&&!!date,queryFn:()=>findExistingPurchaseExpense(companyId,date,paid!)});
- const dirty=!!target||!!credit||!!cancel;
+ const dirty=canEdit&&(!!target||!!credit||!!cancel);
  useEffect(()=>{onRisk({dirty,busy});return()=>onRisk({dirty:false,busy:false});},[dirty,busy,onRisk]);
  useEffect(()=>{
+  if(!canEdit){setSaved(false);return;}
   try{const raw=sessionStorage.getItem(draftKey);if(raw){const d=JSON.parse(raw);if(d.version===1){setTarget(d.target??null);setAdditional(Array.isArray(d.additional)?d.additional:[]);setCredit(d.credit??null);setDate(d.date??today());setValue(d.value??"");setReference(d.reference??"");setNote(d.note??"");setMethod(d.method??"TRANSFERENCIA");setCurrency(d.currency==="USD"?"USD":"ARS");setRate(d.rate??"1");setExisting(d.existing??"");setExistingLabel(d.existingLabel??"");setSearchExisting(!!d.existing);setPending(d.pending===true);setChecked(d.checked===true);}}}
   catch{sessionStorage.removeItem(draftKey);}setSaved(true);
- },[draftKey]);
- useEffect(()=>{if(!saved)return;if(!target&&!credit){sessionStorage.removeItem(draftKey);return;}
+ },[draftKey,canEdit]);
+ useEffect(()=>{if(!canEdit||!saved)return;if(!target&&!credit){sessionStorage.removeItem(draftKey);return;}
  try{sessionStorage.setItem(draftKey,JSON.stringify({version:1,target,additional,credit,date,value,reference,note,method,currency,rate,existing,existingLabel,pending,checked}));}catch{/* In-memory draft remains, no promise of persistence. */}
- },[saved,draftKey,target,additional,credit,date,value,reference,note,method,currency,rate,existing,existingLabel,pending,checked]);
+ },[canEdit,saved,draftKey,target,additional,credit,date,value,reference,note,method,currency,rate,existing,existingLabel,pending,checked]);
  function resetExisting(){setExisting("");setExistingLabel("");setSearchExisting(false);}
  const data=query.data;
  const rowsCount=tab==="invoices"?data?.invoice_count:tab==="expenses"?data?.external_count:tab==="payments"?data?.payment_count:data?.credit_count;
@@ -67,10 +68,10 @@ export function SupplierPurchaseAccountPanel({companyId,supplierId,userId,canEdi
    clear();await refresh(method==="EFECTIVO_CAJA"?date:undefined);setMessage(method==="EFECTIVO_CAJA"?"Pago real y gasto de Caja vinculados una sola vez.":"Pago registrado. No modifica el efectivo de Caja.");
   });
  }
- async function postCredit(){if(!credit||!checked||paymentAlloc===null||paymentAlloc<=0||paymentAlloc>credit.gross-credit.credits||!date||!reference.trim())return;
+ async function postCredit(){if(!canEdit||!credit||!checked||paymentAlloc===null||paymentAlloc<=0||paymentAlloc>credit.gross-credit.credits||!date||!reference.trim())return;
   await run(async()=>{await registerSupplierCredit(companyId,supplierId,credit,reference.trim(),date,paymentAlloc,note.trim());clear();await refresh();setMessage("Nota de crédito registrada. No se movió stock ni dinero.");});
  }
- async function annul(){if(!cancel||!note.trim()||!checked)return;
+ async function annul(){if(!canEdit||!cancel||!note.trim()||!checked)return;
   await run(async()=>{if(cancel.kind==="PAYMENT")await cancelSupplierPayment(companyId,cancel.row.id,note.trim());else await cancelSupplierCredit(companyId,cancel.row.id,note.trim());clear();await refresh(cancel.kind==="PAYMENT"&&cancel.row.cash_link_origin==="CREATED"?cancel.row.payment_date:undefined);setMessage("Registro anulado. El historial se conserva; no se realizó ningún reintegro de dinero.");});
  }
  return <div className="space-y-4 min-w-0">
@@ -86,7 +87,7 @@ export function SupplierPurchaseAccountPanel({companyId,supplierId,userId,canEdi
    {tab==="credits"&&<div className="border rounded-lg divide-y">{data.credits.map(n=><div key={n.id} className="flex flex-wrap gap-2 p-3 items-center text-sm"><div className="flex-1"><b>{n.credit_reference}</b><p className="text-xs text-muted-foreground">{n.credit_date} · Factura {invoiceNames.get(n.invoice_id)??"vinculada"} · {n.note??"Nota comercial"}</p></div><b>{money(n.currency,n.amount)}</b><StatusBadge tone={n.cancelled_at?"muted":"success"}>{n.cancelled_at?"Anulada":"Registrada"}</StatusBadge>{canEdit&&!n.cancelled_at&&<Button size="sm" variant="outline" disabled={dirty||busy} onClick={()=>{clear();setCancel({kind:"CREDIT",row:n});}}>Anular nota</Button>}</div>)}{!data.credits.length&&<p className="p-3 text-sm text-muted-foreground">Sin notas de crédito.</p>}</div>}
    {(rowsCount??0)>20&&<div className="flex items-center justify-end gap-2"><Button size="sm" variant="outline" disabled={page===1||dirty||busy} onClick={()=>setPage(n=>n-1)}>Anterior</Button><span className="text-xs">{page} / {Math.ceil((rowsCount??0)/20)}</span><Button size="sm" variant="outline" disabled={page*20>=(rowsCount??0)||dirty||busy} onClick={()=>setPage(n=>n+1)}>Siguiente</Button></div>}
   </>}
-  {(target||credit||cancel)&&<section className="rounded-lg border p-3 space-y-3" aria-label="Revisión de registro">
+  {canEdit&&(target||credit||cancel)&&<section className="rounded-lg border p-3 space-y-3" aria-label="Revisión de registro">
    <h4 className="font-semibold">{target?(target.kind==="SUPPLIER"?"Pago a proveedor":"Pago de gasto externo"):credit?"Nota de crédito del proveedor":"Anular registro"}</h4>
    {target&&<><p className="text-sm">Pendiente: <b>{money(balanceCurrency,max)}</b> · {target.kind==="SUPPLIER"?target.invoice.invoice_number:target.expense.reference}</p>
     <fieldset disabled={busy||pending} className="grid grid-cols-1 sm:grid-cols-3 gap-2">
@@ -113,7 +114,7 @@ export function SupplierPurchaseAccountPanel({companyId,supplierId,userId,canEdi
    </>}
    {credit&&<fieldset disabled={busy} className="grid gap-2 sm:grid-cols-2"><div className="sm:col-span-2 text-sm">Factura {credit.invoice_number}. No registra retorno de productos ni reintegro: solo el crédito documentado.</div><label className="text-xs">Referencia nota<Input value={reference} onChange={e=>{setReference(e.target.value);setChecked(false);}}/></label><label className="text-xs">Fecha nota<Input type="date" value={date} onChange={e=>{setDate(e.target.value);resetExisting();setChecked(false);}}/></label><label className="text-xs">Importe {credit.currency}<Input type="number" min="0" max={credit.gross-credit.credits} step=".01" value={value} onChange={e=>{setValue(e.target.value);resetExisting();setChecked(false);}}/></label><label className="text-xs">Observación<Input value={note} onChange={e=>setNote(e.target.value)}/></label><label className="flex items-start gap-2 sm:col-span-2 text-sm"><input type="checkbox" checked={checked} onChange={e=>setChecked(e.target.checked)}/> Confirmo la nota de crédito del proveedor.</label></fieldset>}
    {cancel&&<><p className="text-sm">Se anula el registro y se conserva el historial. {cancel.kind==="PAYMENT"&&cancel.row.cash_link_origin==="CREATED"?"Se anula también el gasto creado por el pago, si la jornada lo permite.":cancel.kind==="PAYMENT"&&cancel.row.cash_link_origin==="LINKED"?"No se anula el gasto que ya existía en Caja.":"No hay restitución automática de dinero."}</p><label className="grid gap-1 text-xs">Motivo<Input value={note} onChange={e=>{setNote(e.target.value);setChecked(false);}}/></label><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={checked} onChange={e=>setChecked(e.target.checked)}/> Confirmo que corresponde anular este registro.</label></>}
-   <div className="flex justify-end flex-wrap gap-2">{pending&&<p className="text-xs text-warning">Confirmación pendiente. Reintentá exactamente el mismo pago para no duplicarlo.</p>}<Button variant="outline" disabled={busy||pending} onClick={clear}>Cancelar</Button>{target&&<Button disabled={busy||!canPost} onClick={()=>void postPayment()}>{pending?"Reintentar mismo pago":"Registrar pago confirmado"}</Button>}{credit&&<Button disabled={busy||!checked||!reference.trim()||paymentAlloc===null||paymentAlloc<=0||paymentAlloc>credit.gross-credit.credits} onClick={()=>void postCredit()}>Registrar nota de crédito</Button>}{cancel&&<Button variant="destructive" disabled={busy||!checked||!note.trim()} onClick={()=>void annul()}>Confirmar anulación</Button>}</div>
+   <div className="flex justify-end flex-wrap gap-2">{pending&&<p className="text-xs text-warning">Confirmación pendiente. Reintentá exactamente el mismo pago para no duplicarlo.</p>}<Button variant="outline" disabled={busy||pending} onClick={clear}>Cancelar</Button>{target&&<Button disabled={busy||!canPost} onClick={()=>void postPayment()}>{pending?"Reintentar mismo pago":"Registrar pago confirmado"}</Button>}{credit&&<Button disabled={!canEdit||busy||!checked||!reference.trim()||paymentAlloc===null||paymentAlloc<=0||paymentAlloc>credit.gross-credit.credits} onClick={()=>void postCredit()}>Registrar nota de crédito</Button>}{cancel&&<Button variant="destructive" disabled={!canEdit||busy||!checked||!note.trim()} onClick={()=>void annul()}>Confirmar anulación</Button>}</div>
   </section>}
   {error&&<p role="alert" className="rounded-md border border-destructive/30 p-3 text-sm text-destructive">{error}</p>}{message&&<p role="status" className="rounded-md border p-3 text-sm">{message}</p>}
  </div>;

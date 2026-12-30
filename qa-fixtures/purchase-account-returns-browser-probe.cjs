@@ -12,7 +12,7 @@ const docPdf=()=>{
  const txt="BT /F1 16 Tf 50 760 Td (FACTURA 0001-00000088) Tj 0 -30 Td (FECHA 29/12/2026) Tj 0 -40 Td (QA001 Manguera cristal 4 1200 4800) Tj ET";
  const objects=["<< /Type /Catalog /Pages 2 0 R >>","<< /Type /Pages /Kids [3 0 R] /Count 1 >>","<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>","<< /Length "+txt.length+" >>\nstream\n"+txt+"\nendstream","<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"];let body="%PDF-1.4\n",offsets=[0];objects.forEach((o,i)=>{offsets.push(Buffer.byteLength(body));body+=(i+1)+" 0 obj\n"+o+"\nendobj\n";});const xref=Buffer.byteLength(body);body+="xref\n0 6\n0000000000 65535 f \n"+offsets.slice(1).map(o=>String(o).padStart(10,"0")+" 00000 n \n").join("")+"trailer\n<< /Root 1 0 R /Size 6 >>\nstartxref\n"+xref+"\n%%EOF\n";return Buffer.from(body);
 };
-async function setup(browser,viewport){
+async function setup(browser,viewport,viewer=false,inactive=false){
  const invoice={invoice_id:id(40),invoice_number:"QA-F001",issue_date:"2026-12-29",currency:"ARS",gross:600000,paid:0,credits:0,balance:600000,revision:1};
  const invoice2={...invoice,invoice_id:id(41),invoice_number:"QA-F002",gross:200000,balance:200000};
  const expense={invoice_id:invoice.invoice_id,invoice_number:invoice.invoice_number,expense_key:"qa transporte:flete001",reference:"FLETE001",payee:"QA Transporte",category:"Flete",gross_ars:10000,paid_ars:0,balance_ars:10000,revision:1};
@@ -20,14 +20,15 @@ async function setup(browser,viewport){
  let payments=[],credits=[],returns=[],paymentRequests=[],returnRequests=[],writes=[];
  const ctx=await browser.newContext({viewport,locale:"es-AR",isMobile:viewport.width<500,hasTouch:viewport.width<500,reducedMotion:"reduce"});
  await ctx.addInitScript(s=>{if(!sessionStorage.getItem("qa-payables")){localStorage.setItem("sb-stock-sur-tests-auth-token",JSON.stringify(s));sessionStorage.setItem("qa-payables","1");}},session);
+ if(viewer) await ctx.addInitScript(({key,value})=>sessionStorage.setItem(key,JSON.stringify(value)),{key:"purchase-account-draft:"+company+":"+supplier+":"+uid,value:{version:1,target:{kind:"SUPPLIER",invoice},date:"2026-12-29",value:"50000",reference:"QA-REVOCADO",currency:"ARS",method:"TRANSFERENCIA",rate:"1",checked:true,pending:true}});
  await ctx.route("**/*",async route=>{
  const req=route.request(),u=new URL(req.url());if(u.hostname==="127.0.0.1")return route.continue();if(u.hostname!=="stock-sur-tests.invalid")return route.abort();
  const h={"content-type":"application/json","access-control-allow-origin":"*","access-control-allow-methods":"GET,POST,OPTIONS","access-control-allow-headers":"authorization,apikey,content-type,x-client-info,accept,range,prefer","content-range":"0-0/0"};if(req.method()==="OPTIONS")return route.fulfill({status:204,headers:h,body:""});
  const res=u.pathname.split("/").at(-1),select=u.searchParams.get("select");let a={},value=[];if(u.pathname.includes("/rpc/"))a=req.postDataJSON();if(req.method()!=="GET"&&u.pathname.includes("/rest/v1/"))writes.push(res);
  switch(res){
- case "user_roles":value=[{role:"admin"}];break;case "company_users":value=select==="id"?{id:"member-1"}:[{id:"member-1",company_id:company}];break;
+ case "user_roles":value=[{role:viewer?"user":"admin"}];break;case "company_user_permissions":value=viewer?[{permission_id:"view",effect:"ALLOW"},{permission_id:"account",effect:"ALLOW"}]:[];break;case "permissions":value=[{id:"view",code:"suppliers.view"},{id:"account",code:"suppliers.account.view"}];break;case "company_users":value=select==="id"?{id:"member-1"}:[{id:"member-1",company_id:company}];break;
  case "companies":value=[{id:company,name:"Stock Sur QA",slug:"qa",status:"ACTIVE"}];break;case "company_settings":value={company_id:company,id:1,app_name:"Stock Sur",legal_name:"Stock Sur QA",quick_price_floating_enabled:false};break;case "user":value=user;break;
- case "suppliers":value=[{id:supplier,name:"Proveedor QA",is_active:true}];break;case "supplier_purchase_orders":value=[];break;
+ case "suppliers":value=inactive&&u.searchParams.get("is_active")==="eq.true"?[]:[{id:supplier,name:"Proveedor QA",is_active:!inactive}];break;case "supplier_purchase_orders":value=[];break;
  case "get_supplier_purchase_account":{
  const paid=payments.filter(p=>p.party_kind==="SUPPLIER").reduce((a,p)=>a+p.balance_amount,0),credit=credits.reduce((a,p)=>a+p.amount,0),externalPaid=payments.filter(p=>p.party_kind==="EXTERNAL_EXPENSE").reduce((a,p)=>a+p.balance_amount,0);
  value={summary:[{currency:"ARS",gross:600000,paid,credits:credit,due:600000-paid-credit,credit_balance:0}],invoices:[{...invoice,paid,credits:credit,balance:invoice.gross-paid-credit},invoice2],invoice_count:2,
@@ -57,8 +58,9 @@ async function setup(browser,viewport){
 }
 (async()=>{await new Promise(r=>server.listen(4411,"127.0.0.1",r));const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,headless:true,args:["--no-sandbox","--disable-dev-shm-usage"]});const rows=[];
  try{for(const[name,viewport]of Object.entries({desktop:{width:1440,height:900},mobile:{width:390,height:844}})){
- const f=await setup(browser,viewport),page=await f.ctx.newPage(),errors=[];page.on("pageerror",e=>errors.push(e.message));
+ const f=await setup(browser,viewport,false,name==="mobile"),page=await f.ctx.newPage(),errors=[];page.on("pageerror",e=>errors.push(e.message));
  await page.goto(origin+"/purchase-orders?intake=payables&supplier="+supplier,{waitUntil:"domcontentloaded"});await page.getByRole("button",{name:"Registrar pago",exact:true}).first().click();
+ if(name==="mobile")assert(await page.getByRole("combobox").filter({hasText:"Proveedor QA (inactivo)"}).count()>0);
  await page.getByLabel("Fecha real del pago").fill("2026-12-29");await page.getByLabel("Imputar (ARS)").fill("50000");await page.getByLabel("Medio de pago",{exact:true}).selectOption("EFECTIVO_CAJA");await page.getByLabel("Referencia del pago").fill("QA-PAY001");if(name==="mobile"){await page.getByRole("button",{name:"Buscar facturas pendientes"}).click();await page.getByLabel("Otra factura").selectOption(id(41));await page.getByRole("button",{name:"Agregar",exact:true}).click();await page.getByLabel("Importe",{exact:true}).fill("10000");}await page.getByRole("button",{name:"Buscar gasto ya cargado"}).click();await page.getByLabel(/Gasto real QA ya registrado/).check();await page.getByLabel(/Confirmo que el pago sucedió/).check();
  await page.getByRole("button",{name:"Registrar pago confirmado"}).click();await page.getByText("Respuesta perdida simulada",{exact:true}).waitFor();page.once("dialog",d=>void d.accept());await page.reload({waitUntil:"domcontentloaded"});
  await page.getByText(/Gasto seleccionado: Gasto real QA/).waitFor({timeout:20000});await page.getByRole("button",{name:"Reintentar mismo pago"}).click();await page.getByText(/Pago real y gasto de Caja vinculados/).waitFor();
@@ -73,5 +75,15 @@ async function setup(browser,viewport){
  await page.screenshot({path:path.join(out,name+"-return.png")});
  const report=f.report();assert.equal(report.payments.length,2);assert.equal(report.credits.length,1);assert.equal(report.returns.length,1);assert.equal(report.returnRequests.length,2);assert(!report.writes.some(x=>["stock_movements","cash_expenses","cash_sales","price_list_items"].includes(x)));assert.equal(errors.length,0);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
  rows.push({name,actualFixturePayments:2,creditNotes:1,returnCount:1,duplicateRequestsRecovered:2,errors});await f.ctx.close();
- }console.log(JSON.stringify(rows));fs.writeFileSync(path.join(out,"results.json"),JSON.stringify(rows,null,2));}finally{await browser.close();server.close();}
+ }
+ const readOnly=await setup(browser,{width:1440,height:900},true),page=await readOnly.ctx.newPage();
+ await page.goto(origin+"/purchase-orders?intake=payables&supplier="+supplier,{waitUntil:"domcontentloaded"});
+ await page.getByText("Factura QA-F001",{exact:true}).waitFor();
+ assert.equal(await page.getByRole("button",{name:"Registrar pago confirmado"}).count(),0);
+ assert.equal(await page.getByRole("button",{name:"Reintentar mismo pago"}).count(),0);
+ assert.equal(await page.getByRole("button",{name:"Registrar pago",exact:true}).count(),0);
+ assert.equal(readOnly.report().paymentRequests.length,0);
+ assert(await page.evaluate(({key})=>Boolean(sessionStorage.getItem(key)),{key:"purchase-account-draft:"+company+":"+supplier+":"+uid}));
+ rows.push({viewer:"restored pending write hidden and retained, zero mutations"});await readOnly.ctx.close();
+ console.log(JSON.stringify(rows));fs.writeFileSync(path.join(out,"results.json"),JSON.stringify(rows,null,2));}finally{await browser.close();server.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});
