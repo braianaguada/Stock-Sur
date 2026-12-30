@@ -1,6 +1,6 @@
 import { isPositiveIngress, optionalPurchaseCostFields } from "../purchase-cost";
 import { validateSaleQuantity } from '@/lib/stock-quantity';
-import { useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { isShortCatalogSearch, tablePreferenceScope, useScopedTablePreference } from "@/hooks/useScopedTablePreference";
@@ -8,6 +8,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
 import { clearSessionDraft, useSessionDraft } from "@/hooks/use-session-draft";
 import { invalidateStockQueries } from "@/lib/invalidate";
+import { getErrorMessage } from "@/lib/errors";
 import { queryKeys } from "@/lib/query-keys";
 
 import { normalizedCharacteristicRows } from "@/features/items/characteristics";
@@ -33,6 +34,8 @@ const DEFAULT_STOCK_MOVEMENT_FORM: StockMovementForm = {
 type StockMovementDraft = {
   open: boolean;
   form: StockMovementForm;
+  /** Last confirmed clean state, retained while the editor stays open. */
+  cleanForm?: StockMovementForm;
   itemSearch: string;
   selectedItem: SearchableItem | null;
 };
@@ -115,6 +118,9 @@ export function useStockPage({ movementsEnabled = false, movementsPage = 1, move
   const deferredMovementSearch = useDeferredValue(movementSearch);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [form, setForm] = useState<StockMovementForm>(DEFAULT_STOCK_MOVEMENT_FORM);
+  const [cleanForm, setCleanForm] = useState<StockMovementForm>(DEFAULT_STOCK_MOVEMENT_FORM);
+  const submitLock = useRef(false);
+  const editorGeneration = useRef(0);
   const [itemSearch, setItemSearch] = useState("");
   const deferredItemSearch = useDeferredValue(itemSearch);
   const [selectedItem, setSelectedItem] = useState<SearchableItem | null>(null);
@@ -124,11 +130,16 @@ export function useStockPage({ movementsEnabled = false, movementsPage = 1, move
     [currentCompany?.id, user?.id],
   );
 
+  const activeScope = useRef(draftStorageKey);
+  activeScope.current = draftStorageKey;
+
   useEffect(() => {
+    editorGeneration.current++;
     setMovementSearch("");
     setHydratedDraftKey(null);
     setDialogOpen(false);
     setForm(DEFAULT_STOCK_MOVEMENT_FORM);
+    setCleanForm(DEFAULT_STOCK_MOVEMENT_FORM);
     setItemSearch("");
     setSelectedItem(null);
 
@@ -136,6 +147,8 @@ export function useStockPage({ movementsEnabled = false, movementsPage = 1, move
     if (draft) {
       setDialogOpen(draft.open === true);
       setForm(normalizeMovementForm(draft.form));
+      // A restored unsaved form must not become its own clean baseline.
+      setCleanForm(normalizeMovementForm(draft.cleanForm));
       setItemSearch(draft.itemSearch);
       setSelectedItem(normalizeStockMovementItem(draft.selectedItem));
     }
@@ -144,10 +157,10 @@ export function useStockPage({ movementsEnabled = false, movementsPage = 1, move
 
   const draftValue = useMemo<StockMovementDraft>(() => ({
     open: dialogOpen,
-    form,
+    form, cleanForm,
     itemSearch,
     selectedItem: normalizeStockMovementItem(selectedItem),
-  }), [dialogOpen, form, itemSearch, selectedItem]);
+  }), [dialogOpen, form, cleanForm, itemSearch, selectedItem]);
 
   useSessionDraft({
     enabled: dialogOpen && hydratedDraftKey === draftStorageKey,
@@ -157,17 +170,22 @@ export function useStockPage({ movementsEnabled = false, movementsPage = 1, move
   });
 
   const resetMovementForm = useCallback(() => {
+    editorGeneration.current++;
     setDialogOpen(false);
     setForm(DEFAULT_STOCK_MOVEMENT_FORM);
+    setCleanForm(DEFAULT_STOCK_MOVEMENT_FORM);
     setItemSearch("");
     setSelectedItem(null);
     clearSessionDraft(draftStorageKey);
   }, [draftStorageKey]);
 
   const openCreateMovement = useCallback((item?: SearchableItem) => {
+    editorGeneration.current++;
     clearSessionDraft(draftStorageKey);
     setDialogOpen(true);
-    setForm({ ...DEFAULT_STOCK_MOVEMENT_FORM, item_id: item?.id ?? "" });
+    const next = { ...DEFAULT_STOCK_MOVEMENT_FORM, item_id: item?.id ?? "" };
+    setForm(next);
+    setCleanForm(next);
     setItemSearch("");
     setSelectedItem(normalizeStockMovementItem(item));
   }, [draftStorageKey]);
@@ -251,11 +269,10 @@ export function useStockPage({ movementsEnabled = false, movementsPage = 1, move
 
   const saveMutation = useMutation({
     meta: { uxFlow: "stock.save" },
-    mutationFn: async () => {
+    mutationFn: async ({ form, companyId, userId, selected }: {form: StockMovementForm; companyId: string | null; userId?: string; selected?: SearchableItem; scope: string | null; generation: number}) => {
       if (!form.item_id) throw new Error("Selecciona un item");
-      if (!currentCompany) throw new Error("Selecciona una empresa para registrar stock");
+      if (!companyId) throw new Error("Selecciona una empresa para registrar stock");
 
-      const selected = itemsById.get(form.item_id);
       if (!selected) {
         throw new Error("El item seleccionado ya no esta disponible. Recarga Stock e intenta de nuevo");
       }
@@ -270,31 +287,39 @@ export function useStockPage({ movementsEnabled = false, movementsPage = 1, move
 
       const costFields = optionalPurchaseCostFields(form);
       const { error } = await supabase.from("stock_movements").insert({
-        company_id: currentCompany.id,
+        company_id: companyId,
         item_id: form.item_id,
         type: form.type,
         quantity: signedQuantity,
         reference: form.reference || null,
-        created_by: user?.id ?? undefined,
+        created_by: userId,
         ...costFields,
       });
       if (error) throw error;
     },
-    onSuccess: () => {
-      setForm((currentForm) => ({
-        ...DEFAULT_STOCK_MOVEMENT_FORM,
-        item_id: currentForm.item_id,
-      }));
+    onSuccess: (_data, submitted) => {
+      // Keep the same product for consecutive entries after a confirmed write.
+      // Errors and F5 never reclassify an unsaved draft as clean.
+      if (activeScope.current === submitted.scope && editorGeneration.current === submitted.generation) {
+        const next = { ...DEFAULT_STOCK_MOVEMENT_FORM, item_id: submitted.form.item_id };
+        setForm(next);
+        setCleanForm(next);
+        setItemSearch("");
+      } else if (submitted.scope) {
+        const stored = readStoredDraft(submitted.scope);
+        if (stored && JSON.stringify(normalizeMovementForm(stored.form)) === JSON.stringify(submitted.form)) clearSessionDraft(submitted.scope);
+      }
       toast({ title: "Movimiento registrado" });
       void invalidateStockQueries(queryClient);
     },
     onError: (error: unknown) => {
       toast({
         title: "Error",
-        description: error instanceof Error ? error.message : "Error desconocido",
+        description: getErrorMessage(error, "No se pudo registrar el movimiento."),
         variant: "destructive",
       });
     },
+    onSettled: () => { submitLock.current = false; },
   });
 
   const handleFormChange = useCallback((nextForm: StockMovementForm) => {
@@ -322,7 +347,7 @@ export function useStockPage({ movementsEnabled = false, movementsPage = 1, move
   return {
     currentCompany,
     dialogOpen,
-    form,
+    form, cleanForm,
     itemSearch,
     availableItems,
     stockByItemId,
@@ -351,7 +376,9 @@ export function useStockPage({ movementsEnabled = false, movementsPage = 1, move
     handleItemSearchChange,
     handleSelectedItemChange,
     submitMovement: () => {
-      if (!saveMutation.isPending) saveMutation.mutate();
+      if (saveMutation.isPending || submitLock.current) return;
+      submitLock.current = true;
+      saveMutation.mutate({ form: {...form}, companyId: currentCompany?.id ?? null, userId: user?.id, selected: itemsById.get(form.item_id), scope: draftStorageKey, generation: editorGeneration.current });
     },
   };
 }
