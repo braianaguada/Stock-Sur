@@ -1,0 +1,10 @@
+# Contrato de consultas y auditoría funcional
+
+`node scripts/check-schema-contract.mjs` compara cadenas PostgREST de TypeScript contra columnas y firmas obtenidas de staging (metadatos, no filas). El snapshot fue tomado de staging aeea20fd. No incluye claves, URLs privadas ni datos de negocio. Después de cambiar el esquema, regenerar ambos snapshots con una consulta de metadatos de solo lectura:
+- columnas: `select table_name,column_name from information_schema.columns where table_schema='public' order by table_name,column_name;`
+- funciones: `select proname,pg_get_function_identity_arguments(p.oid) signature,proargnames,pronargdefaults,pronargs,has_function_privilege('authenticated',p.oid,'EXECUTE') auth_exec from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' order by proname,signature;`
+Guardar ambos resultados JSON (forma `{rows:[...]}`) y ejecutar `node scripts/check-schema-contract.mjs --columns columnas.json --functions funciones.json --refresh-snapshot`.
+Sin snapshots, los tipos generados actúan como cobertura parcial; los campos no cubiertos no se confunden con fallos reales. El guard valida nombres literales y argumentos de objetos; no resuelve todos los generadores dinámicos, tipos complejos de aliases ni contratos de datos.
+
+En el código base aeea20fd (con fix de Stock local) se escanearon 242 cadenas, 1879 referencias y 123 llamadas RPC. El esquema real sólo detectó dos errores en `price_list_items.id` de Documentos/Conversión; #514 ya los corrige. `service_job_service_technicians.id` y `supplier_catalog_versions.created_at` existen realmente.
+`qa-fixtures/functional-staging-rollback.sql` fue ejecutado únicamente contra el proyecto staging confirmado, con BEGIN/ROLLBACK, 15/15 verificaciones PASS: catálogo v2/stock/movimientos/precios y recálculo/valoración/compras/proveedores/caja/totales/clientes/CC/agenda/inicio/análisis y aislamiento de rol/empresa. Datos siempre aleatorios y ficticios. No debe ejecutarse en producción. No cubre todos los flujos ni sesión real browser; para pruebas de UI usar el navegador sintético.

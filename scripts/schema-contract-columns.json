@@ -1,0 +1,3460 @@
+{
+  "rows": [
+    {
+      "table_name": "billing_document_lines",
+      "column_name": "billing_document_id"
+    },
+    {
+      "table_name": "billing_document_lines",
+      "column_name": "created_at"
+    },
+    {
+      "table_name": "billing_document_lines",
+      "column_name": "created_by"
+    },
+    {
+      "table_name": "billing_document_lines",
+      "column_name": "description"
+    },
+    {
+      "table_name": "billing_document_lines",
+      "column_name": "discount_pct"
+    },
+    {
+      "table_name": "billing_document_lines",
+      "column_name": "discount_total"
+    },
+    {
+      "table_name": "billing_document_lines",
+      "column_name": "id"
+    },
+    {
+      "table_name": "billing_document_lines",
+      "column_name": "item_id"
+    },
+    {
+      "table_name": "billing_document_lines",
+      "column_name": "line_order"
+    },
+    {
+      "table_name": "billing_document_lines",
+      "column_name": "net_amount"
+    },
+    {
+      "table_name": "billing_document_lines",
+      "column_name": "quantity"
+    },
+    {
+      "table_name": "billing_document_lines",
+      "column_name": "sku_snapshot"
+    },
+    {
+      "table_name": "billing_document_lines",
+      "column_name": "source_document_line_id"
+    },
+    {
+      "table_name": "billing_document_lines",
+      "column_name": "total"
+    },
+    {
+      "table_name": "billing_document_lines",
+      "column_name": "unit"
+    },
+    {
+      "table_name": "billing_document_lines",
+      "column_name": "unit_price"
+    },
+    {
+      "table_name": "billing_document_lines",
+      "column_name": "updated_at"
+    },
+    {
+      "table_name": "billing_document_lines",
+      "column_name": "vat_amount"
+    },
+    {
+      "table_name": "billing_document_lines",
+      "column_name": "vat_rate"
+    },
+    {
+      "table_name": "billing_documents",
+      "column_name": "authorized_at"
+    },
+    {
+      "table_name": "billing_documents",
+      "column_name": "authorized_by"
+    },
+    {
+      "table_name": "billing_documents",
+      "column_name": "cae"
+    },
+    {
+      "table_name": "billing_documents",
+      "column_name": "cae_expires_at"
+    },
+    {
+      "table_name": "billing_documents",
+      "column_name": "company_id"
+    },
+    {
+      "table_name": "billing_documents",
+      "column_name": "created_at"
+    },
+    {
+      "table_name": "billing_documents",
+      "column_name": "created_by"
+    },
+    {
+      "table_name": "billing_documents",
+      "column_name": "currency"
+    },
+    {
+      "table_name": "billing_documents",
+      "column_name": "currency_rate"
+    },
+    {
+      "table_name": "billing_documents",
+      "column_name": "discount_total"
+    },
+    {
+      "table_name": "billing_documents",
+      "column_name": "document_kind"
+    },
+    {
+      "table_name": "billing_documents",
+      "column_name": "environment"
+    },
+    {
+      "table_name": "billing_documents",
+      "column_name": "error_message"
+    },
+    {
+      "table_name": "billing_documents",
+      "column_name": "fiscal_status"
+    },
+    {
+      "table_name": "billing_documents",
+      "column_name": "id"
+    },
+    {
+      "table_name": "billing_documents",
+      "column_name": "invoice_type"
+    },
+    {
+      "table_name": "billing_documents",
+      "column_name": "issuer_name"
+    },
+    {
+      "table_name": "billing_documents",
+      "column_name": "issuer_tax_condition"
+    },
+    {
+      "table_name": "billing_documents",
+      "column_name": "issuer_tax_id"
+    },
+    {
+      "table_name": "billing_documents",
+      "column_name": "point_of_sale"
+    },
+    {
+      "table_name": "billing_documents",
+      "column_name": "provider"
+    },
+    {
+      "table_name": "billing_documents",
+      "column_name": "provider_errors"
+    },
+    {
+      "table_name": "billing_documents",
+      "column_name": "provider_observations"
+    },
+    {
+      "table_name": "billing_documents",
+      "column_name": "provider_request"
+    },
+    {
+      "table_name": "billing_documents",
+      "column_name": "provider_response"
+    },
+    {
+      "table_name": "billing_documents",
+      "column_name": "receiver_doc_number"
+    },
+    {
+      "table_name": "billing_documents",
+      "column_name": "receiver_doc_type"
+    },
+    {
+      "table_name": "billing_documents",
+      "column_name": "receiver_fiscal_snapshot"
+    },
+    {
+      "table_name": "billing_documents",
+      "column_name": "receiver_name"
+    },
+    {
+      "table_name": "billing_documents",
+      "column_name": "receiver_tax_condition"
+    },
+    {
+      "table_name": "billing_documents",
+      "column_name": "related_billing_document_id"
+    },
+    {
+      "table_name": "billing_documents",
+      "column_name": "source_id"
+    },
+    {
+      "table_name": "billing_documents",
+      "column_name": "source_remito_id"
+    },
+    {
+      "table_name": "billing_documents",
+      "column_name": "source_type"
+    },
+    {
+      "table_name": "billing_documents",
+      "column_name": "subtotal"
+    },
+    {
+      "table_name": "billing_documents",
+      "column_name": "tax_total"
+    },
+    {
+      "table_name": "billing_documents",
+      "column_name": "total"
+    },
+    {
+      "table_name": "billing_documents",
+      "column_name": "updated_at"
+    },
+    {
+      "table_name": "billing_documents",
+      "column_name": "voucher_date"
+    },
+    {
+      "table_name": "billing_documents",
+      "column_name": "voucher_full_number"
+    },
+    {
+      "table_name": "billing_documents",
+      "column_name": "voucher_number"
+    },
+    {
+      "table_name": "billing_points_of_sale",
+      "column_name": "billing_settings_id"
+    },
+    {
+      "table_name": "billing_points_of_sale",
+      "column_name": "company_id"
+    },
+    {
+      "table_name": "billing_points_of_sale",
+      "column_name": "created_at"
+    },
+    {
+      "table_name": "billing_points_of_sale",
+      "column_name": "created_by"
+    },
+    {
+      "table_name": "billing_points_of_sale",
+      "column_name": "description"
+    },
+    {
+      "table_name": "billing_points_of_sale",
+      "column_name": "id"
+    },
+    {
+      "table_name": "billing_points_of_sale",
+      "column_name": "is_enabled"
+    },
+    {
+      "table_name": "billing_points_of_sale",
+      "column_name": "point_of_sale"
+    },
+    {
+      "table_name": "billing_points_of_sale",
+      "column_name": "updated_at"
+    },
+    {
+      "table_name": "billing_settings",
+      "column_name": "company_id"
+    },
+    {
+      "table_name": "billing_settings",
+      "column_name": "created_at"
+    },
+    {
+      "table_name": "billing_settings",
+      "column_name": "created_by"
+    },
+    {
+      "table_name": "billing_settings",
+      "column_name": "credentials_status"
+    },
+    {
+      "table_name": "billing_settings",
+      "column_name": "default_concept"
+    },
+    {
+      "table_name": "billing_settings",
+      "column_name": "default_currency"
+    },
+    {
+      "table_name": "billing_settings",
+      "column_name": "environment"
+    },
+    {
+      "table_name": "billing_settings",
+      "column_name": "id"
+    },
+    {
+      "table_name": "billing_settings",
+      "column_name": "is_enabled"
+    },
+    {
+      "table_name": "billing_settings",
+      "column_name": "issuer_name"
+    },
+    {
+      "table_name": "billing_settings",
+      "column_name": "issuer_tax_condition"
+    },
+    {
+      "table_name": "billing_settings",
+      "column_name": "issuer_tax_id"
+    },
+    {
+      "table_name": "billing_settings",
+      "column_name": "notes"
+    },
+    {
+      "table_name": "billing_settings",
+      "column_name": "provider"
+    },
+    {
+      "table_name": "billing_settings",
+      "column_name": "updated_at"
+    },
+    {
+      "table_name": "cash_adjustments",
+      "column_name": "adjustment_kind"
+    },
+    {
+      "table_name": "cash_adjustments",
+      "column_name": "amount_total"
+    },
+    {
+      "table_name": "cash_adjustments",
+      "column_name": "business_date"
+    },
+    {
+      "table_name": "cash_adjustments",
+      "column_name": "cancelled_at"
+    },
+    {
+      "table_name": "cash_adjustments",
+      "column_name": "cancelled_by"
+    },
+    {
+      "table_name": "cash_adjustments",
+      "column_name": "closure_id"
+    },
+    {
+      "table_name": "cash_adjustments",
+      "column_name": "company_id"
+    },
+    {
+      "table_name": "cash_adjustments",
+      "column_name": "created_at"
+    },
+    {
+      "table_name": "cash_adjustments",
+      "column_name": "created_by"
+    },
+    {
+      "table_name": "cash_adjustments",
+      "column_name": "customer_id"
+    },
+    {
+      "table_name": "cash_adjustments",
+      "column_name": "customer_name_snapshot"
+    },
+    {
+      "table_name": "cash_adjustments",
+      "column_name": "document_id"
+    },
+    {
+      "table_name": "cash_adjustments",
+      "column_name": "id"
+    },
+    {
+      "table_name": "cash_adjustments",
+      "column_name": "notes"
+    },
+    {
+      "table_name": "cash_adjustments",
+      "column_name": "occurred_at"
+    },
+    {
+      "table_name": "cash_adjustments",
+      "column_name": "payment_method"
+    },
+    {
+      "table_name": "cash_adjustments",
+      "column_name": "refund_origin_cash_sale_id"
+    },
+    {
+      "table_name": "cash_adjustments",
+      "column_name": "signed_amount"
+    },
+    {
+      "table_name": "cash_adjustments",
+      "column_name": "updated_at"
+    },
+    {
+      "table_name": "cash_closures",
+      "column_name": "business_date"
+    },
+    {
+      "table_name": "cash_closures",
+      "column_name": "cash_difference"
+    },
+    {
+      "table_name": "cash_closures",
+      "column_name": "closed_at"
+    },
+    {
+      "table_name": "cash_closures",
+      "column_name": "company_id"
+    },
+    {
+      "table_name": "cash_closures",
+      "column_name": "counted_cash_total"
+    },
+    {
+      "table_name": "cash_closures",
+      "column_name": "counted_point_total"
+    },
+    {
+      "table_name": "cash_closures",
+      "column_name": "counted_transfer_total"
+    },
+    {
+      "table_name": "cash_closures",
+      "column_name": "created_at"
+    },
+    {
+      "table_name": "cash_closures",
+      "column_name": "created_by"
+    },
+    {
+      "table_name": "cash_closures",
+      "column_name": "expected_account_expenses_total"
+    },
+    {
+      "table_name": "cash_closures",
+      "column_name": "expected_account_sales_total"
+    },
+    {
+      "table_name": "cash_closures",
+      "column_name": "expected_cash_expenses_total"
+    },
+    {
+      "table_name": "cash_closures",
+      "column_name": "expected_cash_facturable_total"
+    },
+    {
+      "table_name": "cash_closures",
+      "column_name": "expected_cash_remito_total"
+    },
+    {
+      "table_name": "cash_closures",
+      "column_name": "expected_cash_sales_total"
+    },
+    {
+      "table_name": "cash_closures",
+      "column_name": "expected_cash_to_render"
+    },
+    {
+      "table_name": "cash_closures",
+      "column_name": "expected_non_cash_total"
+    },
+    {
+      "table_name": "cash_closures",
+      "column_name": "expected_point_sales_total"
+    },
+    {
+      "table_name": "cash_closures",
+      "column_name": "expected_sales_total"
+    },
+    {
+      "table_name": "cash_closures",
+      "column_name": "expected_services_remito_total"
+    },
+    {
+      "table_name": "cash_closures",
+      "column_name": "expected_transfer_sales_total"
+    },
+    {
+      "table_name": "cash_closures",
+      "column_name": "id"
+    },
+    {
+      "table_name": "cash_closures",
+      "column_name": "notes"
+    },
+    {
+      "table_name": "cash_closures",
+      "column_name": "point_difference"
+    },
+    {
+      "table_name": "cash_closures",
+      "column_name": "responsible_id"
+    },
+    {
+      "table_name": "cash_closures",
+      "column_name": "status"
+    },
+    {
+      "table_name": "cash_closures",
+      "column_name": "transfer_difference"
+    },
+    {
+      "table_name": "cash_closures",
+      "column_name": "updated_at"
+    },
+    {
+      "table_name": "cash_expenses",
+      "column_name": "amount_total"
+    },
+    {
+      "table_name": "cash_expenses",
+      "column_name": "business_date"
+    },
+    {
+      "table_name": "cash_expenses",
+      "column_name": "cancelled_at"
+    },
+    {
+      "table_name": "cash_expenses",
+      "column_name": "cancelled_by"
+    },
+    {
+      "table_name": "cash_expenses",
+      "column_name": "category"
+    },
+    {
+      "table_name": "cash_expenses",
+      "column_name": "closure_id"
+    },
+    {
+      "table_name": "cash_expenses",
+      "column_name": "company_id"
+    },
+    {
+      "table_name": "cash_expenses",
+      "column_name": "created_at"
+    },
+    {
+      "table_name": "cash_expenses",
+      "column_name": "created_by"
+    },
+    {
+      "table_name": "cash_expenses",
+      "column_name": "description"
+    },
+    {
+      "table_name": "cash_expenses",
+      "column_name": "expense_kind"
+    },
+    {
+      "table_name": "cash_expenses",
+      "column_name": "has_receipt"
+    },
+    {
+      "table_name": "cash_expenses",
+      "column_name": "id"
+    },
+    {
+      "table_name": "cash_expenses",
+      "column_name": "notes"
+    },
+    {
+      "table_name": "cash_expenses",
+      "column_name": "receipt_reference"
+    },
+    {
+      "table_name": "cash_expenses",
+      "column_name": "spent_at"
+    },
+    {
+      "table_name": "cash_expenses",
+      "column_name": "updated_at"
+    },
+    {
+      "table_name": "cash_sales",
+      "column_name": "amount_total"
+    },
+    {
+      "table_name": "cash_sales",
+      "column_name": "business_date"
+    },
+    {
+      "table_name": "cash_sales",
+      "column_name": "cancelled_at"
+    },
+    {
+      "table_name": "cash_sales",
+      "column_name": "cancelled_by"
+    },
+    {
+      "table_name": "cash_sales",
+      "column_name": "closure_id"
+    },
+    {
+      "table_name": "cash_sales",
+      "column_name": "company_id"
+    },
+    {
+      "table_name": "cash_sales",
+      "column_name": "created_at"
+    },
+    {
+      "table_name": "cash_sales",
+      "column_name": "created_by"
+    },
+    {
+      "table_name": "cash_sales",
+      "column_name": "customer_id"
+    },
+    {
+      "table_name": "cash_sales",
+      "column_name": "customer_name_snapshot"
+    },
+    {
+      "table_name": "cash_sales",
+      "column_name": "document_id"
+    },
+    {
+      "table_name": "cash_sales",
+      "column_name": "id"
+    },
+    {
+      "table_name": "cash_sales",
+      "column_name": "notes"
+    },
+    {
+      "table_name": "cash_sales",
+      "column_name": "payment_method"
+    },
+    {
+      "table_name": "cash_sales",
+      "column_name": "receipt_kind"
+    },
+    {
+      "table_name": "cash_sales",
+      "column_name": "receipt_reference"
+    },
+    {
+      "table_name": "cash_sales",
+      "column_name": "sold_at"
+    },
+    {
+      "table_name": "cash_sales",
+      "column_name": "status"
+    },
+    {
+      "table_name": "cash_sales",
+      "column_name": "updated_at"
+    },
+    {
+      "table_name": "companies",
+      "column_name": "created_at"
+    },
+    {
+      "table_name": "companies",
+      "column_name": "created_by"
+    },
+    {
+      "table_name": "companies",
+      "column_name": "id"
+    },
+    {
+      "table_name": "companies",
+      "column_name": "name"
+    },
+    {
+      "table_name": "companies",
+      "column_name": "slug"
+    },
+    {
+      "table_name": "companies",
+      "column_name": "status"
+    },
+    {
+      "table_name": "companies",
+      "column_name": "updated_at"
+    },
+    {
+      "table_name": "company_settings",
+      "column_name": "accent_color"
+    },
+    {
+      "table_name": "company_settings",
+      "column_name": "address"
+    },
+    {
+      "table_name": "company_settings",
+      "column_name": "allow_issue_remitos_without_stock"
+    },
+    {
+      "table_name": "company_settings",
+      "column_name": "app_name"
+    },
+    {
+      "table_name": "company_settings",
+      "column_name": "auto_close_cash_enabled"
+    },
+    {
+      "table_name": "company_settings",
+      "column_name": "auto_close_cash_time"
+    },
+    {
+      "table_name": "company_settings",
+      "column_name": "company_id"
+    },
+    {
+      "table_name": "company_settings",
+      "column_name": "created_at"
+    },
+    {
+      "table_name": "company_settings",
+      "column_name": "default_point_of_sale"
+    },
+    {
+      "table_name": "company_settings",
+      "column_name": "document_footer"
+    },
+    {
+      "table_name": "company_settings",
+      "column_name": "document_tagline"
+    },
+    {
+      "table_name": "company_settings",
+      "column_name": "email"
+    },
+    {
+      "table_name": "company_settings",
+      "column_name": "id"
+    },
+    {
+      "table_name": "company_settings",
+      "column_name": "legal_name"
+    },
+    {
+      "table_name": "company_settings",
+      "column_name": "logo_url"
+    },
+    {
+      "table_name": "company_settings",
+      "column_name": "phone"
+    },
+    {
+      "table_name": "company_settings",
+      "column_name": "price_rounding_enabled"
+    },
+    {
+      "table_name": "company_settings",
+      "column_name": "price_rounding_increment"
+    },
+    {
+      "table_name": "company_settings",
+      "column_name": "primary_color"
+    },
+    {
+      "table_name": "company_settings",
+      "column_name": "quick_price_floating_enabled"
+    },
+    {
+      "table_name": "company_settings",
+      "column_name": "secondary_color"
+    },
+    {
+      "table_name": "company_settings",
+      "column_name": "service_default_closing_text"
+    },
+    {
+      "table_name": "company_settings",
+      "column_name": "service_default_delivery_location"
+    },
+    {
+      "table_name": "company_settings",
+      "column_name": "service_default_delivery_time"
+    },
+    {
+      "table_name": "company_settings",
+      "column_name": "service_default_intro_text"
+    },
+    {
+      "table_name": "company_settings",
+      "column_name": "service_default_payment_terms"
+    },
+    {
+      "table_name": "company_settings",
+      "column_name": "service_default_valid_days"
+    },
+    {
+      "table_name": "company_settings",
+      "column_name": "tax_id"
+    },
+    {
+      "table_name": "company_settings",
+      "column_name": "updated_at"
+    },
+    {
+      "table_name": "company_settings",
+      "column_name": "whatsapp"
+    },
+    {
+      "table_name": "company_user_permissions",
+      "column_name": "company_user_id"
+    },
+    {
+      "table_name": "company_user_permissions",
+      "column_name": "created_at"
+    },
+    {
+      "table_name": "company_user_permissions",
+      "column_name": "effect"
+    },
+    {
+      "table_name": "company_user_permissions",
+      "column_name": "id"
+    },
+    {
+      "table_name": "company_user_permissions",
+      "column_name": "permission_id"
+    },
+    {
+      "table_name": "company_user_roles",
+      "column_name": "company_user_id"
+    },
+    {
+      "table_name": "company_user_roles",
+      "column_name": "created_at"
+    },
+    {
+      "table_name": "company_user_roles",
+      "column_name": "role_id"
+    },
+    {
+      "table_name": "company_users",
+      "column_name": "company_id"
+    },
+    {
+      "table_name": "company_users",
+      "column_name": "created_at"
+    },
+    {
+      "table_name": "company_users",
+      "column_name": "created_by"
+    },
+    {
+      "table_name": "company_users",
+      "column_name": "id"
+    },
+    {
+      "table_name": "company_users",
+      "column_name": "status"
+    },
+    {
+      "table_name": "company_users",
+      "column_name": "updated_at"
+    },
+    {
+      "table_name": "company_users",
+      "column_name": "user_id"
+    },
+    {
+      "table_name": "customer_account_summary",
+      "column_name": "balance"
+    },
+    {
+      "table_name": "customer_account_summary",
+      "column_name": "company_id"
+    },
+    {
+      "table_name": "customer_account_summary",
+      "column_name": "customer_id"
+    },
+    {
+      "table_name": "customer_account_summary",
+      "column_name": "last_amount"
+    },
+    {
+      "table_name": "customer_account_summary",
+      "column_name": "last_entry_type"
+    },
+    {
+      "table_name": "customer_account_summary",
+      "column_name": "last_movement_at"
+    },
+    {
+      "table_name": "customer_account_summary",
+      "column_name": "last_origin_id"
+    },
+    {
+      "table_name": "customer_account_summary",
+      "column_name": "last_origin_type"
+    },
+    {
+      "table_name": "customer_account_summary",
+      "column_name": "movements_count"
+    },
+    {
+      "table_name": "customers",
+      "column_name": "account_due_days"
+    },
+    {
+      "table_name": "customers",
+      "column_name": "archived_at"
+    },
+    {
+      "table_name": "customers",
+      "column_name": "archived_by"
+    },
+    {
+      "table_name": "customers",
+      "column_name": "company_id"
+    },
+    {
+      "table_name": "customers",
+      "column_name": "created_at"
+    },
+    {
+      "table_name": "customers",
+      "column_name": "created_by"
+    },
+    {
+      "table_name": "customers",
+      "column_name": "cuit"
+    },
+    {
+      "table_name": "customers",
+      "column_name": "email"
+    },
+    {
+      "table_name": "customers",
+      "column_name": "id"
+    },
+    {
+      "table_name": "customers",
+      "column_name": "is_occasional"
+    },
+    {
+      "table_name": "customers",
+      "column_name": "name"
+    },
+    {
+      "table_name": "customers",
+      "column_name": "phone"
+    },
+    {
+      "table_name": "document_events",
+      "column_name": "created_at"
+    },
+    {
+      "table_name": "document_events",
+      "column_name": "created_by"
+    },
+    {
+      "table_name": "document_events",
+      "column_name": "document_id"
+    },
+    {
+      "table_name": "document_events",
+      "column_name": "event_type"
+    },
+    {
+      "table_name": "document_events",
+      "column_name": "id"
+    },
+    {
+      "table_name": "document_events",
+      "column_name": "payload"
+    },
+    {
+      "table_name": "document_lines",
+      "column_name": "base_cost_snapshot"
+    },
+    {
+      "table_name": "document_lines",
+      "column_name": "created_at"
+    },
+    {
+      "table_name": "document_lines",
+      "column_name": "created_by"
+    },
+    {
+      "table_name": "document_lines",
+      "column_name": "description"
+    },
+    {
+      "table_name": "document_lines",
+      "column_name": "discount_pct"
+    },
+    {
+      "table_name": "document_lines",
+      "column_name": "document_id"
+    },
+    {
+      "table_name": "document_lines",
+      "column_name": "id"
+    },
+    {
+      "table_name": "document_lines",
+      "column_name": "item_id"
+    },
+    {
+      "table_name": "document_lines",
+      "column_name": "line_order"
+    },
+    {
+      "table_name": "document_lines",
+      "column_name": "line_total"
+    },
+    {
+      "table_name": "document_lines",
+      "column_name": "list_flete_pct_snapshot"
+    },
+    {
+      "table_name": "document_lines",
+      "column_name": "list_impuesto_pct_snapshot"
+    },
+    {
+      "table_name": "document_lines",
+      "column_name": "list_utilidad_pct_snapshot"
+    },
+    {
+      "table_name": "document_lines",
+      "column_name": "manual_margin_pct"
+    },
+    {
+      "table_name": "document_lines",
+      "column_name": "origin_line_id"
+    },
+    {
+      "table_name": "document_lines",
+      "column_name": "price_overridden_at"
+    },
+    {
+      "table_name": "document_lines",
+      "column_name": "price_overridden_by"
+    },
+    {
+      "table_name": "document_lines",
+      "column_name": "pricing_mode"
+    },
+    {
+      "table_name": "document_lines",
+      "column_name": "quantity"
+    },
+    {
+      "table_name": "document_lines",
+      "column_name": "sku_snapshot"
+    },
+    {
+      "table_name": "document_lines",
+      "column_name": "suggested_unit_price"
+    },
+    {
+      "table_name": "document_lines",
+      "column_name": "tax_pct"
+    },
+    {
+      "table_name": "document_lines",
+      "column_name": "unit"
+    },
+    {
+      "table_name": "document_lines",
+      "column_name": "unit_price"
+    },
+    {
+      "table_name": "document_lines",
+      "column_name": "updated_at"
+    },
+    {
+      "table_name": "document_share_links",
+      "column_name": "company_id"
+    },
+    {
+      "table_name": "document_share_links",
+      "column_name": "created_at"
+    },
+    {
+      "table_name": "document_share_links",
+      "column_name": "created_by"
+    },
+    {
+      "table_name": "document_share_links",
+      "column_name": "document_id"
+    },
+    {
+      "table_name": "document_share_links",
+      "column_name": "enabled"
+    },
+    {
+      "table_name": "document_share_links",
+      "column_name": "expires_at"
+    },
+    {
+      "table_name": "document_share_links",
+      "column_name": "id"
+    },
+    {
+      "table_name": "document_share_links",
+      "column_name": "last_accessed_at"
+    },
+    {
+      "table_name": "document_share_links",
+      "column_name": "token"
+    },
+    {
+      "table_name": "documents",
+      "column_name": "company_id"
+    },
+    {
+      "table_name": "documents",
+      "column_name": "created_at"
+    },
+    {
+      "table_name": "documents",
+      "column_name": "created_by"
+    },
+    {
+      "table_name": "documents",
+      "column_name": "customer_id"
+    },
+    {
+      "table_name": "documents",
+      "column_name": "customer_kind"
+    },
+    {
+      "table_name": "documents",
+      "column_name": "customer_name"
+    },
+    {
+      "table_name": "documents",
+      "column_name": "customer_tax_condition"
+    },
+    {
+      "table_name": "documents",
+      "column_name": "customer_tax_id"
+    },
+    {
+      "table_name": "documents",
+      "column_name": "delivery_address"
+    },
+    {
+      "table_name": "documents",
+      "column_name": "discount_total"
+    },
+    {
+      "table_name": "documents",
+      "column_name": "doc_type"
+    },
+    {
+      "table_name": "documents",
+      "column_name": "document_number"
+    },
+    {
+      "table_name": "documents",
+      "column_name": "external_invoice_date"
+    },
+    {
+      "table_name": "documents",
+      "column_name": "external_invoice_number"
+    },
+    {
+      "table_name": "documents",
+      "column_name": "external_invoice_status"
+    },
+    {
+      "table_name": "documents",
+      "column_name": "external_invoice_updated_at"
+    },
+    {
+      "table_name": "documents",
+      "column_name": "external_invoice_updated_by"
+    },
+    {
+      "table_name": "documents",
+      "column_name": "id"
+    },
+    {
+      "table_name": "documents",
+      "column_name": "internal_remito_type"
+    },
+    {
+      "table_name": "documents",
+      "column_name": "issue_date"
+    },
+    {
+      "table_name": "documents",
+      "column_name": "issued_at"
+    },
+    {
+      "table_name": "documents",
+      "column_name": "notes"
+    },
+    {
+      "table_name": "documents",
+      "column_name": "origin_document_id"
+    },
+    {
+      "table_name": "documents",
+      "column_name": "payment_terms"
+    },
+    {
+      "table_name": "documents",
+      "column_name": "point_of_sale"
+    },
+    {
+      "table_name": "documents",
+      "column_name": "price_list_id"
+    },
+    {
+      "table_name": "documents",
+      "column_name": "salesperson"
+    },
+    {
+      "table_name": "documents",
+      "column_name": "service_id"
+    },
+    {
+      "table_name": "documents",
+      "column_name": "source_document_id"
+    },
+    {
+      "table_name": "documents",
+      "column_name": "source_document_number_snapshot"
+    },
+    {
+      "table_name": "documents",
+      "column_name": "source_document_type"
+    },
+    {
+      "table_name": "documents",
+      "column_name": "status"
+    },
+    {
+      "table_name": "documents",
+      "column_name": "subtotal"
+    },
+    {
+      "table_name": "documents",
+      "column_name": "tax_total"
+    },
+    {
+      "table_name": "documents",
+      "column_name": "technician_id"
+    },
+    {
+      "table_name": "documents",
+      "column_name": "total"
+    },
+    {
+      "table_name": "documents",
+      "column_name": "updated_at"
+    },
+    {
+      "table_name": "documents",
+      "column_name": "valid_until"
+    },
+    {
+      "table_name": "item_aliases",
+      "column_name": "alias"
+    },
+    {
+      "table_name": "item_aliases",
+      "column_name": "company_id"
+    },
+    {
+      "table_name": "item_aliases",
+      "column_name": "created_at"
+    },
+    {
+      "table_name": "item_aliases",
+      "column_name": "created_by"
+    },
+    {
+      "table_name": "item_aliases",
+      "column_name": "id"
+    },
+    {
+      "table_name": "item_aliases",
+      "column_name": "is_supplier_code"
+    },
+    {
+      "table_name": "item_aliases",
+      "column_name": "item_id"
+    },
+    {
+      "table_name": "item_aliases",
+      "column_name": "search_text"
+    },
+    {
+      "table_name": "item_aliases",
+      "column_name": "supplier_id"
+    },
+    {
+      "table_name": "item_pricing_base",
+      "column_name": "base_cost"
+    },
+    {
+      "table_name": "item_pricing_base",
+      "column_name": "company_id"
+    },
+    {
+      "table_name": "item_pricing_base",
+      "column_name": "item_id"
+    },
+    {
+      "table_name": "item_pricing_base",
+      "column_name": "updated_at"
+    },
+    {
+      "table_name": "item_pricing_base",
+      "column_name": "updated_by"
+    },
+    {
+      "table_name": "item_pricing_base_history",
+      "column_name": "changed_at"
+    },
+    {
+      "table_name": "item_pricing_base_history",
+      "column_name": "changed_by"
+    },
+    {
+      "table_name": "item_pricing_base_history",
+      "column_name": "company_id"
+    },
+    {
+      "table_name": "item_pricing_base_history",
+      "column_name": "id"
+    },
+    {
+      "table_name": "item_pricing_base_history",
+      "column_name": "item_id"
+    },
+    {
+      "table_name": "item_pricing_base_history",
+      "column_name": "new_base_cost"
+    },
+    {
+      "table_name": "item_pricing_base_history",
+      "column_name": "previous_base_cost"
+    },
+    {
+      "table_name": "items",
+      "column_name": "attributes"
+    },
+    {
+      "table_name": "items",
+      "column_name": "brand"
+    },
+    {
+      "table_name": "items",
+      "column_name": "category"
+    },
+    {
+      "table_name": "items",
+      "column_name": "characteristics_v2"
+    },
+    {
+      "table_name": "items",
+      "column_name": "company_id"
+    },
+    {
+      "table_name": "items",
+      "column_name": "created_at"
+    },
+    {
+      "table_name": "items",
+      "column_name": "created_by"
+    },
+    {
+      "table_name": "items",
+      "column_name": "demand_monthly_estimate"
+    },
+    {
+      "table_name": "items",
+      "column_name": "demand_profile"
+    },
+    {
+      "table_name": "items",
+      "column_name": "description"
+    },
+    {
+      "table_name": "items",
+      "column_name": "dimension_unit"
+    },
+    {
+      "table_name": "items",
+      "column_name": "height"
+    },
+    {
+      "table_name": "items",
+      "column_name": "id"
+    },
+    {
+      "table_name": "items",
+      "column_name": "is_active"
+    },
+    {
+      "table_name": "items",
+      "column_name": "legacy_name_before_normalization"
+    },
+    {
+      "table_name": "items",
+      "column_name": "length"
+    },
+    {
+      "table_name": "items",
+      "column_name": "model"
+    },
+    {
+      "table_name": "items",
+      "column_name": "name"
+    },
+    {
+      "table_name": "items",
+      "column_name": "search_text"
+    },
+    {
+      "table_name": "items",
+      "column_name": "sku"
+    },
+    {
+      "table_name": "items",
+      "column_name": "structured_attributes"
+    },
+    {
+      "table_name": "items",
+      "column_name": "supplier"
+    },
+    {
+      "table_name": "items",
+      "column_name": "supplier_id"
+    },
+    {
+      "table_name": "items",
+      "column_name": "technical_notes"
+    },
+    {
+      "table_name": "items",
+      "column_name": "unit"
+    },
+    {
+      "table_name": "items",
+      "column_name": "updated_at"
+    },
+    {
+      "table_name": "items",
+      "column_name": "weight"
+    },
+    {
+      "table_name": "items",
+      "column_name": "weight_unit"
+    },
+    {
+      "table_name": "items",
+      "column_name": "width"
+    },
+    {
+      "table_name": "permissions",
+      "column_name": "action"
+    },
+    {
+      "table_name": "permissions",
+      "column_name": "code"
+    },
+    {
+      "table_name": "permissions",
+      "column_name": "created_at"
+    },
+    {
+      "table_name": "permissions",
+      "column_name": "description"
+    },
+    {
+      "table_name": "permissions",
+      "column_name": "id"
+    },
+    {
+      "table_name": "permissions",
+      "column_name": "module"
+    },
+    {
+      "table_name": "price_list_history",
+      "column_name": "affected_items_count"
+    },
+    {
+      "table_name": "price_list_history",
+      "column_name": "company_id"
+    },
+    {
+      "table_name": "price_list_history",
+      "column_name": "created_at"
+    },
+    {
+      "table_name": "price_list_history",
+      "column_name": "created_by"
+    },
+    {
+      "table_name": "price_list_history",
+      "column_name": "details"
+    },
+    {
+      "table_name": "price_list_history",
+      "column_name": "event_type"
+    },
+    {
+      "table_name": "price_list_history",
+      "column_name": "id"
+    },
+    {
+      "table_name": "price_list_history",
+      "column_name": "price_list_id"
+    },
+    {
+      "table_name": "price_list_items",
+      "column_name": "base_cost"
+    },
+    {
+      "table_name": "price_list_items",
+      "column_name": "calculated_price"
+    },
+    {
+      "table_name": "price_list_items",
+      "column_name": "company_id"
+    },
+    {
+      "table_name": "price_list_items",
+      "column_name": "created_at"
+    },
+    {
+      "table_name": "price_list_items",
+      "column_name": "created_by"
+    },
+    {
+      "table_name": "price_list_items",
+      "column_name": "final_price_override"
+    },
+    {
+      "table_name": "price_list_items",
+      "column_name": "flete_pct"
+    },
+    {
+      "table_name": "price_list_items",
+      "column_name": "impuesto_pct"
+    },
+    {
+      "table_name": "price_list_items",
+      "column_name": "is_active"
+    },
+    {
+      "table_name": "price_list_items",
+      "column_name": "item_id"
+    },
+    {
+      "table_name": "price_list_items",
+      "column_name": "last_calculated_at"
+    },
+    {
+      "table_name": "price_list_items",
+      "column_name": "last_calculated_by"
+    },
+    {
+      "table_name": "price_list_items",
+      "column_name": "manual_price_enabled"
+    },
+    {
+      "table_name": "price_list_items",
+      "column_name": "manual_price_note"
+    },
+    {
+      "table_name": "price_list_items",
+      "column_name": "manual_price_updated_at"
+    },
+    {
+      "table_name": "price_list_items",
+      "column_name": "manual_price_updated_by"
+    },
+    {
+      "table_name": "price_list_items",
+      "column_name": "needs_recalculation"
+    },
+    {
+      "table_name": "price_list_items",
+      "column_name": "price_list_id"
+    },
+    {
+      "table_name": "price_list_items",
+      "column_name": "price_override"
+    },
+    {
+      "table_name": "price_list_items",
+      "column_name": "utilidad_pct"
+    },
+    {
+      "table_name": "price_list_lines",
+      "column_name": "company_id"
+    },
+    {
+      "table_name": "price_list_lines",
+      "column_name": "created_at"
+    },
+    {
+      "table_name": "price_list_lines",
+      "column_name": "created_by"
+    },
+    {
+      "table_name": "price_list_lines",
+      "column_name": "currency"
+    },
+    {
+      "table_name": "price_list_lines",
+      "column_name": "id"
+    },
+    {
+      "table_name": "price_list_lines",
+      "column_name": "import_row_index"
+    },
+    {
+      "table_name": "price_list_lines",
+      "column_name": "item_id"
+    },
+    {
+      "table_name": "price_list_lines",
+      "column_name": "match_reason"
+    },
+    {
+      "table_name": "price_list_lines",
+      "column_name": "match_status"
+    },
+    {
+      "table_name": "price_list_lines",
+      "column_name": "price"
+    },
+    {
+      "table_name": "price_list_lines",
+      "column_name": "raw_description"
+    },
+    {
+      "table_name": "price_list_lines",
+      "column_name": "supplier_code"
+    },
+    {
+      "table_name": "price_list_lines",
+      "column_name": "version_id"
+    },
+    {
+      "table_name": "price_list_versions",
+      "column_name": "company_id"
+    },
+    {
+      "table_name": "price_list_versions",
+      "column_name": "created_at"
+    },
+    {
+      "table_name": "price_list_versions",
+      "column_name": "created_by"
+    },
+    {
+      "table_name": "price_list_versions",
+      "column_name": "id"
+    },
+    {
+      "table_name": "price_list_versions",
+      "column_name": "import_actor_id"
+    },
+    {
+      "table_name": "price_list_versions",
+      "column_name": "import_currency"
+    },
+    {
+      "table_name": "price_list_versions",
+      "column_name": "import_file_name"
+    },
+    {
+      "table_name": "price_list_versions",
+      "column_name": "import_rejected_count"
+    },
+    {
+      "table_name": "price_list_versions",
+      "column_name": "import_row_count"
+    },
+    {
+      "table_name": "price_list_versions",
+      "column_name": "import_semantics"
+    },
+    {
+      "table_name": "price_list_versions",
+      "column_name": "import_sheet"
+    },
+    {
+      "table_name": "price_list_versions",
+      "column_name": "notes"
+    },
+    {
+      "table_name": "price_list_versions",
+      "column_name": "original_file_url"
+    },
+    {
+      "table_name": "price_list_versions",
+      "column_name": "price_list_id"
+    },
+    {
+      "table_name": "price_list_versions",
+      "column_name": "version_date"
+    },
+    {
+      "table_name": "price_lists",
+      "column_name": "company_id"
+    },
+    {
+      "table_name": "price_lists",
+      "column_name": "created_at"
+    },
+    {
+      "table_name": "price_lists",
+      "column_name": "created_by"
+    },
+    {
+      "table_name": "price_lists",
+      "column_name": "description"
+    },
+    {
+      "table_name": "price_lists",
+      "column_name": "flete_pct"
+    },
+    {
+      "table_name": "price_lists",
+      "column_name": "id"
+    },
+    {
+      "table_name": "price_lists",
+      "column_name": "impuesto_pct"
+    },
+    {
+      "table_name": "price_lists",
+      "column_name": "last_recalculated_at"
+    },
+    {
+      "table_name": "price_lists",
+      "column_name": "last_recalculated_by"
+    },
+    {
+      "table_name": "price_lists",
+      "column_name": "name"
+    },
+    {
+      "table_name": "price_lists",
+      "column_name": "round_mode"
+    },
+    {
+      "table_name": "price_lists",
+      "column_name": "round_to"
+    },
+    {
+      "table_name": "price_lists",
+      "column_name": "status"
+    },
+    {
+      "table_name": "price_lists",
+      "column_name": "supplier_id"
+    },
+    {
+      "table_name": "price_lists",
+      "column_name": "updated_at"
+    },
+    {
+      "table_name": "price_lists",
+      "column_name": "updated_by"
+    },
+    {
+      "table_name": "price_lists",
+      "column_name": "utilidad_pct"
+    },
+    {
+      "table_name": "product_combo_lines",
+      "column_name": "combo_id"
+    },
+    {
+      "table_name": "product_combo_lines",
+      "column_name": "created_at"
+    },
+    {
+      "table_name": "product_combo_lines",
+      "column_name": "id"
+    },
+    {
+      "table_name": "product_combo_lines",
+      "column_name": "item_id"
+    },
+    {
+      "table_name": "product_combo_lines",
+      "column_name": "line_order"
+    },
+    {
+      "table_name": "product_combo_lines",
+      "column_name": "notes"
+    },
+    {
+      "table_name": "product_combo_lines",
+      "column_name": "quantity"
+    },
+    {
+      "table_name": "product_combos",
+      "column_name": "company_id"
+    },
+    {
+      "table_name": "product_combos",
+      "column_name": "created_at"
+    },
+    {
+      "table_name": "product_combos",
+      "column_name": "created_by"
+    },
+    {
+      "table_name": "product_combos",
+      "column_name": "description"
+    },
+    {
+      "table_name": "product_combos",
+      "column_name": "id"
+    },
+    {
+      "table_name": "product_combos",
+      "column_name": "is_active"
+    },
+    {
+      "table_name": "product_combos",
+      "column_name": "name"
+    },
+    {
+      "table_name": "product_combos",
+      "column_name": "updated_at"
+    },
+    {
+      "table_name": "profiles",
+      "column_name": "created_at"
+    },
+    {
+      "table_name": "profiles",
+      "column_name": "full_name"
+    },
+    {
+      "table_name": "profiles",
+      "column_name": "id"
+    },
+    {
+      "table_name": "profiles",
+      "column_name": "user_id"
+    },
+    {
+      "table_name": "purchase_order_receipt_lines",
+      "column_name": "company_id"
+    },
+    {
+      "table_name": "purchase_order_receipt_lines",
+      "column_name": "conversion_factor"
+    },
+    {
+      "table_name": "purchase_order_receipt_lines",
+      "column_name": "currency"
+    },
+    {
+      "table_name": "purchase_order_receipt_lines",
+      "column_name": "exchange_rate"
+    },
+    {
+      "table_name": "purchase_order_receipt_lines",
+      "column_name": "id"
+    },
+    {
+      "table_name": "purchase_order_receipt_lines",
+      "column_name": "item_id"
+    },
+    {
+      "table_name": "purchase_order_receipt_lines",
+      "column_name": "item_name_snapshot"
+    },
+    {
+      "table_name": "purchase_order_receipt_lines",
+      "column_name": "item_sku_snapshot"
+    },
+    {
+      "table_name": "purchase_order_receipt_lines",
+      "column_name": "movement_id"
+    },
+    {
+      "table_name": "purchase_order_receipt_lines",
+      "column_name": "net_cost_per_order_unit"
+    },
+    {
+      "table_name": "purchase_order_receipt_lines",
+      "column_name": "order_line_id"
+    },
+    {
+      "table_name": "purchase_order_receipt_lines",
+      "column_name": "purchase_order_id"
+    },
+    {
+      "table_name": "purchase_order_receipt_lines",
+      "column_name": "quantity"
+    },
+    {
+      "table_name": "purchase_order_receipt_lines",
+      "column_name": "receipt_id"
+    },
+    {
+      "table_name": "purchase_order_receipt_lines",
+      "column_name": "source_description"
+    },
+    {
+      "table_name": "purchase_order_receipt_lines",
+      "column_name": "source_line_id"
+    },
+    {
+      "table_name": "purchase_order_receipt_lines",
+      "column_name": "source_page"
+    },
+    {
+      "table_name": "purchase_order_receipt_lines",
+      "column_name": "source_supplier_code"
+    },
+    {
+      "table_name": "purchase_order_receipt_lines",
+      "column_name": "stock_quantity"
+    },
+    {
+      "table_name": "purchase_order_receipt_lines",
+      "column_name": "stock_unit_snapshot"
+    },
+    {
+      "table_name": "purchase_order_receipt_lines",
+      "column_name": "unit_cost_ars"
+    },
+    {
+      "table_name": "purchase_order_receipts",
+      "column_name": "company_id"
+    },
+    {
+      "table_name": "purchase_order_receipts",
+      "column_name": "id"
+    },
+    {
+      "table_name": "purchase_order_receipts",
+      "column_name": "intake_id"
+    },
+    {
+      "table_name": "purchase_order_receipts",
+      "column_name": "purchase_order_id"
+    },
+    {
+      "table_name": "purchase_order_receipts",
+      "column_name": "received_at"
+    },
+    {
+      "table_name": "purchase_order_receipts",
+      "column_name": "received_by"
+    },
+    {
+      "table_name": "purchase_order_receipts",
+      "column_name": "reference"
+    },
+    {
+      "table_name": "purchase_order_receipts",
+      "column_name": "request_id"
+    },
+    {
+      "table_name": "purchase_order_receipts",
+      "column_name": "request_payload"
+    },
+    {
+      "table_name": "purchase_order_receipts",
+      "column_name": "source_kind"
+    },
+    {
+      "table_name": "purchase_order_receipts",
+      "column_name": "supplier_id"
+    },
+    {
+      "table_name": "purchase_order_receipts",
+      "column_name": "supplier_name_snapshot"
+    },
+    {
+      "table_name": "quote_lines",
+      "column_name": "company_id"
+    },
+    {
+      "table_name": "quote_lines",
+      "column_name": "created_by"
+    },
+    {
+      "table_name": "quote_lines",
+      "column_name": "description"
+    },
+    {
+      "table_name": "quote_lines",
+      "column_name": "id"
+    },
+    {
+      "table_name": "quote_lines",
+      "column_name": "item_id"
+    },
+    {
+      "table_name": "quote_lines",
+      "column_name": "quantity"
+    },
+    {
+      "table_name": "quote_lines",
+      "column_name": "quote_id"
+    },
+    {
+      "table_name": "quote_lines",
+      "column_name": "subtotal"
+    },
+    {
+      "table_name": "quote_lines",
+      "column_name": "unit_price"
+    },
+    {
+      "table_name": "quotes",
+      "column_name": "company_id"
+    },
+    {
+      "table_name": "quotes",
+      "column_name": "created_at"
+    },
+    {
+      "table_name": "quotes",
+      "column_name": "created_by"
+    },
+    {
+      "table_name": "quotes",
+      "column_name": "customer_id"
+    },
+    {
+      "table_name": "quotes",
+      "column_name": "customer_name"
+    },
+    {
+      "table_name": "quotes",
+      "column_name": "id"
+    },
+    {
+      "table_name": "quotes",
+      "column_name": "notes"
+    },
+    {
+      "table_name": "quotes",
+      "column_name": "quote_number"
+    },
+    {
+      "table_name": "quotes",
+      "column_name": "status"
+    },
+    {
+      "table_name": "quotes",
+      "column_name": "total"
+    },
+    {
+      "table_name": "quotes",
+      "column_name": "updated_at"
+    },
+    {
+      "table_name": "role_permissions",
+      "column_name": "created_at"
+    },
+    {
+      "table_name": "role_permissions",
+      "column_name": "permission_id"
+    },
+    {
+      "table_name": "role_permissions",
+      "column_name": "role_id"
+    },
+    {
+      "table_name": "roles",
+      "column_name": "code"
+    },
+    {
+      "table_name": "roles",
+      "column_name": "created_at"
+    },
+    {
+      "table_name": "roles",
+      "column_name": "description"
+    },
+    {
+      "table_name": "roles",
+      "column_name": "id"
+    },
+    {
+      "table_name": "roles",
+      "column_name": "name"
+    },
+    {
+      "table_name": "roles",
+      "column_name": "scope"
+    },
+    {
+      "table_name": "service_document_ai_suggestions",
+      "column_name": "accepted"
+    },
+    {
+      "table_name": "service_document_ai_suggestions",
+      "column_name": "accepted_at"
+    },
+    {
+      "table_name": "service_document_ai_suggestions",
+      "column_name": "company_id"
+    },
+    {
+      "table_name": "service_document_ai_suggestions",
+      "column_name": "confidence"
+    },
+    {
+      "table_name": "service_document_ai_suggestions",
+      "column_name": "created_at"
+    },
+    {
+      "table_name": "service_document_ai_suggestions",
+      "column_name": "created_by"
+    },
+    {
+      "table_name": "service_document_ai_suggestions",
+      "column_name": "id"
+    },
+    {
+      "table_name": "service_document_ai_suggestions",
+      "column_name": "input_snapshot"
+    },
+    {
+      "table_name": "service_document_ai_suggestions",
+      "column_name": "output_snapshot"
+    },
+    {
+      "table_name": "service_document_ai_suggestions",
+      "column_name": "service_document_id"
+    },
+    {
+      "table_name": "service_document_ai_suggestions",
+      "column_name": "suggested_max_total"
+    },
+    {
+      "table_name": "service_document_ai_suggestions",
+      "column_name": "suggested_min_total"
+    },
+    {
+      "table_name": "service_document_ai_suggestions",
+      "column_name": "suggested_recommended_total"
+    },
+    {
+      "table_name": "service_document_attachments",
+      "column_name": "company_id"
+    },
+    {
+      "table_name": "service_document_attachments",
+      "column_name": "created_at"
+    },
+    {
+      "table_name": "service_document_attachments",
+      "column_name": "created_by"
+    },
+    {
+      "table_name": "service_document_attachments",
+      "column_name": "description"
+    },
+    {
+      "table_name": "service_document_attachments",
+      "column_name": "file_name"
+    },
+    {
+      "table_name": "service_document_attachments",
+      "column_name": "id"
+    },
+    {
+      "table_name": "service_document_attachments",
+      "column_name": "include_in_print"
+    },
+    {
+      "table_name": "service_document_attachments",
+      "column_name": "mime_type"
+    },
+    {
+      "table_name": "service_document_attachments",
+      "column_name": "service_document_id"
+    },
+    {
+      "table_name": "service_document_attachments",
+      "column_name": "size_bytes"
+    },
+    {
+      "table_name": "service_document_attachments",
+      "column_name": "sort_order"
+    },
+    {
+      "table_name": "service_document_attachments",
+      "column_name": "storage_bucket"
+    },
+    {
+      "table_name": "service_document_attachments",
+      "column_name": "storage_path"
+    },
+    {
+      "table_name": "service_document_attachments",
+      "column_name": "title"
+    },
+    {
+      "table_name": "service_document_attachments",
+      "column_name": "updated_at"
+    },
+    {
+      "table_name": "service_document_events",
+      "column_name": "created_at"
+    },
+    {
+      "table_name": "service_document_events",
+      "column_name": "created_by"
+    },
+    {
+      "table_name": "service_document_events",
+      "column_name": "document_id"
+    },
+    {
+      "table_name": "service_document_events",
+      "column_name": "event_type"
+    },
+    {
+      "table_name": "service_document_events",
+      "column_name": "id"
+    },
+    {
+      "table_name": "service_document_events",
+      "column_name": "payload"
+    },
+    {
+      "table_name": "service_document_lines",
+      "column_name": "description"
+    },
+    {
+      "table_name": "service_document_lines",
+      "column_name": "document_id"
+    },
+    {
+      "table_name": "service_document_lines",
+      "column_name": "id"
+    },
+    {
+      "table_name": "service_document_lines",
+      "column_name": "is_bold"
+    },
+    {
+      "table_name": "service_document_lines",
+      "column_name": "is_underlined"
+    },
+    {
+      "table_name": "service_document_lines",
+      "column_name": "line_total"
+    },
+    {
+      "table_name": "service_document_lines",
+      "column_name": "line_type"
+    },
+    {
+      "table_name": "service_document_lines",
+      "column_name": "quantity"
+    },
+    {
+      "table_name": "service_document_lines",
+      "column_name": "sort_order"
+    },
+    {
+      "table_name": "service_document_lines",
+      "column_name": "unit"
+    },
+    {
+      "table_name": "service_document_lines",
+      "column_name": "unit_price"
+    },
+    {
+      "table_name": "service_document_share_links",
+      "column_name": "company_id"
+    },
+    {
+      "table_name": "service_document_share_links",
+      "column_name": "created_at"
+    },
+    {
+      "table_name": "service_document_share_links",
+      "column_name": "created_by"
+    },
+    {
+      "table_name": "service_document_share_links",
+      "column_name": "enabled"
+    },
+    {
+      "table_name": "service_document_share_links",
+      "column_name": "expires_at"
+    },
+    {
+      "table_name": "service_document_share_links",
+      "column_name": "id"
+    },
+    {
+      "table_name": "service_document_share_links",
+      "column_name": "last_accessed_at"
+    },
+    {
+      "table_name": "service_document_share_links",
+      "column_name": "service_document_id"
+    },
+    {
+      "table_name": "service_document_share_links",
+      "column_name": "token"
+    },
+    {
+      "table_name": "service_documents",
+      "column_name": "closing_text"
+    },
+    {
+      "table_name": "service_documents",
+      "column_name": "company_id"
+    },
+    {
+      "table_name": "service_documents",
+      "column_name": "created_at"
+    },
+    {
+      "table_name": "service_documents",
+      "column_name": "created_by"
+    },
+    {
+      "table_name": "service_documents",
+      "column_name": "currency"
+    },
+    {
+      "table_name": "service_documents",
+      "column_name": "customer_id"
+    },
+    {
+      "table_name": "service_documents",
+      "column_name": "delivery_location"
+    },
+    {
+      "table_name": "service_documents",
+      "column_name": "delivery_time"
+    },
+    {
+      "table_name": "service_documents",
+      "column_name": "exchange_rate"
+    },
+    {
+      "table_name": "service_documents",
+      "column_name": "exchange_rate_date"
+    },
+    {
+      "table_name": "service_documents",
+      "column_name": "exchange_rate_fetched_at"
+    },
+    {
+      "table_name": "service_documents",
+      "column_name": "exchange_rate_snapshot_label"
+    },
+    {
+      "table_name": "service_documents",
+      "column_name": "exchange_rate_source"
+    },
+    {
+      "table_name": "service_documents",
+      "column_name": "global_total"
+    },
+    {
+      "table_name": "service_documents",
+      "column_name": "hide_line_prices"
+    },
+    {
+      "table_name": "service_documents",
+      "column_name": "id"
+    },
+    {
+      "table_name": "service_documents",
+      "column_name": "include_tax"
+    },
+    {
+      "table_name": "service_documents",
+      "column_name": "intro_text"
+    },
+    {
+      "table_name": "service_documents",
+      "column_name": "issue_date"
+    },
+    {
+      "table_name": "service_documents",
+      "column_name": "number"
+    },
+    {
+      "table_name": "service_documents",
+      "column_name": "payment_terms"
+    },
+    {
+      "table_name": "service_documents",
+      "column_name": "pricing_mode"
+    },
+    {
+      "table_name": "service_documents",
+      "column_name": "reference"
+    },
+    {
+      "table_name": "service_documents",
+      "column_name": "show_exchange_rate_note"
+    },
+    {
+      "table_name": "service_documents",
+      "column_name": "status"
+    },
+    {
+      "table_name": "service_documents",
+      "column_name": "subtotal"
+    },
+    {
+      "table_name": "service_documents",
+      "column_name": "tax_rate"
+    },
+    {
+      "table_name": "service_documents",
+      "column_name": "tax_total"
+    },
+    {
+      "table_name": "service_documents",
+      "column_name": "total"
+    },
+    {
+      "table_name": "service_documents",
+      "column_name": "type"
+    },
+    {
+      "table_name": "service_documents",
+      "column_name": "updated_at"
+    },
+    {
+      "table_name": "service_documents",
+      "column_name": "valid_until"
+    },
+    {
+      "table_name": "service_job_service_technicians",
+      "column_name": "assigned_at"
+    },
+    {
+      "table_name": "service_job_service_technicians",
+      "column_name": "company_id"
+    },
+    {
+      "table_name": "service_job_service_technicians",
+      "column_name": "created_by"
+    },
+    {
+      "table_name": "service_job_service_technicians",
+      "column_name": "id"
+    },
+    {
+      "table_name": "service_job_service_technicians",
+      "column_name": "service_id"
+    },
+    {
+      "table_name": "service_job_service_technicians",
+      "column_name": "technician_id"
+    },
+    {
+      "table_name": "service_job_services",
+      "column_name": "company_id"
+    },
+    {
+      "table_name": "service_job_services",
+      "column_name": "created_at"
+    },
+    {
+      "table_name": "service_job_services",
+      "column_name": "created_by"
+    },
+    {
+      "table_name": "service_job_services",
+      "column_name": "description"
+    },
+    {
+      "table_name": "service_job_services",
+      "column_name": "finished_at"
+    },
+    {
+      "table_name": "service_job_services",
+      "column_name": "id"
+    },
+    {
+      "table_name": "service_job_services",
+      "column_name": "job_id"
+    },
+    {
+      "table_name": "service_job_services",
+      "column_name": "notes"
+    },
+    {
+      "table_name": "service_job_services",
+      "column_name": "scheduled_at"
+    },
+    {
+      "table_name": "service_job_services",
+      "column_name": "started_at"
+    },
+    {
+      "table_name": "service_job_services",
+      "column_name": "status"
+    },
+    {
+      "table_name": "service_job_services",
+      "column_name": "tasks_performed"
+    },
+    {
+      "table_name": "service_job_services",
+      "column_name": "title"
+    },
+    {
+      "table_name": "service_job_services",
+      "column_name": "updated_at"
+    },
+    {
+      "table_name": "service_jobs",
+      "column_name": "archived_at"
+    },
+    {
+      "table_name": "service_jobs",
+      "column_name": "archived_by"
+    },
+    {
+      "table_name": "service_jobs",
+      "column_name": "closed_at"
+    },
+    {
+      "table_name": "service_jobs",
+      "column_name": "company_id"
+    },
+    {
+      "table_name": "service_jobs",
+      "column_name": "created_at"
+    },
+    {
+      "table_name": "service_jobs",
+      "column_name": "created_by"
+    },
+    {
+      "table_name": "service_jobs",
+      "column_name": "customer_id"
+    },
+    {
+      "table_name": "service_jobs",
+      "column_name": "description"
+    },
+    {
+      "table_name": "service_jobs",
+      "column_name": "id"
+    },
+    {
+      "table_name": "service_jobs",
+      "column_name": "opened_at"
+    },
+    {
+      "table_name": "service_jobs",
+      "column_name": "priority"
+    },
+    {
+      "table_name": "service_jobs",
+      "column_name": "status"
+    },
+    {
+      "table_name": "service_jobs",
+      "column_name": "title"
+    },
+    {
+      "table_name": "service_jobs",
+      "column_name": "updated_at"
+    },
+    {
+      "table_name": "settlement_expense_lines",
+      "column_name": "cash_amount"
+    },
+    {
+      "table_name": "settlement_expense_lines",
+      "column_name": "company_id"
+    },
+    {
+      "table_name": "settlement_expense_lines",
+      "column_name": "created_at"
+    },
+    {
+      "table_name": "settlement_expense_lines",
+      "column_name": "created_by"
+    },
+    {
+      "table_name": "settlement_expense_lines",
+      "column_name": "detail"
+    },
+    {
+      "table_name": "settlement_expense_lines",
+      "column_name": "display_order"
+    },
+    {
+      "table_name": "settlement_expense_lines",
+      "column_name": "id"
+    },
+    {
+      "table_name": "settlement_expense_lines",
+      "column_name": "line_date"
+    },
+    {
+      "table_name": "settlement_expense_lines",
+      "column_name": "other_amount"
+    },
+    {
+      "table_name": "settlement_expense_lines",
+      "column_name": "purchase_order"
+    },
+    {
+      "table_name": "settlement_expense_lines",
+      "column_name": "receipt"
+    },
+    {
+      "table_name": "settlement_expense_lines",
+      "column_name": "settlement_id"
+    },
+    {
+      "table_name": "settlement_expense_lines",
+      "column_name": "supplier_name"
+    },
+    {
+      "table_name": "settlement_expense_lines",
+      "column_name": "updated_at"
+    },
+    {
+      "table_name": "settlement_income_lines",
+      "column_name": "cash_amount"
+    },
+    {
+      "table_name": "settlement_income_lines",
+      "column_name": "company_id"
+    },
+    {
+      "table_name": "settlement_income_lines",
+      "column_name": "concept"
+    },
+    {
+      "table_name": "settlement_income_lines",
+      "column_name": "created_at"
+    },
+    {
+      "table_name": "settlement_income_lines",
+      "column_name": "created_by"
+    },
+    {
+      "table_name": "settlement_income_lines",
+      "column_name": "customer_name"
+    },
+    {
+      "table_name": "settlement_income_lines",
+      "column_name": "display_order"
+    },
+    {
+      "table_name": "settlement_income_lines",
+      "column_name": "id"
+    },
+    {
+      "table_name": "settlement_income_lines",
+      "column_name": "income_type"
+    },
+    {
+      "table_name": "settlement_income_lines",
+      "column_name": "line_date"
+    },
+    {
+      "table_name": "settlement_income_lines",
+      "column_name": "other_amount"
+    },
+    {
+      "table_name": "settlement_income_lines",
+      "column_name": "quote"
+    },
+    {
+      "table_name": "settlement_income_lines",
+      "column_name": "receipt"
+    },
+    {
+      "table_name": "settlement_income_lines",
+      "column_name": "settlement_id"
+    },
+    {
+      "table_name": "settlement_income_lines",
+      "column_name": "updated_at"
+    },
+    {
+      "table_name": "settlement_income_lines",
+      "column_name": "work_order"
+    },
+    {
+      "table_name": "settlements",
+      "column_name": "cancelled_at"
+    },
+    {
+      "table_name": "settlements",
+      "column_name": "cancelled_by"
+    },
+    {
+      "table_name": "settlements",
+      "column_name": "company_id"
+    },
+    {
+      "table_name": "settlements",
+      "column_name": "created_at"
+    },
+    {
+      "table_name": "settlements",
+      "column_name": "created_by"
+    },
+    {
+      "table_name": "settlements",
+      "column_name": "id"
+    },
+    {
+      "table_name": "settlements",
+      "column_name": "notes"
+    },
+    {
+      "table_name": "settlements",
+      "column_name": "period_from"
+    },
+    {
+      "table_name": "settlements",
+      "column_name": "period_to"
+    },
+    {
+      "table_name": "settlements",
+      "column_name": "prepared_by_name"
+    },
+    {
+      "table_name": "settlements",
+      "column_name": "received_at"
+    },
+    {
+      "table_name": "settlements",
+      "column_name": "received_by_name"
+    },
+    {
+      "table_name": "settlements",
+      "column_name": "settlement_date"
+    },
+    {
+      "table_name": "settlements",
+      "column_name": "settlement_number"
+    },
+    {
+      "table_name": "settlements",
+      "column_name": "status"
+    },
+    {
+      "table_name": "settlements",
+      "column_name": "submitted_at"
+    },
+    {
+      "table_name": "settlements",
+      "column_name": "submitted_by"
+    },
+    {
+      "table_name": "settlements",
+      "column_name": "updated_at"
+    },
+    {
+      "table_name": "stock_movements",
+      "column_name": "company_id"
+    },
+    {
+      "table_name": "stock_movements",
+      "column_name": "cost_document_id"
+    },
+    {
+      "table_name": "stock_movements",
+      "column_name": "cost_is_cancellation"
+    },
+    {
+      "table_name": "stock_movements",
+      "column_name": "created_at"
+    },
+    {
+      "table_name": "stock_movements",
+      "column_name": "created_by"
+    },
+    {
+      "table_name": "stock_movements",
+      "column_name": "id"
+    },
+    {
+      "table_name": "stock_movements",
+      "column_name": "item_id"
+    },
+    {
+      "table_name": "stock_movements",
+      "column_name": "notes"
+    },
+    {
+      "table_name": "stock_movements",
+      "column_name": "purchase_return_line_id"
+    },
+    {
+      "table_name": "stock_movements",
+      "column_name": "purchase_supplier"
+    },
+    {
+      "table_name": "stock_movements",
+      "column_name": "quantity"
+    },
+    {
+      "table_name": "stock_movements",
+      "column_name": "reference"
+    },
+    {
+      "table_name": "stock_movements",
+      "column_name": "type"
+    },
+    {
+      "table_name": "stock_movements",
+      "column_name": "unit_cost_ars"
+    },
+    {
+      "table_name": "supplier_catalog_lines",
+      "column_name": "additional_description"
+    },
+    {
+      "table_name": "supplier_catalog_lines",
+      "column_name": "company_id"
+    },
+    {
+      "table_name": "supplier_catalog_lines",
+      "column_name": "content_unit"
+    },
+    {
+      "table_name": "supplier_catalog_lines",
+      "column_name": "content_value"
+    },
+    {
+      "table_name": "supplier_catalog_lines",
+      "column_name": "cost"
+    },
+    {
+      "table_name": "supplier_catalog_lines",
+      "column_name": "created_at"
+    },
+    {
+      "table_name": "supplier_catalog_lines",
+      "column_name": "created_by"
+    },
+    {
+      "table_name": "supplier_catalog_lines",
+      "column_name": "currency"
+    },
+    {
+      "table_name": "supplier_catalog_lines",
+      "column_name": "currency_detection_source"
+    },
+    {
+      "table_name": "supplier_catalog_lines",
+      "column_name": "currency_raw"
+    },
+    {
+      "table_name": "supplier_catalog_lines",
+      "column_name": "id"
+    },
+    {
+      "table_name": "supplier_catalog_lines",
+      "column_name": "match_status"
+    },
+    {
+      "table_name": "supplier_catalog_lines",
+      "column_name": "matched_item_id"
+    },
+    {
+      "table_name": "supplier_catalog_lines",
+      "column_name": "normalized_description"
+    },
+    {
+      "table_name": "supplier_catalog_lines",
+      "column_name": "package_quantity"
+    },
+    {
+      "table_name": "supplier_catalog_lines",
+      "column_name": "presentation_raw"
+    },
+    {
+      "table_name": "supplier_catalog_lines",
+      "column_name": "product_name"
+    },
+    {
+      "table_name": "supplier_catalog_lines",
+      "column_name": "raw_description"
+    },
+    {
+      "table_name": "supplier_catalog_lines",
+      "column_name": "reference_price_basis"
+    },
+    {
+      "table_name": "supplier_catalog_lines",
+      "column_name": "reference_unit_price"
+    },
+    {
+      "table_name": "supplier_catalog_lines",
+      "column_name": "row_index"
+    },
+    {
+      "table_name": "supplier_catalog_lines",
+      "column_name": "semantic_detection"
+    },
+    {
+      "table_name": "supplier_catalog_lines",
+      "column_name": "supplier_catalog_version_id"
+    },
+    {
+      "table_name": "supplier_catalog_lines",
+      "column_name": "supplier_code"
+    },
+    {
+      "table_name": "supplier_catalog_lines",
+      "column_name": "tax_treatment"
+    },
+    {
+      "table_name": "supplier_catalog_versions",
+      "column_name": "accepted_row_count"
+    },
+    {
+      "table_name": "supplier_catalog_versions",
+      "column_name": "catalog_id"
+    },
+    {
+      "table_name": "supplier_catalog_versions",
+      "column_name": "company_id"
+    },
+    {
+      "table_name": "supplier_catalog_versions",
+      "column_name": "created_at"
+    },
+    {
+      "table_name": "supplier_catalog_versions",
+      "column_name": "created_by"
+    },
+    {
+      "table_name": "supplier_catalog_versions",
+      "column_name": "currency"
+    },
+    {
+      "table_name": "supplier_catalog_versions",
+      "column_name": "id"
+    },
+    {
+      "table_name": "supplier_catalog_versions",
+      "column_name": "imported_at"
+    },
+    {
+      "table_name": "supplier_catalog_versions",
+      "column_name": "list_date"
+    },
+    {
+      "table_name": "supplier_catalog_versions",
+      "column_name": "note"
+    },
+    {
+      "table_name": "supplier_catalog_versions",
+      "column_name": "rejected_row_count"
+    },
+    {
+      "table_name": "supplier_catalog_versions",
+      "column_name": "supplier_document_id"
+    },
+    {
+      "table_name": "supplier_catalog_versions",
+      "column_name": "supplier_id"
+    },
+    {
+      "table_name": "supplier_catalog_versions",
+      "column_name": "title"
+    },
+    {
+      "table_name": "supplier_catalogs",
+      "column_name": "company_id"
+    },
+    {
+      "table_name": "supplier_catalogs",
+      "column_name": "created_at"
+    },
+    {
+      "table_name": "supplier_catalogs",
+      "column_name": "created_by"
+    },
+    {
+      "table_name": "supplier_catalogs",
+      "column_name": "currency"
+    },
+    {
+      "table_name": "supplier_catalogs",
+      "column_name": "id"
+    },
+    {
+      "table_name": "supplier_catalogs",
+      "column_name": "list_date"
+    },
+    {
+      "table_name": "supplier_catalogs",
+      "column_name": "notes"
+    },
+    {
+      "table_name": "supplier_catalogs",
+      "column_name": "status"
+    },
+    {
+      "table_name": "supplier_catalogs",
+      "column_name": "supplier_id"
+    },
+    {
+      "table_name": "supplier_catalogs",
+      "column_name": "title"
+    },
+    {
+      "table_name": "supplier_catalogs",
+      "column_name": "updated_at"
+    },
+    {
+      "table_name": "supplier_catalogs",
+      "column_name": "valid_from"
+    },
+    {
+      "table_name": "supplier_catalogs",
+      "column_name": "valid_to"
+    },
+    {
+      "table_name": "supplier_documents",
+      "column_name": "company_id"
+    },
+    {
+      "table_name": "supplier_documents",
+      "column_name": "created_by"
+    },
+    {
+      "table_name": "supplier_documents",
+      "column_name": "file_name"
+    },
+    {
+      "table_name": "supplier_documents",
+      "column_name": "file_type"
+    },
+    {
+      "table_name": "supplier_documents",
+      "column_name": "id"
+    },
+    {
+      "table_name": "supplier_documents",
+      "column_name": "notes"
+    },
+    {
+      "table_name": "supplier_documents",
+      "column_name": "source_url"
+    },
+    {
+      "table_name": "supplier_documents",
+      "column_name": "supplier_id"
+    },
+    {
+      "table_name": "supplier_documents",
+      "column_name": "title"
+    },
+    {
+      "table_name": "supplier_documents",
+      "column_name": "uploaded_at"
+    },
+    {
+      "table_name": "supplier_import_mappings",
+      "column_name": "company_id"
+    },
+    {
+      "table_name": "supplier_import_mappings",
+      "column_name": "created_at"
+    },
+    {
+      "table_name": "supplier_import_mappings",
+      "column_name": "created_by"
+    },
+    {
+      "table_name": "supplier_import_mappings",
+      "column_name": "file_type"
+    },
+    {
+      "table_name": "supplier_import_mappings",
+      "column_name": "id"
+    },
+    {
+      "table_name": "supplier_import_mappings",
+      "column_name": "mapping"
+    },
+    {
+      "table_name": "supplier_import_mappings",
+      "column_name": "supplier_id"
+    },
+    {
+      "table_name": "supplier_import_mappings",
+      "column_name": "updated_at"
+    },
+    {
+      "table_name": "supplier_purchase_order_lines",
+      "column_name": "additional_description_snapshot"
+    },
+    {
+      "table_name": "supplier_purchase_order_lines",
+      "column_name": "company_id"
+    },
+    {
+      "table_name": "supplier_purchase_order_lines",
+      "column_name": "content_unit_snapshot"
+    },
+    {
+      "table_name": "supplier_purchase_order_lines",
+      "column_name": "content_value_snapshot"
+    },
+    {
+      "table_name": "supplier_purchase_order_lines",
+      "column_name": "created_at"
+    },
+    {
+      "table_name": "supplier_purchase_order_lines",
+      "column_name": "currency"
+    },
+    {
+      "table_name": "supplier_purchase_order_lines",
+      "column_name": "id"
+    },
+    {
+      "table_name": "supplier_purchase_order_lines",
+      "column_name": "line_order"
+    },
+    {
+      "table_name": "supplier_purchase_order_lines",
+      "column_name": "line_total"
+    },
+    {
+      "table_name": "supplier_purchase_order_lines",
+      "column_name": "package_quantity_snapshot"
+    },
+    {
+      "table_name": "supplier_purchase_order_lines",
+      "column_name": "presentation_raw_snapshot"
+    },
+    {
+      "table_name": "supplier_purchase_order_lines",
+      "column_name": "product_name_snapshot"
+    },
+    {
+      "table_name": "supplier_purchase_order_lines",
+      "column_name": "purchase_order_id"
+    },
+    {
+      "table_name": "supplier_purchase_order_lines",
+      "column_name": "quantity"
+    },
+    {
+      "table_name": "supplier_purchase_order_lines",
+      "column_name": "raw_description_snapshot"
+    },
+    {
+      "table_name": "supplier_purchase_order_lines",
+      "column_name": "received_quantity"
+    },
+    {
+      "table_name": "supplier_purchase_order_lines",
+      "column_name": "reference_price_basis_snapshot"
+    },
+    {
+      "table_name": "supplier_purchase_order_lines",
+      "column_name": "reference_unit_price_snapshot"
+    },
+    {
+      "table_name": "supplier_purchase_order_lines",
+      "column_name": "source_catalog_line_id"
+    },
+    {
+      "table_name": "supplier_purchase_order_lines",
+      "column_name": "supplier_code_snapshot"
+    },
+    {
+      "table_name": "supplier_purchase_order_lines",
+      "column_name": "unit_cost"
+    },
+    {
+      "table_name": "supplier_purchase_orders",
+      "column_name": "company_id"
+    },
+    {
+      "table_name": "supplier_purchase_orders",
+      "column_name": "created_at"
+    },
+    {
+      "table_name": "supplier_purchase_orders",
+      "column_name": "created_by"
+    },
+    {
+      "table_name": "supplier_purchase_orders",
+      "column_name": "form_data"
+    },
+    {
+      "table_name": "supplier_purchase_orders",
+      "column_name": "freight_rate_snapshot"
+    },
+    {
+      "table_name": "supplier_purchase_orders",
+      "column_name": "id"
+    },
+    {
+      "table_name": "supplier_purchase_orders",
+      "column_name": "notes"
+    },
+    {
+      "table_name": "supplier_purchase_orders",
+      "column_name": "order_number"
+    },
+    {
+      "table_name": "supplier_purchase_orders",
+      "column_name": "receipt_close_reason"
+    },
+    {
+      "table_name": "supplier_purchase_orders",
+      "column_name": "receipt_closed_at"
+    },
+    {
+      "table_name": "supplier_purchase_orders",
+      "column_name": "receipt_closed_by"
+    },
+    {
+      "table_name": "supplier_purchase_orders",
+      "column_name": "receipt_status"
+    },
+    {
+      "table_name": "supplier_purchase_orders",
+      "column_name": "request_id"
+    },
+    {
+      "table_name": "supplier_purchase_orders",
+      "column_name": "source_catalog_version_id"
+    },
+    {
+      "table_name": "supplier_purchase_orders",
+      "column_name": "status"
+    },
+    {
+      "table_name": "supplier_purchase_orders",
+      "column_name": "supplier_id"
+    },
+    {
+      "table_name": "supplier_purchase_orders",
+      "column_name": "supplier_name_snapshot"
+    },
+    {
+      "table_name": "supplier_purchase_orders",
+      "column_name": "totals_by_currency"
+    },
+    {
+      "table_name": "supplier_purchase_orders",
+      "column_name": "updated_at"
+    },
+    {
+      "table_name": "supplier_purchase_orders",
+      "column_name": "vat_rate_snapshot"
+    },
+    {
+      "table_name": "suppliers",
+      "column_name": "address"
+    },
+    {
+      "table_name": "suppliers",
+      "column_name": "company_id"
+    },
+    {
+      "table_name": "suppliers",
+      "column_name": "contact_name"
+    },
+    {
+      "table_name": "suppliers",
+      "column_name": "created_at"
+    },
+    {
+      "table_name": "suppliers",
+      "column_name": "created_by"
+    },
+    {
+      "table_name": "suppliers",
+      "column_name": "default_currency"
+    },
+    {
+      "table_name": "suppliers",
+      "column_name": "email"
+    },
+    {
+      "table_name": "suppliers",
+      "column_name": "freight_rate"
+    },
+    {
+      "table_name": "suppliers",
+      "column_name": "id"
+    },
+    {
+      "table_name": "suppliers",
+      "column_name": "is_active"
+    },
+    {
+      "table_name": "suppliers",
+      "column_name": "legal_name"
+    },
+    {
+      "table_name": "suppliers",
+      "column_name": "name"
+    },
+    {
+      "table_name": "suppliers",
+      "column_name": "notes"
+    },
+    {
+      "table_name": "suppliers",
+      "column_name": "phone"
+    },
+    {
+      "table_name": "suppliers",
+      "column_name": "tax_id"
+    },
+    {
+      "table_name": "suppliers",
+      "column_name": "vat_rate"
+    },
+    {
+      "table_name": "suppliers",
+      "column_name": "whatsapp"
+    },
+    {
+      "table_name": "technician_daily_statuses",
+      "column_name": "activity"
+    },
+    {
+      "table_name": "technician_daily_statuses",
+      "column_name": "business_date"
+    },
+    {
+      "table_name": "technician_daily_statuses",
+      "column_name": "company_id"
+    },
+    {
+      "table_name": "technician_daily_statuses",
+      "column_name": "created_at"
+    },
+    {
+      "table_name": "technician_daily_statuses",
+      "column_name": "created_by"
+    },
+    {
+      "table_name": "technician_daily_statuses",
+      "column_name": "id"
+    },
+    {
+      "table_name": "technician_daily_statuses",
+      "column_name": "location"
+    },
+    {
+      "table_name": "technician_daily_statuses",
+      "column_name": "notes"
+    },
+    {
+      "table_name": "technician_daily_statuses",
+      "column_name": "position"
+    },
+    {
+      "table_name": "technician_daily_statuses",
+      "column_name": "service_id"
+    },
+    {
+      "table_name": "technician_daily_statuses",
+      "column_name": "status"
+    },
+    {
+      "table_name": "technician_daily_statuses",
+      "column_name": "technician_id"
+    },
+    {
+      "table_name": "technician_daily_statuses",
+      "column_name": "updated_at"
+    },
+    {
+      "table_name": "technician_daily_statuses",
+      "column_name": "updated_by"
+    },
+    {
+      "table_name": "technicians",
+      "column_name": "company_id"
+    },
+    {
+      "table_name": "technicians",
+      "column_name": "created_at"
+    },
+    {
+      "table_name": "technicians",
+      "column_name": "created_by"
+    },
+    {
+      "table_name": "technicians",
+      "column_name": "id"
+    },
+    {
+      "table_name": "technicians",
+      "column_name": "is_active"
+    },
+    {
+      "table_name": "technicians",
+      "column_name": "name"
+    },
+    {
+      "table_name": "technicians",
+      "column_name": "notes"
+    },
+    {
+      "table_name": "technicians",
+      "column_name": "phone"
+    },
+    {
+      "table_name": "technicians",
+      "column_name": "updated_at"
+    },
+    {
+      "table_name": "user_roles",
+      "column_name": "id"
+    },
+    {
+      "table_name": "user_roles",
+      "column_name": "role"
+    },
+    {
+      "table_name": "user_roles",
+      "column_name": "user_id"
+    }
+  ]
+}
