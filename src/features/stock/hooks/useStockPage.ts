@@ -1,5 +1,5 @@
-import { isPositiveIngress, optionalPurchaseCostFields } from "../purchase-cost";
-import { validateSaleQuantity } from '@/lib/stock-quantity';
+import { isPositiveIngress } from "../purchase-cost";
+import { makeMovementAttempt, persistMovementAttempt, readMovementAttempt, resolveMovementAttempt, MovementPendingError, type MovementAttempt } from "../movement-attempt";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -108,7 +108,7 @@ function normalizeMovementForm(form: Partial<StockMovementForm> | null | undefin
   return isPositiveIngress(normalized) ? normalized : { ...normalized, unit_cost_ars: "", purchase_supplier: "" };
 }
 
-export function useStockPage({ movementsEnabled = false, movementsPage = 1, movementsPageSize = 10 } = {}) {
+export function useStockPage({ movementsEnabled = false, movementsPage = 1, movementsPageSize = 10, canRegisterMovement = true, canVerifyMovement = true } = {}) {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const { user, currentCompany } = useAuth();
@@ -119,6 +119,8 @@ export function useStockPage({ movementsEnabled = false, movementsPage = 1, move
   const [dialogOpen, setDialogOpen] = useState(false);
   const [form, setForm] = useState<StockMovementForm>(DEFAULT_STOCK_MOVEMENT_FORM);
   const [cleanForm, setCleanForm] = useState<StockMovementForm>(DEFAULT_STOCK_MOVEMENT_FORM);
+  const [pendingMovement,setPendingMovement] = useState<MovementAttempt|null>(null);
+  const [attemptStorageError,setAttemptStorageError] = useState<string|null>(null);
   const submitLock = useRef(false);
   const editorGeneration = useRef(0);
   const [itemSearch, setItemSearch] = useState("");
@@ -130,6 +132,8 @@ export function useStockPage({ movementsEnabled = false, movementsPage = 1, move
     [currentCompany?.id, user?.id],
   );
 
+  const movementScope = useMemo(()=>user?.id&&currentCompany?.id ? {userId:user.id,companyId:currentCompany.id}:null,[user?.id,currentCompany?.id]);
+  const restorePending = useCallback((attempt:MovementAttempt)=>{setPendingMovement(attempt);setForm(normalizeMovementForm(attempt.form));setSelectedItem(normalizeStockMovementItem(attempt.selectedItem));setItemSearch("");setAttemptStorageError(null);setDialogOpen(true);},[]);
   const activeScope = useRef(draftStorageKey);
   activeScope.current = draftStorageKey;
 
@@ -152,8 +156,13 @@ export function useStockPage({ movementsEnabled = false, movementsPage = 1, move
       setItemSearch(draft.itemSearch);
       setSelectedItem(normalizeStockMovementItem(draft.selectedItem));
     }
+    setPendingMovement(null);setAttemptStorageError(null);
+    if(movementScope&&canVerifyMovement){
+      try {const attempt=readMovementAttempt(movementScope);if(attempt)restorePending(attempt);}
+      catch(error){setAttemptStorageError(getErrorMessage(error,"No se pudo leer una solicitud pendiente."));setDialogOpen(true);}
+    }
     setHydratedDraftKey(draftStorageKey);
-  }, [draftStorageKey]);
+  }, [draftStorageKey,movementScope,canVerifyMovement,restorePending]);
 
   const draftValue = useMemo<StockMovementDraft>(() => ({
     open: dialogOpen,
@@ -181,6 +190,12 @@ export function useStockPage({ movementsEnabled = false, movementsPage = 1, move
 
   const openCreateMovement = useCallback((item?: SearchableItem) => {
     editorGeneration.current++;
+    if(movementScope&&canVerifyMovement){
+      try {const attempt=readMovementAttempt(movementScope);if(attempt){restorePending(attempt);return;}}
+      catch(error){setAttemptStorageError(getErrorMessage(error,"No se pudo leer una solicitud pendiente."));setDialogOpen(true);return;}
+    }
+    if(!canRegisterMovement)return;
+    setPendingMovement(null);setAttemptStorageError(null);
     clearSessionDraft(draftStorageKey);
     setDialogOpen(true);
     const next = { ...DEFAULT_STOCK_MOVEMENT_FORM, item_id: item?.id ?? "" };
@@ -188,7 +203,7 @@ export function useStockPage({ movementsEnabled = false, movementsPage = 1, move
     setCleanForm(next);
     setItemSearch("");
     setSelectedItem(normalizeStockMovementItem(item));
-  }, [draftStorageKey]);
+  }, [draftStorageKey,movementScope,canVerifyMovement,canRegisterMovement,restorePending]);
 
   const { data: searchedItems = [], isFetching: searchingItems, error: itemSearchError, refetch: retryItemSearch } = useQuery({
     queryKey: queryKeys.stock.itemSearch(currentCompany?.id ?? null, deferredItemSearch),
@@ -269,72 +284,67 @@ export function useStockPage({ movementsEnabled = false, movementsPage = 1, move
 
   const saveMutation = useMutation({
     meta: { uxFlow: "stock.save" },
-    mutationFn: async ({ form, companyId, userId, selected }: {form: StockMovementForm; companyId: string | null; userId?: string; selected?: SearchableItem; scope: string | null; generation: number}) => {
-      if (!form.item_id) throw new Error("Selecciona un item");
-      if (!companyId) throw new Error("Selecciona una empresa para registrar stock");
-
-      if (!selected) {
-        throw new Error("El item seleccionado ya no esta disponible. Recarga Stock e intenta de nuevo");
+    mutationFn: async (submitted: {mode:"new"|"retry"|"verify";form:StockMovementForm;companyId:string|null;userId?:string;selected?:SearchableItem;scope:string|null;generation:number}) => {
+      const {form,companyId,userId,selected,mode}=submitted;
+      if(!companyId||!userId)throw new Error("Seleccioná una empresa y una sesión activa.");
+      if(!canVerifyMovement||(mode!=="verify"&&!canRegisterMovement))throw new Error("No tenés permiso para registrar y consultar este movimiento.");
+      const scope={companyId,userId};
+      let attempt=readMovementAttempt(scope);
+      if(mode==="new"){
+        if(attempt)throw new MovementPendingError("Ya hay una solicitud pendiente. Verificá o reintentá esa misma solicitud.");
+        if(!selected||!form.item_id)throw new Error("Seleccioná un ítem disponible.");
+        attempt=makeMovementAttempt(scope,form,selected);
+        persistMovementAttempt(scope,attempt);
+      }else if(!attempt){
+        throw new Error("No hay una solicitud pendiente. Podés continuar con un nuevo movimiento.");
       }
-
-      const quantity = Number(form.quantity.trim().replace(",", "."));
-      if (Number.isNaN(quantity) || !Number.isFinite(quantity) || quantity <= 0) {
-        throw new Error("La cantidad debe ser mayor a 0");
-      }
-      validateSaleQuantity(quantity, selected.unit);
-
-      const signedQuantity = form.type === "ADJUSTMENT" && form.adjustment_direction === "REMOVE" ? -quantity : quantity;
-
-      const costFields = optionalPurchaseCostFields(form);
-      const { error } = await supabase.from("stock_movements").insert({
-        company_id: companyId,
-        item_id: form.item_id,
-        type: form.type,
-        quantity: signedQuantity,
-        reference: form.reference || null,
-        created_by: userId,
-        ...costFields,
-      });
-      if (error) throw error;
+      if(activeScope.current===submitted.scope&&editorGeneration.current===submitted.generation)setPendingMovement(attempt);
+      return resolveMovementAttempt(scope,attempt,mode);
     },
-    onSuccess: (_data, submitted) => {
-      // Keep the same product for consecutive entries after a confirmed write.
-      // Errors and F5 never reclassify an unsaved draft as clean.
+    onSuccess: (attempt, submitted) => {
       if (activeScope.current === submitted.scope && editorGeneration.current === submitted.generation) {
-        const next = { ...DEFAULT_STOCK_MOVEMENT_FORM, item_id: submitted.form.item_id };
+        const next = { ...DEFAULT_STOCK_MOVEMENT_FORM, item_id: attempt.payload.item_id };
         setForm(next);
         setCleanForm(next);
+        setSelectedItem(normalizeStockMovementItem(attempt.selectedItem));
         setItemSearch("");
+        setPendingMovement(null);setAttemptStorageError(null);
       } else if (submitted.scope) {
         const stored = readStoredDraft(submitted.scope);
-        if (stored && JSON.stringify(normalizeMovementForm(stored.form)) === JSON.stringify(submitted.form)) clearSessionDraft(submitted.scope);
+        if (stored && JSON.stringify(normalizeMovementForm(stored.form)) === JSON.stringify(attempt.form)) clearSessionDraft(submitted.scope);
       }
       toast({ title: "Movimiento registrado" });
       void invalidateStockQueries(queryClient);
     },
-    onError: (error: unknown) => {
-      toast({
-        title: "Error",
-        description: getErrorMessage(error, "No se pudo registrar el movimiento."),
-        variant: "destructive",
-      });
+    onError: (error: unknown,submitted) => {
+      let remains=false;
+      if(activeScope.current===submitted.scope&&editorGeneration.current===submitted.generation&&submitted.companyId&&submitted.userId){
+        try{
+          const attempt=readMovementAttempt({companyId:submitted.companyId,userId:submitted.userId});
+          remains=!!attempt;setPendingMovement(attempt);setAttemptStorageError(null);
+          if(attempt){setForm(normalizeMovementForm(attempt.form));setSelectedItem(normalizeStockMovementItem(attempt.selectedItem));setItemSearch("");}
+        }catch(problem){remains=true;setAttemptStorageError(getErrorMessage(problem,"No se pudo verificar la solicitud local."));}
+      }
+      const message=getErrorMessage(error,"No se pudo registrar el movimiento.");
+      toast({title:remains||error instanceof MovementPendingError?"Movimiento pendiente":"Error", description:message,variant:"destructive"});
     },
     onSettled: () => { submitLock.current = false; },
   });
 
   const handleFormChange = useCallback((nextForm: StockMovementForm) => {
+    if(pendingMovement||attemptStorageError||submitLock.current)return;
     setForm(previous => previous.item_id !== nextForm.item_id || !isPositiveIngress(nextForm)
       ? { ...nextForm, unit_cost_ars: "", purchase_supplier: "" }
       : nextForm);
-  }, []);
+  }, [pendingMovement,attemptStorageError]);
 
   const handleItemSearchChange = useCallback((value: string) => {
-    setItemSearch(value);
-  }, []);
+    if(!pendingMovement&&!attemptStorageError&&!submitLock.current)setItemSearch(value);
+  }, [pendingMovement,attemptStorageError]);
 
   const handleSelectedItemChange = useCallback((item: SearchableItem | null) => {
-    setSelectedItem(item);
-  }, []);
+    if(!pendingMovement&&!attemptStorageError&&!submitLock.current)setSelectedItem(item);
+  }, [pendingMovement,attemptStorageError]);
 
   const handleDialogOpenChange = useCallback((open: boolean) => {
     if (open) {
@@ -343,6 +353,12 @@ export function useStockPage({ movementsEnabled = false, movementsPage = 1, move
     }
     resetMovementForm();
   }, [resetMovementForm]);
+
+  const submitWithMode=(mode:"new"|"retry"|"verify")=>{
+    if(saveMutation.isPending||submitLock.current||!canVerifyMovement||(mode!=="verify"&&!canRegisterMovement))return;
+    submitLock.current=true;
+    saveMutation.mutate({mode,form:{...form},companyId:currentCompany?.id??null,userId:user?.id,selected:itemsById.get(form.item_id),scope:draftStorageKey,generation:editorGeneration.current});
+  };
 
   return {
     currentCompany,
@@ -375,10 +391,9 @@ export function useStockPage({ movementsEnabled = false, movementsPage = 1, move
     handleFormChange,
     handleItemSearchChange,
     handleSelectedItemChange,
-    submitMovement: () => {
-      if (saveMutation.isPending || submitLock.current) return;
-      submitLock.current = true;
-      saveMutation.mutate({ form: {...form}, companyId: currentCompany?.id ?? null, userId: user?.id, selected: itemsById.get(form.item_id), scope: draftStorageKey, generation: editorGeneration.current });
-    },
+    pendingMovement: Boolean(pendingMovement),attemptStorageError,
+    submitMovement:()=>submitWithMode("new"),
+    retryPendingMovement:()=>submitWithMode("retry"),
+    verifyPendingMovement:()=>submitWithMode("verify"),
   };
 }
