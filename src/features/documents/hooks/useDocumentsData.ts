@@ -180,7 +180,8 @@ export function useDocumentsData({
         .eq("company_id", currentCompanyId!)
         .eq("price_list_id", selectedPriceListId)
         .eq("is_active", true)
-        .order("id")) as Promise<PriceListItemRow[]>;
+        // Composite primary key (price_list_id, item_id): the table has no id.
+        .order("item_id")) as Promise<PriceListItemRow[]>;
     },
   });
 

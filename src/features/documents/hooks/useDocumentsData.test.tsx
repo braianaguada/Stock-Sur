@@ -10,6 +10,10 @@ const state = vi.hoisted(() => ({
   results: new Map<string, { data?: unknown; error?: unknown; isPending?: boolean; refetch?: ReturnType<typeof vi.fn> }>(),
   rpc: vi.fn(),
   filters: [] as [string, unknown][],
+  orders: [] as [string, string][],
+  ranges: [] as [number, number][],
+  pages: new Map<number, unknown[]>(),
+  pageError: null as unknown,
 }));
 vi.mock("@tanstack/react-query", () => ({
   useQuery: (options: Query) => {
@@ -20,10 +24,16 @@ vi.mock("@tanstack/react-query", () => ({
 vi.mock("@/integrations/supabase/client", () => ({
   supabase: {
     rpc: state.rpc,
-    from: () => {
+    from: (table: string) => {
       const builder = {
         select: () => builder,
         eq: (field: string, value: unknown) => { state.filters.push([field, value]); return builder; },
+        order: (column: string) => { state.orders.push([table,column]); return builder; },
+        range: async (from: number, to: number) => {
+          state.ranges.push([from,to]);
+          if (table === "price_list_items" && state.orders.some(([t,column])=>t===table && column==="id")) return {data:null,error:new Error("42703: column price_list_items.id does not exist")};
+          return {data:state.pages.get(from)??[],error:state.pageError};
+        },
         maybeSingle: async () => ({ data: null, error: null }),
       };
       return builder;
@@ -45,7 +55,7 @@ function query(prefix: string, id?: string) {
   return state.queries.find(q => q.queryKey[0] === prefix && (!id || q.queryKey.includes(id)))!;
 }
 beforeEach(() => {
-  state.queries = []; state.results.clear(); state.filters = [];
+  state.queries = []; state.results.clear(); state.filters = []; state.orders = []; state.ranges = []; state.pages.clear(); state.pageError = null;
   state.rpc.mockReset().mockResolvedValue({ data: { rows: [], total: 0, page: 1 }, error: null });
 });
 describe("server document pagination", () => {
@@ -137,6 +147,20 @@ describe("server document pagination", () => {
     expect(source.enabled).toBe(true);
     await source.queryFn();
     expect(state.filters).toEqual([["company_id", "company-a"], ["id", "old-source"]]);
+  });
+  it("reads all list articles using the real composite key, and propagates database failures", async () => {
+    const company="company-a",list="list-1";
+    const first=Array.from({length:1000},(_,index)=>({item_id:String(index),calculated_price:121}));
+    const tail=[{item_id:"1000",calculated_price:242}];
+    state.pages.set(0,first);state.pages.set(1000,tail);
+    renderData({editorOpen:true,selectedPriceListId:list});
+    const dataQuery=state.queries.find(q=>JSON.stringify(q.queryKey)===JSON.stringify(queryKeys.documents.priceListItems(company,list)))!;
+    expect(await dataQuery.queryFn()).toEqual([...first,...tail]);
+    expect(state.orders).toEqual([["price_list_items","item_id"],["price_list_items","item_id"]]);
+    expect(state.ranges).toEqual([[0,999],[1000,1999]]);
+    expect(state.filters).toEqual([["company_id",company],["price_list_id",list],["is_active",true],["company_id",company],["price_list_id",list],["is_active",true]]);
+    const error=new Error("503 real list failure");state.pageError=error;
+    await expect(dataQuery.queryFn()).rejects.toBe(error);
   });
   it("exposes final rounded or particular price and leaves missing/pending/unknown values distinct",()=>{
     const company="company-a",list="list-1";
