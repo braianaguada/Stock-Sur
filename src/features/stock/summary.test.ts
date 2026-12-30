@@ -45,6 +45,16 @@ describe("unique stock summary", () => {
     expect(filterStockSummary(summary.entries, { ...DEFAULT_SUMMARY_CRITERIA, priority: "signal" }).map(e => e.row.item_id)).toEqual(["signal"]);
     expect(filterStockSummary(summary.entries, { ...DEFAULT_SUMMARY_CRITERIA, kind: "DEMAND_SPIKE" }).map(e => e.row.item_id)).toEqual(["spike"]);
   });
+  it("finds new commercial characteristics without exposing private ones",()=>{
+    const product=row("SKU-Y",{item_name:"Manguera",item_attributes:"Legacy",total:-1,item_characteristics_v2:[
+      {key:"diametro",label:"Diámetro",value:"3/8",unit:"pulg",commercial:true,order:10},
+      {key:"interno",label:"Nota",value:"PRIVADO123",unit:null,commercial:false,order:20}
+    ]});
+    const summary=buildStockSummary([product]);
+    expect(filterStockSummary(summary.entries,{...DEFAULT_SUMMARY_CRITERIA,search:"diámetro 3/8"})).toHaveLength(1);
+    expect(filterStockSummary(summary.entries,{...DEFAULT_SUMMARY_CRITERIA,search:"PRIVADO123"})).toHaveLength(0);
+  });
+
   it("searches complete item identity and filters priority, reason and rotation before pagination", () => {
     const rows = [
       row("SKU-1", { item_name: "Caño de cobre", item_supplier: "Ficticio Sur", demand_profile: "HIGH", total: -1 }),

@@ -1,3 +1,4 @@
+import { itemCommercialAttributesText } from "@/lib/item-display";
 import type { StockInsight } from "./insights";
 import type { StockRow } from "./types";
 
@@ -26,7 +27,7 @@ export function groupStockAlerts(alerts: StockInsight[], rows: StockRow[]) {
       kind: alert.kind, tone: alert.tone, action: actions[alert.kind], products: [],
     };
     const name = row?.item_name || alert.itemName;
-    const detail = [...new Set([row?.item_brand, row?.item_model, row?.item_attributes]
+    const detail = [...new Set([row?.item_brand, row?.item_model, row ? itemCommercialAttributesText({attributes:row.item_attributes,characteristics_v2:row.item_characteristics_v2}) : null]
       .map(value => value?.trim()).filter((value): value is string => Boolean(value) && value !== name))].join(" · ");
     group.products.push({ id: alert.id, name, detail, sku: row?.item_sku ?? "" });
     groups.set(alert.kind, group);

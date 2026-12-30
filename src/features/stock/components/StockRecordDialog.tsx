@@ -1,3 +1,4 @@
+import { itemCommercialAttributesText } from "@/lib/item-display";
 import { EntityDialog } from "@/components/common/EntityDialog";
 import { Button } from "@/components/ui/button";
 import { CategoryBadge, StatusBadge } from "@/components/common/VisualSystem";
@@ -52,7 +53,7 @@ export function StockRecordDialog({ stock, movement, attention, onClose, onViewM
         <Field title="SKU"><Value value={stock.item_sku}/></Field><Field title="Unidad"><Value value={stock.item_unit}/></Field>
         {stock.item_brand && <Field title="Marca">{stock.item_brand}</Field>}{stock.item_model && <Field title="Modelo">{stock.item_model}</Field>}
         {stock.item_supplier && <Field title="Proveedor">{stock.item_supplier}</Field>}{stock.item_category && <Field title="Categoría">{stock.item_category}</Field>}
-        {stock.item_attributes && <div className="col-span-2"><Field title="Atributos">{stock.item_attributes}</Field></div>}
+        {itemCommercialAttributesText({attributes:stock.item_attributes,characteristics_v2:stock.item_characteristics_v2}) && <div className="col-span-2"><Field title="Características">{itemCommercialAttributesText({attributes:stock.item_attributes,characteristics_v2:stock.item_characteristics_v2})}</Field></div>}
       </dl>
       <h3 className="mt-4 text-sm font-semibold">Rotación y cobertura</h3>
       <dl className="mt-2 grid grid-cols-2 gap-3 rounded-md border p-3">
@@ -78,7 +79,7 @@ export function StockRecordDialog({ stock, movement, attention, onClose, onViewM
         <Field title="Fecha y hora">{dateTime.format(new Date(movement.created_at))}</Field><Field title="Usuario">{movement.created_by_name ?? "Sistema"}</Field>
         <Field title="SKU"><Value value={movement.items?.sku}/></Field>{movement.items?.brand && <Field title="Marca">{movement.items.brand}</Field>}
         {movement.items?.model && <Field title="Modelo">{movement.items.model}</Field>}
-        {movement.items?.attributes && <div className="col-span-2"><Field title="Atributos">{movement.items.attributes}</Field></div>}
+        {movement.items && itemCommercialAttributesText(movement.items) && <div className="col-span-2"><Field title="Características">{itemCommercialAttributesText(movement.items)}</Field></div>}
         <div className="col-span-2"><Field title="Referencia">{movement.reference || "Sin referencia"}</Field></div>
       </dl>
       <p className="mt-3 text-xs text-muted-foreground">El historial conserva la cantidad registrada. La existencia actual se consulta por separado.</p>

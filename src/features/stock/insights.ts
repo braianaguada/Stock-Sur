@@ -1,3 +1,4 @@
+import { itemCommercialAttributesText } from "@/lib/item-display";
 import type { StockRow } from "@/features/stock/types";
 
 export type StockInsightTone = "RED" | "YELLOW" | "BLUE" | "GRAY";
@@ -40,10 +41,11 @@ function stockItemLabel(row: StockRow) {
 }
 
 function detailWithItemContext(row: StockRow, detail: string) {
+  const attributes = itemCommercialAttributesText({attributes:row.item_attributes,characteristics_v2:row.item_characteristics_v2});
   const context = [
     row.item_brand ? `Marca: ${row.item_brand}` : null,
     row.item_model ? `Modelo: ${row.item_model}` : null,
-    row.item_attributes ? `Detalle: ${row.item_attributes}` : null,
+    attributes ? `Detalle: ${attributes}` : null,
     row.item_category ? `Categoría: ${row.item_category}` : null,
     row.item_supplier ? `Proveedor: ${row.item_supplier}` : null,
   ].filter((value): value is string => Boolean(value));

@@ -1,3 +1,4 @@
+import { itemCommercialAttributesText } from "@/lib/item-display";
 import { useMemo, useState } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { ArrowUpRight, ChevronDown, Loader2, RefreshCw, Sparkles } from "lucide-react";
@@ -75,7 +76,7 @@ export function StockSummaryWorkspace(props: Props) {
   const columns = useMemo<ColumnDef<StockSummaryEntry, unknown>[]>(() => [
     { id: "product", header: "Producto / SKU", cell: ({ row }) => {
       const item = row.original.row;
-      const metadata = [item.item_sku, item.item_brand, item.item_model, item.item_attributes, item.item_category, item.item_supplier]
+      const metadata = [item.item_sku, item.item_brand, item.item_model, itemCommercialAttributesText({attributes:item.item_attributes,characteristics_v2:item.item_characteristics_v2}), item.item_category, item.item_supplier]
         .filter((value, index, values) => Boolean(value) && value !== item.item_name && values.indexOf(value) === index).join(" · ");
       return <PrimaryCell title={item.item_name} metadata={metadata} />;
     }},

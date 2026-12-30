@@ -34,13 +34,13 @@ import {
   canTransitionDocumentTo,
 } from "@/lib/permissions";
 import { queryKeys } from "@/lib/query-keys";
-import { openPrintWindow, requestPrintWhenReady, writePrintWindow } from "@/lib/print";
+import { DocumentPrintWorkspace, type DocumentPrintJob } from "@/features/documents/components/DocumentPrintWorkspace";
 import { fetchAllPages } from "@/lib/supabase-pagination";
 import { usePdfDownloadFeedback } from "@/components/common/PdfDownloadFeedback";
 import { savePrintHtmlAsPdf } from "@/lib/pdf-download";
 import { Copy, Link2, MessageCircle, Plus, Unlink, PackageCheck, Truck } from "lucide-react";
 import { PageContainer, PageHeader } from "@/components/ui/page";
-import { EMPTY_LINE } from "@/features/documents/constants";
+import { DOC_LABEL, EMPTY_LINE } from "@/features/documents/constants";
 import { validateManualLineCatalogLink, quotedLinesTotal, quotedLineTotal } from "@/features/documents/lib/manual-budget-lines";
 import { fetchBudgetConversionLines, type BudgetConversionLine } from "@/features/documents/lib/budget-conversion-links";
 import { BudgetConversionDialog } from "@/features/documents/components/BudgetConversionDialog";
@@ -253,6 +253,16 @@ export default function DocumentsPage() {
   const [downloadingDocumentId, setDownloadingDocumentId] = useState<string | null>(null);
   const [printingDocumentId, setPrintingDocumentId] = useState<string | null>(null);
   const outputLock = useRef(false);
+  const printRequest = useRef(0);
+  const [printJob, setPrintJob] = useState<(DocumentPrintJob & { doc: DocRow; company: string; scope: string }) | null>(null);
+  useEffect(() => {
+    if (printJob && (printJob.company !== workflowCompany || printJob.scope !== scope)) {
+      printRequest.current += 1;
+      setPrintJob(null);
+      outputLock.current = false;
+      setPrintingDocumentId(null);
+    }
+  }, [printJob, workflowCompany, scope]);
   const [draftForm, setDraftForm] = useState<DocumentFormState>(() =>
     buildEmptyDocumentForm(defaultPointOfSale),
   );
@@ -886,31 +896,36 @@ export default function DocumentsPage() {
     return { document: printableDocument, lines: lineRows, technicianName,internalContext:internalContext ? {...internalContext,destination:internalContext.destination??null}:null };
   };
 
+  const closePrintJob = () => {
+    printRequest.current += 1;
+    outputLock.current = false;
+    setPrintingDocumentId(null);
+    setPrintJob(null);
+  };
+
   const printDocument = async (document: DocRow) => {
     if (!workflowCompany || !isCurrentWorkflow() || !canPrintDocument(roles) || outputLock.current) return;
-    // Reserve the window synchronously so the browser associates it with the click.
-    const win = openPrintWindow(
-      "<!doctype html><html><head><title>Preparando documento...</title></head><body><p>Preparando documento...</p></body></html>",
-    );
-    if (!win) {
-      toast({ title: "No se pudo abrir la impresión", description: "Permití las ventanas emergentes para Stock Sur y reintentá.", variant: "destructive" });
-      return;
-    }
+    const key = ++printRequest.current;
+    const job = { key, doc: document, company: workflowCompany, scope, title: `${DOC_LABEL[document.doc_type]} ${formatNumber(document.document_number, document.point_of_sale)}` };
     outputLock.current = true;
     setPrintingDocumentId(document.id);
+    setPrintJob(job);
     try {
       const resources = await loadDocumentOutput(document, workflowCompany);
-      if (!isCurrentWorkflow() || win.closed) { if (!win.closed) win.close(); return; }
-      writePrintWindow(win, buildDocumentPrintHtml({
+      if (!isCurrentWorkflow() || printRequest.current !== key) return;
+      setPrintJob({ ...job, html: buildDocumentPrintHtml({
         ...resources, companySettings, vatDisplay: getVatDisplay(document.id),
-      }));
-      await requestPrintWhenReady(win, isCurrentWorkflow);
+      }) });
     } catch (error) {
-      if (!win.closed) win.close();
-      if (isCurrentWorkflow()) toast({ title: "No se pudo preparar la impresión", description: getErrorMessage(error), variant: "destructive" });
+      if (isCurrentWorkflow() && printRequest.current === key) {
+        setPrintJob({ ...job, error: getErrorMessage(error) });
+        toast({ title: "No se pudo preparar la impresión", description: getErrorMessage(error), variant: "destructive" });
+      }
     } finally {
-      outputLock.current = false;
-      setPrintingDocumentId(null);
+      if (printRequest.current === key) {
+        outputLock.current = false;
+        setPrintingDocumentId(null);
+      }
     }
   };
 
@@ -1486,6 +1501,12 @@ export default function DocumentsPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      {printJob && printJob.company === workflowCompany && printJob.scope === scope ? (
+        <DocumentPrintWorkspace key={printJob.key} job={printJob}
+          isCurrent={() => isCurrentWorkflow() && printRequest.current === printJob.key}
+          onClose={closePrintJob}
+          onRetry={() => { const doc = printJob.doc; closePrintJob(); void printDocument(doc); }} />
+      ) : null}
     </AppLayout>
   );
 }

@@ -99,7 +99,7 @@ export default function StockPage() {
     availableItems,
     stockByItemId,
     selectedItem,
-    searchingItems,
+    searchingItems, itemSearchError, retryItemSearch,
     allStockRows,
     stockRows,
     loadingStock,
@@ -129,7 +129,7 @@ export default function StockPage() {
   const startMovement = (row: StockRow) => {
     if (!canEditStock) return;
     closeDetails();
-    openCreateMovement({ id: row.item_id, name: row.item_name, sku: row.item_sku, unit: row.item_unit, supplier: row.item_supplier, brand: row.item_brand, model: row.item_model, attributes: row.item_attributes, category: row.item_category });
+    openCreateMovement({ id: row.item_id, name: row.item_name, sku: row.item_sku, unit: row.item_unit, supplier: row.item_supplier, brand: row.item_brand, model: row.item_model, attributes: row.item_attributes, characteristics_v2:row.item_characteristics_v2, category: row.item_category });
   };
   const viewMovements = (row: StockRow) => {
     if (!row.item_sku) return;
@@ -232,6 +232,7 @@ export default function StockPage() {
         brand: item.item_brand,
         model: item.item_model,
         attributes: item.item_attributes,
+        characteristics_v2: item.item_characteristics_v2,
         category: item.item_category,
       });
     }
@@ -435,7 +436,7 @@ export default function StockPage() {
         availableItems={availableItems}
         stockByItemId={stockByItemId}
         selectedItem={selectedItem}
-        searchingItems={searchingItems}
+        searchingItems={searchingItems} searchError={itemSearchError} onRetrySearch={()=>void retryItemSearch()}
         isSaving={isSaving}
         onOpenChange={handleDialogOpenChange}
         onSubmit={submitMovement}
