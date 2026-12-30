@@ -4,6 +4,7 @@ import { z } from "zod";
 import { DataState } from "@/components/common/DataState";
 import { StockCostLotsPanel } from "@/features/stock/components/StockCostLotsDialog";
 import { CostTimeline, type HistorySeries } from "@/features/stock/components/CostTimeline";
+import { knownBaseCost } from "@/features/price-lists/margin";
 import { getOperationalPrice } from "@/features/pricing/operational-price";
 import type { PriceRoundingConfig } from "@/features/pricing/rounding";
 import { supabase } from "@/integrations/supabase/client";
@@ -62,11 +63,11 @@ export function ItemPurchaseCostsTab({item,companyId,stock,canStock,canPrice,can
    if(error)throw error;return historySchema.parse(data);
   }});
  const selected=history.data?.rows.find(e=>e.id===eventId);
- const series:HistorySeries|undefined=canPrice&&history.data&&list?{name:`Precio de venta · ${list.price_lists.name}`,color:"#2455ad",points:history.data.rows.map(e=>({id:e.id,date:e.captured_at,value:e.effective_price,label:e.pending?"Pendiente":e.manual_price_enabled?"Particular":e.event_kind}))}:undefined;
+ const series:HistorySeries|undefined=canPrice&&history.data&&list?{name:`Precio de venta · ${list.price_lists.name}`,color:"#2455ad",points:history.data.rows.map(e=>({id:e.id,date:e.captured_at,value:e.manual_price_enabled||Number(e.effective_price)>0?e.effective_price:null,label:e.pending?"Pendiente":e.manual_price_enabled?"Particular":e.event_kind}))}:undefined;
  const currentPrice=list?getOperationalPrice({calculatedPrice:list.calculated_price,manualOverridePrice:list.final_price_override,manualPriceEnabled:list.manual_price_enabled,config:rounding}):null;
  const snapshot:Snapshot|null=selected?eventSnapshot(selected):list&&currentPrice?{
-  base:list.base_cost,gain:list.price_lists.utilidad_pct,freight:list.price_lists.flete_pct,tax:list.price_lists.impuesto_pct,stored:list.calculated_price,
-  effective:list.needs_recalculation&&!currentPrice.isProductOverride?null:currentPrice.price,pending:list.needs_recalculation,manual:currentPrice.isProductOverride,rounding:!!rounding.enabled,
+  base:knownBaseCost(list.base_cost,list.cost_known),gain:list.price_lists.utilidad_pct,freight:list.price_lists.flete_pct,tax:list.price_lists.impuesto_pct,stored:knownBaseCost(list.base_cost,list.cost_known)===null?null:list.calculated_price,
+  effective:!currentPrice.isProductOverride&&(list.needs_recalculation||knownBaseCost(list.base_cost,list.cost_known)===null||currentPrice.price===0)?null:currentPrice.price,pending:list.needs_recalculation||knownBaseCost(list.base_cost,list.cost_known)===null,manual:currentPrice.isProductOverride,rounding:!!rounding.enabled,
  }:null;
  return <section aria-label="Compras, costos y precios" className="min-w-0 space-y-4">
   <div className="flex flex-wrap items-end gap-3">
@@ -93,5 +94,5 @@ export function ItemPurchaseCostsTab({item,companyId,stock,canStock,canPrice,can
  </section>;
 }
 function eventSnapshot(e:PriceEvent): Snapshot {
- return {base:e.base_cost,gain:e.gain_pct,freight:e.freight_pct,tax:e.tax_pct,stored:e.calculated_price,effective:e.effective_price,pending:e.pending,manual:e.manual_price_enabled,rounding:e.rounding_enabled};
+ return {base:knownBaseCost(e.base_cost),gain:e.gain_pct,freight:e.freight_pct,tax:e.tax_pct,stored:e.calculated_price,effective:e.manual_price_enabled||Number(e.effective_price)>0?e.effective_price:null,pending:e.pending,manual:e.manual_price_enabled,rounding:e.rounding_enabled};
 }

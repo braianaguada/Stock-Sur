@@ -69,7 +69,7 @@ function operationalStatus(meta: ItemOperationalMeta | undefined, demand?: strin
   const mainPrice = meta?.main_price;
   const issues: string[] = [];
 
-  if (baseCost === null || baseCost === undefined || baseCost <= 0) {
+  if (baseCost === null || baseCost === undefined || baseCost < 0) {
     issues.push("costo");
   }
   if (meta?.main_price_pending) issues.push("precio pendiente");

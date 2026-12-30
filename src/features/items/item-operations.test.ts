@@ -30,6 +30,13 @@ describe("operational price and cost previews", () => {
     expect(catalogOperationalMeta({ ...base, main_price_tax_pct: undefined }, rounding)).toMatchObject({ main_price: null, margin_pct: null, main_price_unverified: true });
     expect(catalogOperationalMeta({ ...base, main_price_pending: true }, rounding)).toMatchObject({main_price:null,margin_pct:null});
   });
+  it("uses confirmed zero for a positive particular, never an unknown default", () => {
+    const manual = {...base,base_cost:0,main_price_manual_enabled:true,main_price_override:1210,main_price_pending:true};
+    expect(catalogOperationalMeta({...manual,cost_known:true},rounding)).toMatchObject({base_cost:0,main_price:1210,margin_pct:100});
+    expect(catalogOperationalMeta({...manual,cost_known:false},rounding)).toMatchObject({base_cost:null,main_price:1210,margin_pct:null});
+    expect(catalogOperationalMeta({...base,base_cost:0,cost_known:false},rounding)).toMatchObject({base_cost:null,main_price:null,margin_pct:null});
+    expect(previewListPrice({...row,manual_price_enabled:true,final_price_override:1210},0,rounding).margin).toBe(100);
+  });
   it("distinguishes an empty cost from deliberate zero", () => {
     expect(parsePriceDraft(" ")).toBeNull();
     expect(parsePriceDraft("0")).toBe(0);

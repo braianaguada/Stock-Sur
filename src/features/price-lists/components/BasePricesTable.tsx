@@ -1,3 +1,4 @@
+import { knownBaseCost } from "@/features/price-lists/margin";
 import { itemCommercialAttributesText } from "@/lib/item-display";
 import { useCallback, useMemo, useState } from "react";
 import type { ColumnDef, VisibilityState } from "@tanstack/react-table";
@@ -51,7 +52,8 @@ export function BasePricesTable({
     setEditing(edit && canEdit);
     setEditingRow(row);
     setSaveError(false);
-    setBaseCostDraft(row.base_cost === 0 ? "" : String(row.base_cost));
+    const confirmed = knownBaseCost(row.base_cost,row.cost_known);
+    setBaseCostDraft(confirmed === null ? "" : String(confirmed));
   }, [canEdit]);
 
   const [saving, setSaving] = useState(false);
@@ -146,7 +148,7 @@ export function BasePricesTable({
       header: () => <div className="text-right">Costo base</div>,
       cell: ({ row }) => (
         <RowActions>
-          <MoneyCell value={row.original.base_cost} />
+          {knownBaseCost(row.original.base_cost,row.original.cost_known) === null ? <span className="text-xs text-muted-foreground">Sin costo confirmado</span> : <MoneyCell value={row.original.base_cost} />}
           {canEdit && <RowActionButton
             label="Cambiar costo base"
             tone="edit"
@@ -211,10 +213,10 @@ export function BasePricesTable({
       />
       <EntityDialog open={Boolean(editingRow)} onOpenChange={open => { if (!open) guard.requestClose(); }} title={editing ? "Cambiar costo base" : "Detalle del costo"} description={editingRow ? `${editingRow.sku ?? "Sin SKU"} · ${editingRow.name}` : undefined} busy={busy} focusHeading contentClassName="sm:max-w-lg" footer={<><Button type="button" variant="outline" disabled={busy} onClick={guard.requestClose}>{editing ? "Cancelar" : "Cerrar"}</Button>{editing ? <Button data-ux-control="prices.cost" type="button" onClick={() => void saveBaseCost()} disabled={busy || parsedCost === null || !canEdit}>{busy ? "Guardando…" : "Guardar"}</Button> : canEdit ? <Button type="button" onClick={() => setEditing(true)}><Pencil className="mr-2 h-4 w-4" /> Cambiar costo base</Button> : null}</>}>
         {editingRow && <div className="space-y-4">
-          <div className="grid grid-cols-2 gap-3 rounded-md border bg-muted/20 p-3"><div><p className="text-xs text-muted-foreground">Costo actual</p><MoneyCell className="text-left text-base" value={editingRow.base_cost}/></div><div><p className="text-xs text-muted-foreground">Costo anterior</p>{editingRow.previous_base_cost == null ? <p className="text-sm">Sin datos</p> : <MoneyCell className="text-left" value={editingRow.previous_base_cost}/>}</div><div><p className="text-xs text-muted-foreground">Variación</p><p className="text-sm tabular-nums">{formatPercentDelta(editingRow.cost_variation_pct)}</p></div><div><p className="text-xs text-muted-foreground">Existencia</p><StockBadge total={stockByItemId?.get(editingRow.item_id)} unit={editingRow.unit}/></div></div>
+          <div className="grid grid-cols-2 gap-3 rounded-md border bg-muted/20 p-3"><div><p className="text-xs text-muted-foreground">Costo actual</p>{knownBaseCost(editingRow.base_cost,editingRow.cost_known)===null?<p className="text-sm">Sin costo confirmado</p>:<MoneyCell className="text-left text-base" value={editingRow.base_cost}/>}</div><div><p className="text-xs text-muted-foreground">Costo anterior</p>{editingRow.previous_base_cost == null ? <p className="text-sm">Sin datos</p> : <MoneyCell className="text-left" value={editingRow.previous_base_cost}/>}</div><div><p className="text-xs text-muted-foreground">Variación</p><p className="text-sm tabular-nums">{formatPercentDelta(editingRow.cost_variation_pct)}</p></div><div><p className="text-xs text-muted-foreground">Existencia</p><StockBadge total={stockByItemId?.get(editingRow.item_id)} unit={editingRow.unit}/></div></div>
           {editing ? <>
             <div className="space-y-2"><Label htmlFor="base-cost-draft">Nuevo costo</Label><Input id="base-cost-draft" type="number" min={0} step="any" value={baseCostDraft} disabled={busy} onChange={event => { setBaseCostDraft(event.target.value); setSaveError(false); }} onKeyDown={event => { if (event.key === "Enter") { event.preventDefault(); void saveBaseCost(); } }} /></div>
-            {parsedCost !== null && <div className="rounded-md border p-3"><p className="text-xs text-muted-foreground">Diferencia respecto del costo actual</p><MoneyCell value={parsedCost - editingRow.base_cost} className="text-left" /><p className="mt-1 text-xs text-muted-foreground">Las listas por fórmula se actualizan automáticamente al guardar. Los precios personalizados se conservan.</p></div>}
+            {parsedCost !== null && <div className="rounded-md border p-3"><p className="text-xs text-muted-foreground">Diferencia respecto del costo actual</p>{knownBaseCost(editingRow.base_cost,editingRow.cost_known)===null?<p className="text-sm">Sin referencia anterior confirmada</p>:<MoneyCell value={parsedCost - editingRow.base_cost} className="text-left" />}<p className="mt-1 text-xs text-muted-foreground">Las listas por fórmula se actualizan automáticamente al guardar. Los precios personalizados se conservan.</p></div>}
             {parsedCost === 0 && <p className="text-sm text-muted-foreground">Estás registrando costo cero de forma explícita; no habrá margen calculable.</p>}
             {saveError && <p role="alert" className="text-sm text-destructive">No se confirmó el cambio. Conservamos el valor ingresado para que puedas revisarlo.</p>}
           </> : <dl className="grid grid-cols-2 gap-3 rounded-md border p-3">{[["Marca",editingRow.brand],["Modelo",editingRow.model],["Categoría",editingRow.category],["Unidad",editingRow.unit],["Última actualización",formatTimestampDate(editingRow.updated_at)],["Usuario",renderUserName(editingRow.updated_by)]].filter(([label,value]) => ["Última actualización","Usuario","Unidad"].includes(label ?? "") || Boolean(value)).map(([label,value]) => <div key={label} className="min-w-0"><dt className="text-xs text-muted-foreground">{label}</dt><dd className="break-words text-sm">{value || "—"}</dd></div>)}{itemCommercialAttributesText(editingRow) && <div className="col-span-2"><dt className="text-xs text-muted-foreground">Atributos</dt><dd className="break-words text-sm">{itemCommercialAttributesText(editingRow)}</dd></div>}</dl>}

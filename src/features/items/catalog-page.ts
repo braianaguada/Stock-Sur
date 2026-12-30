@@ -4,6 +4,7 @@ import type { Item } from "./types";
 export type CatalogPageItem = Item & {
   stock: number;
   base_cost: number | null;
+  cost_known?: boolean | null;
   main_price_original: number | null;
   main_price_list_name: string | null;
   main_price_override?: number | null;

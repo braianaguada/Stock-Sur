@@ -12,7 +12,7 @@ import { formatMoney } from "@/features/price-lists/utils";
 import { OperationalPriceDisplay } from "@/features/pricing/OperationalPriceDisplay";
 import { getOperationalPrice } from "@/features/pricing/operational-price";
 import type { PriceRoundingConfig } from "@/features/pricing/rounding";
-import { calculateGrossMargin } from "@/features/price-lists/margin";
+import { calculateGrossMargin, knownBaseCost } from "@/features/price-lists/margin";
 
 type PriceListProductsTableProps = {
   isLoading?: boolean;
@@ -82,12 +82,13 @@ export function PriceListProductsTable({ rows, isLoading, errorMessage, onRetry,
                 ${formatMoney(row.original.final_price_override)}
               </span>
               <span className="text-xs whitespace-nowrap text-muted-foreground">
-                {row.original.needs_recalculation ? "Fórmula sin verificar" : "Fórmula: $" + formatMoney(row.original.calculated_price)}
+                {row.original.needs_recalculation || knownBaseCost(row.original.base_cost,row.original.cost_known) === null ? "Fórmula sin verificar" : "Fórmula: $" + formatMoney(row.original.calculated_price)}
               </span>
             </div>
           );
         }
 
+        if (knownBaseCost(row.original.base_cost, row.original.cost_known) === null) return <p className="text-right text-xs text-muted-foreground">Sin costo confirmado</p>;
         if (row.original.calculated_price === 0) return <span className="block text-right text-muted-foreground">—</span>;
         return (
           <OperationalPriceDisplay
@@ -134,8 +135,9 @@ export function PriceListProductsTable({ rows, isLoading, errorMessage, onRetry,
           manualPriceEnabled: row.original.manual_price_enabled,
           config: priceRoundingConfig,
         });
-        const margin = row.original.needs_recalculation ? null : calculateGrossMargin({
+        const margin = row.original.needs_recalculation && !operationalPrice.isProductOverride ? null : calculateGrossMargin({
           baseCost: Number(row.original.base_cost),
+          baseCostKnown: row.original.cost_known,
           grossPrice: operationalPrice.price,
           freightPct,
           taxPct,
@@ -158,7 +160,7 @@ export function PriceListProductsTable({ rows, isLoading, errorMessage, onRetry,
         const price = getOperationalPrice({ calculatedPrice: original.calculated_price, manualPriceEnabled: original.manual_price_enabled, manualOverridePrice: original.final_price_override, config: priceRoundingConfig }).price;
         if (original.needs_recalculation) return <StatusBadge tone="warning">Sin verificar</StatusBadge>;
         if (price === 0) return <StatusBadge tone="warning">{original.manual_price_enabled ? "Precio cero" : "Sin precio"}</StatusBadge>;
-        if (original.base_cost <= 0) return <StatusBadge tone="warning">Sin costo</StatusBadge>;
+        if (knownBaseCost(original.base_cost,original.cost_known) === null) return <StatusBadge tone="warning">Sin costo</StatusBadge>;
         return <StatusBadge tone="success">Actualizado</StatusBadge>;
       },
       meta: {

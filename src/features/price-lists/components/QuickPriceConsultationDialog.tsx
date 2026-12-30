@@ -1,3 +1,4 @@
+import { knownBaseCost } from "@/features/price-lists/margin";
 import { itemCommercialAttributesText } from "@/lib/item-display";
 import { useMemo, useState } from "react";
 import { EntityDialog } from "@/components/common/EntityDialog";
@@ -139,7 +140,7 @@ export function QuickPriceConsultationDialog({
                         {product.needs_recalculation ? <StatusBadge tone="warning">Pendiente</StatusBadge> : null}
                       </div>
                       <div className="col-span-2 min-w-0 text-right sm:col-span-1 sm:min-w-32">
-                        <p className="break-words tabular-nums text-lg font-semibold">{product.needs_recalculation && !operationalPrice.isProductOverride ? "Sin verificar" : operationalPrice.price === 0 && !operationalPrice.isProductOverride ? "Sin precio" : "$" + formatMoney(operationalPrice.price)}</p>
+                        <p className="break-words tabular-nums text-lg font-semibold">{product.needs_recalculation && !operationalPrice.isProductOverride ? "Sin verificar" : knownBaseCost(product.base_cost,product.cost_known)===null && !operationalPrice.isProductOverride ? "Sin costo confirmado" : operationalPrice.price === 0 && !operationalPrice.isProductOverride ? "Sin precio" : "$" + formatMoney(operationalPrice.price)}</p>
                         <p className="text-xs text-muted-foreground">
                           {operationalPrice.source === "PRODUCT_OVERRIDE" ? "Personalizado" : "Precio de lista"}
                         </p>

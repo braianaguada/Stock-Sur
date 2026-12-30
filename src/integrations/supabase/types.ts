@@ -1740,6 +1740,7 @@ export type Database = {
       item_pricing_base: {
         Row: {
           base_cost: number
+          cost_known: boolean
           company_id: string
           item_id: string
           updated_at: string
@@ -1747,6 +1748,7 @@ export type Database = {
         }
         Insert: {
           base_cost?: number
+          cost_known?: boolean
           company_id: string
           item_id: string
           updated_at?: string
@@ -1754,6 +1756,7 @@ export type Database = {
         }
         Update: {
           base_cost?: number
+          cost_known?: boolean
           company_id?: string
           item_id?: string
           updated_at?: string

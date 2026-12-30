@@ -3,13 +3,14 @@ import type { ItemOperationalMeta } from "./types";
 import { supabase } from "@/integrations/supabase/client";
 import { validateSaleQuantity } from "@/lib/stock-quantity";
 import { getOperationalPrice } from "@/features/pricing/operational-price";
-import { calculateGrossMargin } from "@/features/price-lists/margin";
+import { calculateGrossMargin, knownBaseCost } from "@/features/price-lists/margin";
 import type { PriceRoundingConfig } from "@/features/pricing/rounding";
 
 export type ItemListSnapshot = {
   price_list_id: string;
   calculated_price: number;
   base_cost: number;
+  cost_known?: boolean | null;
   final_price_override: number | null;
   manual_price_enabled: boolean;
   manual_price_note: string | null;
@@ -24,7 +25,7 @@ export function previewListPrice(row: ItemListSnapshot, cost: number, config: Pr
   return {
     formula,
     effective: effective.price,
-    margin: calculateGrossMargin({ baseCost: cost, grossPrice: effective.price, freightPct: list.flete_pct, taxPct: list.impuesto_pct }),
+    margin: calculateGrossMargin({ baseCost: cost, baseCostKnown: true, grossPrice: effective.price, freightPct: list.flete_pct, taxPct: list.impuesto_pct }),
     isManual: effective.isProductOverride,
   };
 }
@@ -70,21 +71,22 @@ export async function registerItemStockEntry(attempt: StockEntryAttempt, unit: s
 
 /** Never report a gross-price margin as if it were a margin net of IVA. */
 export function catalogOperationalMeta(item: CatalogPageItem, config: PriceRoundingConfig): ItemOperationalMeta {
+  const base = knownBaseCost(item.base_cost, item.cost_known);
   const hasPrice = item.main_price_original !== null || (item.main_price_manual_enabled && item.main_price_override != null);
   const operational = getOperationalPrice({
     calculatedPrice: item.main_price_original, manualOverridePrice: item.main_price_override,
     manualPriceEnabled: item.main_price_manual_enabled, config,
   });
   const hasMetadata = item.main_price_freight_pct != null && item.main_price_tax_pct != null && item.main_price_pending != null;
-  const price = hasMetadata && hasPrice && (!item.main_price_pending || operational.isProductOverride) ? operational.price : null;
+  const price = hasMetadata && hasPrice && (operational.isProductOverride || (base !== null && !item.main_price_pending && operational.price > 0)) ? operational.price : null;
   return {
-    stock: item.stock, base_cost: item.base_cost,
+    stock: item.stock, base_cost: base,
     main_price: price, main_price_original: item.main_price_original, main_price_list_name: item.main_price_list_name,
     main_price_source: hasMetadata ? (operational.isProductOverride ? "Particular" : "Fórmula") : undefined,
     main_price_pending: item.main_price_pending,
     main_price_unverified: !hasMetadata && item.main_price_list_name !== null,
-    margin_pct: hasMetadata && price !== null && item.base_cost != null && !item.main_price_pending
-      ? calculateGrossMargin({ baseCost: item.base_cost, grossPrice: price, freightPct: item.main_price_freight_pct, taxPct: item.main_price_tax_pct })
+    margin_pct: hasMetadata && price !== null && base != null && (!item.main_price_pending || operational.isProductOverride)
+      ? calculateGrossMargin({ baseCost: base, baseCostKnown: true, grossPrice: price, freightPct: item.main_price_freight_pct, taxPct: item.main_price_tax_pct })
       : null,
   };
 }

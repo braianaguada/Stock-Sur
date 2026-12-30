@@ -18,7 +18,7 @@ import { getOperationalPrice } from "@/features/pricing/operational-price";
 import type { PriceRoundingConfig } from "@/features/pricing/rounding";
 import { previewListPrice, registerItemStockEntry, recoverStockEntryAttempt, validateStockEntryAttempt, type ItemListSnapshot, type StockEntryAttempt } from "../item-operations";
 import { normalizeSaleUnit } from "@/lib/stock-quantity";
-import { calculateGrossMargin } from "@/features/price-lists/margin";
+import { calculateGrossMargin, knownBaseCost } from "@/features/price-lists/margin";
 import { formatDateTime } from "@/lib/formatters";
 import { ItemReadOnlyDetails } from "./ItemReadOnlyDetails";
 import { ItemPurchaseCostsTab } from "./ItemPurchaseCostsTab";
@@ -54,14 +54,23 @@ export function ItemOperationsDialog({ item, companyId, userId, canPrice, canPri
     queryKey: [...key, "prices"], enabled: canPrice,
     queryFn: async () => {
       const [base, rows, history] = await Promise.all([
-        supabase.from("item_pricing_base").select("base_cost,updated_at").eq("company_id", companyId).eq("item_id", item.id).maybeSingle(),
-        supabase.from("price_list_items").select("price_list_id, calculated_price, base_cost, final_price_override, manual_price_enabled, manual_price_note, needs_recalculation, price_lists!inner(name, flete_pct, utilidad_pct, impuesto_pct)").eq("company_id", companyId).eq("price_lists.company_id", companyId).eq("item_id", item.id).eq("is_active", true).order("price_list_id"),
+        supabase.from("item_pricing_base").select("base_cost,cost_known,updated_at").eq("company_id", companyId).eq("item_id", item.id).maybeSingle(),
+        supabase.from("price_list_items").select("price_list_id, calculated_price, base_cost, final_price_override, manual_price_enabled, manual_price_note, needs_recalculation, flete_pct, utilidad_pct, impuesto_pct, price_lists!inner(name, flete_pct, utilidad_pct, impuesto_pct)").eq("company_id", companyId).eq("price_lists.company_id", companyId).eq("item_id", item.id).eq("is_active", true).order("price_list_id"),
         supabase.from("item_pricing_base_history").select("id, changed_at, previous_base_cost, new_base_cost").eq("company_id", companyId).eq("item_id", item.id).order("changed_at", { ascending: false }).limit(10),
       ]);
       if (base.error) throw base.error;
       if (rows.error) throw rows.error;
       if (history.error) throw history.error;
-      return { base: base.data, lists: (rows.data ?? []) as unknown as ItemListSnapshot[], history: history.data ?? [] };
+      const baseRow = base.data;
+      const confirmed = knownBaseCost(baseRow?.base_cost,baseRow?.cost_known);
+      const lists = ((rows.data ?? []) as unknown as (ItemListSnapshot & {flete_pct?:number;utilidad_pct?:number;impuesto_pct?:number})[]).map(row => {
+        const formula = confirmed==null ? null : previewListPrice(row,confirmed,{enabled:false,increment:null}).formula;
+        const stale = confirmed!==null && (row.base_cost!==confirmed || Math.abs(row.calculated_price-formula!)>0.005 ||
+          (row.flete_pct!==undefined && row.flete_pct!==row.price_lists.flete_pct) || (row.utilidad_pct!==undefined && row.utilidad_pct!==row.price_lists.utilidad_pct) ||
+          (row.impuesto_pct!==undefined && row.impuesto_pct!==row.price_lists.impuesto_pct));
+        return {...row,base_cost:confirmed??row.base_cost,cost_known:confirmed!==null,needs_recalculation:row.needs_recalculation||stale};
+      });
+      return { base: baseRow, lists, history: history.data ?? [] };
     },
   });
   const movements = useQuery({
@@ -85,7 +94,7 @@ export function ItemOperationsDialog({ item, companyId, userId, canPrice, canPri
   const parsedEntryLotCost=parsePriceDraft(entryLotCost);
   const entryValid=Boolean(!recovery.blocked&&parsedQuantity&&parsedQuantity>0&&(normalizeSaleUnit(item.unit)!=="un"||Number.isInteger(parsedQuantity))&&(attempt||(entryLotCost.trim()?parsedEntryLotCost!==null:entryUnknownConfirmed)));
   const parsedOverride = priceDraft && parsePriceDraft(priceDraft.value);
-  const currentCost = prices.data?.base?.base_cost;
+  const currentCost = prices.isError ? null : knownBaseCost(prices.data?.base?.base_cost,prices.data?.base?.cost_known);
   async function saveCost() {
     if (!canPriceEdit || parsedCost === null) return;
     await execute(async () => {
@@ -137,8 +146,8 @@ export function ItemOperationsDialog({ item, companyId, userId, canPrice, canPri
   const mainList = listed.find(row=>row.price_lists.name.trim().toLocaleLowerCase("es-AR")==="consumidor final") ?? listed[0];
   const mainEffective=mainList ? getOperationalPrice({calculatedPrice:mainList.calculated_price,manualOverridePrice:mainList.final_price_override,
     manualPriceEnabled:mainList.manual_price_enabled,config:rounding}) : null;
-  const mainPrice=mainList&&mainEffective&&!prices.isError&&(!mainList.needs_recalculation||mainEffective.isProductOverride)&&mainEffective.source!=="FALLBACK" ? mainEffective.price : null;
-  const mainMargin=mainList&&mainPrice!=null&&currentCost!=null&&!mainList.needs_recalculation ? calculateGrossMargin({baseCost:currentCost,grossPrice:mainPrice,freightPct:mainList.price_lists.flete_pct,taxPct:mainList.price_lists.impuesto_pct}) : null;
+  const mainPrice=mainList&&mainEffective&&!prices.isError&&(mainEffective.isProductOverride||(currentCost!==null&&!mainList.needs_recalculation&&mainEffective.price>0))&&mainEffective.source!=="FALLBACK" ? mainEffective.price : null;
+  const mainMargin=mainList&&mainPrice!=null&&currentCost!=null&&(!mainList.needs_recalculation||mainEffective?.isProductOverride) ? calculateGrossMargin({baseCost:currentCost,baseCostKnown:true,grossPrice:mainPrice,freightPct:mainList.price_lists.flete_pct,taxPct:mainList.price_lists.impuesto_pct}) : null;
   const tabs = [
     {id:"summary" as const,label:"Resumen",allowed:true},
     {id:"stock" as const,label:"Stock y movimientos",allowed:canStock},
@@ -169,7 +178,7 @@ export function ItemOperationsDialog({ item, companyId, userId, canPrice, canPri
       {(canStock||canPrice)&&<MetricGrid columns={4}>
         {canStock&&<MetricCard label="Existencia" value={stockLabel} format="plain" helper="Stock informado por catálogo"/>}
         {canStock&&<MetricCard label="Valor con costo registrado" value={costState} format="plain" helper={lotTotals.estimatedQuantity>0?formatStockBalance(lotTotals.estimatedQuantity)+" "+item.unit+" estimados (separados)":lotTotals.unvaluedQuantity>0?formatStockBalance(lotTotals.unvaluedQuantity)+" "+item.unit+" sin costo confirmado":"Valuación histórica por partida"}/>}
-        {canPrice&&<MetricCard label="Costo base vigente" value={prices.isLoading?"Consultando":prices.isError?"Sin verificar":money(currentCost)} format="plain" helper="Referencia actual para venta; no revaloriza partidas"/>}
+        {canPrice&&<MetricCard label="Costo base vigente" value={prices.isLoading?"Consultando":prices.isError?"Sin verificar":currentCost===null?"Sin costo confirmado":money(currentCost)} format="plain" helper="Referencia actual para venta; no revaloriza partidas"/>}
         {canPrice&&<MetricCard label="Precio efectivo" value={money(mainPrice)} format="plain" helper={listLabel+(mainEffective?.isProductOverride?" · Particular":" · Fórmula")+(mainMargin==null?" · Margen sin verificar":" · Margen "+mainMargin.toLocaleString("es-AR",{maximumFractionDigits:1})+"%")}/>}
       </MetricGrid>}
       {visibleSection==="summary"&&<div className="grid min-w-0 gap-4 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
@@ -215,7 +224,7 @@ export function ItemOperationsDialog({ item, companyId, userId, canPrice, canPri
           <h3 className="text-lg font-semibold">Costo y precios de venta</h3>
           {!canPrice ? <p className="text-sm text-muted-foreground">Sin permiso para consultar precios.</p> : prices.isLoading ? <p role="status" className="text-sm">Cargando precios…</p> : prices.isError ? <div role="alert"><p>No se pudieron consultar los precios.</p><Button variant="outline" onClick={() => void prices.refetch()}>Reintentar</Button></div> : <>
             <div className="flex flex-wrap items-end gap-3 rounded-lg border p-3">
-              <div className="mr-auto"><p className="text-sm text-muted-foreground">Costo base vigente / {item.unit}</p><p className="font-semibold tabular-nums">{money(currentCost)}</p></div>
+              <div className="mr-auto"><p className="text-sm text-muted-foreground">Costo base vigente / {item.unit}</p><p className="font-semibold tabular-nums">{currentCost===null?"Sin costo confirmado":money(currentCost)}</p></div>
               {canPriceEdit && item.is_active && <><div className="space-y-1"><Label htmlFor="item-new-cost">Nuevo costo</Label><Input id="item-new-cost" type="number" min={0} step="any" value={costDraft} disabled={busy} onChange={e => setCostDraft(e.target.value)} /></div><Button data-ux-control="items.cost" disabled={busy || parsedCost === null} onClick={() => void saveCost()}>Guardar costo</Button></>}
             </div>
             {parsedCost !== null && <p role="status" className="text-sm text-muted-foreground">Vista previa de fórmulas con el nuevo costo. Los precios particulares se conservan. Las listas sin verificar no muestran un precio por fórmula definitivo.</p>}
@@ -223,13 +232,13 @@ export function ItemOperationsDialog({ item, companyId, userId, canPrice, canPri
             {(prices.data?.lists ?? []).map(row => {
               const saved = getOperationalPrice({ calculatedPrice: row.calculated_price, manualOverridePrice: row.final_price_override, manualPriceEnabled: row.manual_price_enabled, config: rounding });
               const preview = parsedCost === null ? null : previewListPrice(row, parsedCost, rounding);
-              const margin = row.needs_recalculation || currentCost == null ? null : calculateGrossMargin({ baseCost: currentCost, grossPrice: saved.price, freightPct: row.price_lists.flete_pct, taxPct: row.price_lists.impuesto_pct });
+              const margin = (row.needs_recalculation && !saved.isProductOverride) || currentCost == null ? null : calculateGrossMargin({ baseCost: currentCost, baseCostKnown:true, grossPrice: saved.price, freightPct: row.price_lists.flete_pct, taxPct: row.price_lists.impuesto_pct });
               const editing = priceDraft?.listId === row.price_list_id;
               return <div key={row.price_list_id} className="space-y-2 rounded-md border p-3">
                 <div className="grid min-w-0 grid-cols-2 items-start gap-3 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,.7fr)_minmax(0,.8fr)_auto]">
                   <div className="col-span-2 min-w-0 lg:col-span-1"><p className="break-words font-medium">{row.price_lists.name}</p><p className="text-xs text-muted-foreground">Flete {row.price_lists.flete_pct}% · Ganancia {row.price_lists.utilidad_pct}% · IVA {row.price_lists.impuesto_pct}%</p></div>
-                  <div className="min-w-0 text-right tabular-nums"><p className="text-xs text-muted-foreground lg:hidden">Fórmula registrada</p><p className="break-words text-sm">{money(row.calculated_price)}</p></div>
-                  <div className="min-w-0 text-right tabular-nums"><p className="text-xs text-muted-foreground lg:hidden">Precio final</p><p className="break-words font-semibold">{money(row.needs_recalculation && !saved.isProductOverride ? null : saved.price)}</p></div>
+                  <div className="min-w-0 text-right tabular-nums"><p className="text-xs text-muted-foreground lg:hidden">Fórmula registrada</p><p className="break-words text-sm">{money(currentCost===null||row.needs_recalculation?null:row.calculated_price)}</p></div>
+                  <div className="min-w-0 text-right tabular-nums"><p className="text-xs text-muted-foreground lg:hidden">Precio final</p><p className="break-words font-semibold">{money(!saved.isProductOverride && (row.needs_recalculation || currentCost===null || saved.price===0) ? null : saved.price)}</p></div>
                   <div className="min-w-0 text-right tabular-nums"><p className="text-xs text-muted-foreground lg:hidden">Margen bruto</p><p className="break-words text-sm">{margin===null?"Sin dato":margin.toLocaleString("es-AR",{maximumFractionDigits:1})+"%"}</p></div>
                   <div className="min-w-0 text-xs"><p className="text-muted-foreground lg:hidden">Origen</p><p className="font-medium">{saved.isProductOverride?"Particular":"Fórmula"}</p>{row.needs_recalculation&&<p className="text-muted-foreground">Sin verificar</p>}</div>
                   <div className="col-span-2 flex justify-end lg:col-span-1">{canPriceEdit && item.is_active && !editing && <Button size="sm" variant="outline" disabled={busy || priceDraft !== null} onClick={() => setPriceDraft({ listId: row.price_list_id, value: row.final_price_override == null ? "" : String(row.final_price_override), manual: row.manual_price_enabled })}>Cambiar precio</Button>}</div>
