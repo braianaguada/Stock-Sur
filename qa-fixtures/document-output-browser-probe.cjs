@@ -14,7 +14,7 @@ const routes=['/','/items','/combos','/stock','/market-radar','/suppliers','/pur
 const variants={desktop:{width:1366,height:768},mobile:{width:390,height:844,isMobile:true,hasTouch:true}};
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 let stored=null, savedLines=[], savedRequests=[], writeResources=[];
-let listRequests=[], outputRequests=[], failPdf=false;
+let listRequests=[], outputRequests=[], failPdf=false, slowPrint=false;
 const remitoId='50000000-0000-4000-8000-000000000002';
 const listId='40000000-0000-4000-8000-000000000001', docId='50000000-0000-4000-8000-000000000001';
 async function mockContext(browser,variant){
@@ -23,9 +23,15 @@ async function mockContext(browser,variant){
  const remito={...base,id:remitoId,document_number:567,doc_type:'REMITO',status:'EMITIDO'};
  const docs=[stored,remito];
  savedLines=[{id:'line-1',document_id:docId,item_id:null,line_order:1,sku_snapshot:'SKU-QA-566',description:'Manguera QA',unit:'m',quantity:1,unit_price:121,line_total:121,pricing_mode:'MANUAL_PRICE',suggested_unit_price:121}];
- savedRequests=[];writeResources=[];listRequests=[];outputRequests=[];failPdf=false;
+ savedRequests=[];writeResources=[];listRequests=[];outputRequests=[];failPdf=false;slowPrint=false;
  const context=await browser.newContext({viewport:{width:variant.width,height:variant.height},isMobile:variant.isMobile??false,hasTouch:variant.hasTouch??false,acceptDownloads:true});
- await context.addInitScript(s=>{window.__qaPrintCalls=[];const original=window.open;window.open=function(...args){if(window.__qaBlockPopup)return null;const popup=original.apply(window,args);if(popup)popup.print=()=>{window.__qaPrintCalls.push({title:popup.document.title,text:popup.document.body.innerText});};return popup;};window.showSaveFilePicker=()=>{window.__qaPickerCalled=true;throw Error('download must use browser manager')};if(!sessionStorage.getItem('ux-qa-seeded')){localStorage.setItem('sb-stock-sur-tests-auth-token',JSON.stringify(s));sessionStorage.setItem('ux-qa-seeded','yes')}},session);
+ await context.addInitScript(s=>{
+   window.__qaPrintEvents=[];
+   window.addEventListener("beforeprint",()=>window.__qaPrintEvents.push({type:"beforeprint",text:document.querySelector("#stock-sur-doc-print")?.textContent||""}));
+   window.addEventListener("afterprint",()=>window.__qaPrintEvents.push({type:"afterprint"}));
+   window.showSaveFilePicker=()=>{window.__qaPickerCalled=true;throw Error("download must use browser manager")};
+   if(!sessionStorage.getItem("ux-qa-seeded")){localStorage.setItem("sb-stock-sur-tests-auth-token",JSON.stringify(s));sessionStorage.setItem("ux-qa-seeded","yes")}
+ },session);
  await context.route('**/*',async route=>{
   const r=route.request(),u=new URL(r.url());if(u.hostname==='127.0.0.1' && u.pathname==='/api/render-pdf'){
    outputRequests.push(r.postDataJSON());
@@ -57,7 +63,7 @@ async function mockContext(browser,variant){
     const args=r.postDataJSON();savedRequests.push(args);stored={...args.p_header,id:docId,status:'BORRADOR',issue_date:'2026-12-28',document_number:1,created_at:'2026-12-28T12:00:00Z',source_document_id:null,source_document_type:null,source_document_number_snapshot:null,external_invoice_number:null,external_invoice_status:null,external_invoice_date:null};
     savedLines=args.p_lines.map((line,i)=>({...line,id:'line-'+i,document_id:docId}));payload=docId;break;
    }
-   case 'documents':{const selected=docs.find(d=>u.searchParams.get('id')==='eq.'+d.id);payload=r.headers().accept?.includes('vnd.pgrst.object')?(selected??null):(selected?[selected]:docs);break;}
+   case 'documents':{if(slowPrint&&u.searchParams.get('id')?.startsWith('eq.'))await sleep(6000);const selected=docs.find(d=>u.searchParams.get('id')==='eq.'+d.id);payload=r.headers().accept?.includes('vnd.pgrst.object')?(selected??null):(selected?[selected]:docs);break;}
    case 'cash_sales':payload=[{id:'qa-sale',document_id:remitoId,sold_at:'2026-12-28T14:00:00Z',amount_total:121,payment_method:'EFECTIVO_REMITO',receipt_kind:'REMITO',receipt_reference:null,status:'REGISTRADA',business_date:'2026-12-28'}];break;
    case 'cash_expenses':case 'cash_adjustments':payload=[];break;
    case 'document_lines':payload=savedLines.map(line=>({...line,document_id:u.searchParams.get('document_id')?.slice(3)}));break;
@@ -93,7 +99,7 @@ const assert=require('node:assert/strict');
  const results=[];
  try {
  for(const [viewport,variant] of Object.entries(variants)){
-  const ctx=await mockContext(browser,variant);const page=await ctx.newPage();let errors=[];page.on('pageerror',e=>errors.push(e.message));
+  const ctx=await mockContext(browser,variant);let page=await ctx.newPage();let errors=[];page.on('pageerror',e=>errors.push(e.message));
   const search=page.getByRole('textbox',{name:'Buscar documentos'});
   await page.goto(origin+'/documents',{waitUntil:'domcontentloaded'});
   await search.waitFor({timeout:20000}).catch(async e=>{ console.error('UI:',page.url(),(await page.locator('body').innerText()).slice(0,1200),errors); throw e; });
@@ -108,16 +114,30 @@ const assert=require('node:assert/strict');
   assert(listRequests.some(r=>r.p_search==='0007-00000567'&&r.p_page===1));
   const print=page.getByRole('button',{name:'Imprimir',exact:true}).first();
   await print.waitFor();
-  const popupPromise=page.waitForEvent('popup');
   await print.click();
-  const popup=await popupPromise;
-  await page.waitForFunction(()=>window.__qaPrintCalls.length===1,{},{timeout:10000});
-  const call=await page.evaluate(()=>window.__qaPrintCalls[0]);
-  assert(call.text.includes('Manguera QA')&&call.text.includes('0007-00000567'));
-  assert(await popup.getByRole('button',{name:'Imprimir / Guardar PDF'}).count());
-  await popup.getByRole('button',{name:'Imprimir / Guardar PDF'}).click();
-  await page.waitForFunction(()=>window.__qaPrintCalls.length===2);
-  await popup.close();
+  let printDialog=page.getByRole("dialog",{name:"Imprimir documento"});
+  let printNow=printDialog.getByRole("button",{name:"Imprimir ahora"});
+  await printDialog.waitFor({timeout:12000});
+  await printNow.waitFor();
+  await page.waitForFunction(()=>!document.querySelector('[role="dialog"] button:disabled')?.textContent?.includes("Imprimir ahora"),{},{timeout:10000});
+  await page.waitForFunction(()=>window.__qaPrintEvents.some(e=>e.type==="beforeprint"),{},{timeout:10000}).catch(()=>{});
+  const autoPrintCount=await page.evaluate(()=>window.__qaPrintEvents.filter(e=>e.type==="beforeprint").length);
+  assert(autoPrintCount>0,"list click never invoked Chromium native print");
+  assert.equal(ctx.pages().length,1,"unexpected popup");
+  const printed=await page.evaluate(()=>window.__qaPrintEvents.find(e=>e.type==="beforeprint"&&e.text.includes("Manguera QA")));
+  assert(printed && printed.text.includes("0007-00000567"));
+  await printDialog.getByRole("button",{name:"Cerrar",exact:true}).click();
+  await printDialog.waitFor({state:"hidden"});
+  assert.equal(await page.locator("#stock-sur-doc-print").count(),0);
+  // Chromium headless leaves the native preview pending (Page.printToPDF
+  // reports "already being printed"), unlike desktop where the user closes
+  // the preview. Use a fresh tab to test future outputs without replacing print.
+  await page.close();
+  page=await ctx.newPage();page.on('pageerror',e=>errors.push(e.message));
+  printDialog=page.getByRole("dialog",{name:"Imprimir documento"});printNow=printDialog.getByRole("button",{name:"Imprimir ahora"});
+  await page.goto(origin+'/documents',{waitUntil:'domcontentloaded'});
+  await page.getByRole('textbox',{name:'Buscar documentos'}).fill('0007-00000567');
+  await page.getByText('0007-00000567',{exact:true}).filter({visible:true}).waitFor({timeout:10000});
   await page.getByRole('button',{name:'Descargar PDF',exact:true}).first().waitFor();
   const nativePromise=page.waitForEvent('download');
   await page.getByRole('button',{name:'Descargar PDF',exact:true}).first().click();
@@ -132,10 +152,38 @@ const assert=require('node:assert/strict');
   await page.reload({waitUntil:'domcontentloaded'});
   const detailPrint=page.getByRole('button',{name:'Abrir impresion'});
   await detailPrint.waitFor({timeout:12000});
-  await page.evaluate(()=>window.__qaBlockPopup=true);
+  // Slow preparation expires transient user activation; native retry remains
+  // available even with popup creation unavailable, without overriding print.
+  await page.evaluate(()=>{window.open=()=>null;});
+  slowPrint=true;
   await detailPrint.click();
-  await page.getByText('No se pudo abrir la impresión',{exact:true}).waitFor({timeout:7000});
-  await page.evaluate(()=>window.__qaBlockPopup=false);
+  await printDialog.waitFor();
+  await printNow.waitFor();
+  await page.waitForFunction(()=>!Array.from(document.querySelectorAll('button')).find(b=>b.textContent?.includes("Imprimir ahora"))?.disabled,{},{timeout:18000});
+  const prior=await page.evaluate(()=>window.__qaPrintEvents.filter(e=>e.type==="beforeprint").length);
+  assert.equal(prior,0,"slow preparation should not auto print after activation expires");
+  const pdf=await page.pdf({format:"A4",printBackground:true,preferCSSPageSize:true});
+  const {getDocument}=await import("pdfjs-dist/legacy/build/pdf.mjs");
+  const pdfDoc=await getDocument({data:new Uint8Array(pdf),useSystemFonts:true}).promise;
+  assert.equal(pdfDoc.numPages,1);
+  const dims=(await pdfDoc.getPage(1)).view;assert(Math.abs((dims[2]-dims[0])-595)<2 && Math.abs((dims[3]-dims[1])-842)<2,"not A4");
+  const pageText=await (await pdfDoc.getPage(1)).getTextContent();
+  const bodyText=pageText.items.map(x=>x.str||"").join(" ");
+  assert(bodyText.includes("Manguera QA")&&bodyText.includes("0007-00000567"));
+  assert(!bodyText.includes("Imprimir ahora")&&!bodyText.includes("Buscar documentos")&&!bodyText.includes("Configuración"));
+  const footer=pageText.items.find(x=>/No reemplaza comprobante fiscal/i.test(x.str||""));
+  assert(footer && footer.transform[5]<65, "footer not anchored");
+  if(process.env.QA_OUTPUT){fs.mkdirSync(process.env.QA_OUTPUT,{recursive:true});fs.writeFileSync(path.join(process.env.QA_OUTPUT,'native-'+viewport+'.pdf'),pdf);await page.screenshot({path:path.join(process.env.QA_OUTPUT,'print-workspace-'+viewport+'.png')});}
+  await pdfDoc.destroy();
+
+  const beforeManual=await page.evaluate(()=>window.__qaPrintEvents.filter(e=>e.type==="beforeprint").length);
+  await printNow.click();
+  await page.waitForFunction(n=>window.__qaPrintEvents.filter(e=>e.type==="beforeprint").length>n,beforeManual,{timeout:10000});
+  assert.equal(ctx.pages().length,1);
+  slowPrint=false;
+  await printDialog.getByRole("button",{name:"Cerrar",exact:true}).click();
+  await printDialog.waitFor({state:"hidden"});
+  await detailPrint.waitFor();
   failPdf=true;
   await page.getByRole('dialog').getByRole('button',{name:'Descargar PDF'}).click();
   await page.getByText('No se pudo descargar el PDF',{exact:true}).waitFor({timeout:10000});
@@ -173,7 +221,7 @@ const assert=require('node:assert/strict');
   await page.getByText('Empresa pública demo',{exact:true}).waitFor({timeout:12000});
   assert.equal(await page.getByText('IVA incluido (21%)',{exact:true}).count(),0);
   assert.equal(errors.length,0);
-  results.push({viewport,search:true,printRequests:2,popupBlockedFeedback:true,nativeDownload:downloaded.suggestedFilename(),nativeExcel:excel.suggestedFilename(),f5DetailRecovery:true,pdf503Feedback:true,publicKeyboardDownload:true,publicF5Compact:true,pageErrors:errors});
+  results.push({viewport,search:true,nativeBeforePrint:true,autoPrintCount,noPopup:true,printOnlyPdf:true,popupBlockedWorks:true,nativeDownload:downloaded.suggestedFilename(),nativeExcel:excel.suggestedFilename(),f5DetailRecovery:true,pdf503Feedback:true,publicKeyboardDownload:true,publicF5Compact:true,pageErrors:errors});
   await ctx.close();
  }
  console.log(JSON.stringify(results,null,2));
