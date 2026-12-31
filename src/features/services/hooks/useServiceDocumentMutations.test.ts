@@ -1,4 +1,4 @@
-import { webcrypto } from "node:crypto";
+import { createHash } from "node:crypto";
 import { buildInitialServiceDocumentForm } from "../logic";
 import { renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -49,7 +49,14 @@ function useServiceDocumentMutations(params: Parameters<typeof useMutations>[0])
 
 describe("useServiceDocumentMutations", () => {
   beforeEach(() => {
-    Object.defineProperty(crypto,"subtle",{configurable:true,value:webcrypto.subtle});
+    // JSDOM FileReader produces a cross-realm ArrayBuffer that Node 20 WebCrypto
+    // rejects. Bridge the bytes into Node's realm while preserving real SHA-256.
+    Object.defineProperty(crypto, "subtle", { configurable: true, value: {
+      digest: async (algorithm: string, bytes: ArrayBuffer) => {
+        if (algorithm !== "SHA-256") throw new Error("Unexpected digest algorithm");
+        return createHash("sha256").update(Buffer.from(new Uint8Array(bytes))).digest();
+      },
+    } });
     localStorage.clear();
     rpc.mockReset();
     upload.mockReset();
@@ -146,7 +153,7 @@ describe("useServiceDocumentMutations", () => {
     const execute=()=>hook.upsertMutation.mutationFn("DRAFT");
     if(exact) await expect(execute()).resolves.toMatchObject({id:"doc-1"});
     else await expect(execute()).rejects.toThrow("upload response lost");
-    expect(upload).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/company-1\/doc-1\/sha256-[a-f0-9]{64}\.jpg$/),file,{contentType:"image/jpeg",upsert:false});
+    expect(upload).toHaveBeenCalledExactlyOnceWith("company-1/doc-1/sha256-6105d6cc76af400325e94d588ce511be5bfdbb73b437dc51eca43917d7a43e3d.jpg",file,{contentType:"image/jpeg",upsert:false});
     expect(download).toHaveBeenCalledExactlyOnceWith(upload.mock.calls[0][0]);
     expect(attachmentSingle).toHaveBeenCalledTimes(exact?1:0);
   });
