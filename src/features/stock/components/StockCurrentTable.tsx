@@ -86,7 +86,7 @@ export function StockCurrentTable({
     {
       accessorKey: "item_sku",
       header: () => "SKU",
-      cell: ({ row }) => <span className="block break-words text-xs text-muted-foreground md:whitespace-nowrap">{row.original.item_sku}</span>,
+      cell: ({ row }) => <span className="block break-all text-xs text-muted-foreground md:whitespace-nowrap">{row.original.item_sku}</span>,
       meta: {
         className: "min-w-[7rem]",
       },

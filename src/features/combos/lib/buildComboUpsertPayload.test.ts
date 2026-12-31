@@ -9,6 +9,8 @@ describe("buildComboUpsertPayload", () => {
       name: " Combo ",
       description: " Desc ",
       isActive: true,
+      expectedUpdatedAt: null,
+      expectedLineIds: [],
       lines: [
         { item_id: "item-1", quantity: 2, line_order: 1, notes: " note " },
         { item_id: "", quantity: 1, line_order: 2, notes: "" },
@@ -21,6 +23,8 @@ describe("buildComboUpsertPayload", () => {
       p_name: "Combo",
       p_description: "Desc",
       p_is_active: true,
+      p_expected_updated_at: null,
+      p_expected_line_ids: [],
       p_lines: [{ item_id: "item-1", quantity: 2, line_order: 1, notes: "note" }],
     });
   });

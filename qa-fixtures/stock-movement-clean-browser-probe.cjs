@@ -28,6 +28,7 @@ async function mockContext(browser,variant){
   const resource=u.pathname.split('/').at(-1),select=u.searchParams.get('select');let payload=[];
   if(r.method()!=='GET' && u.pathname.includes('/rest/v1/')) writeResources.push(resource);
   switch(resource){
+   case 'stock_entry_capabilities':payload={legacy:true,v2:true,manual:true};break;
    case 'user_roles':payload=[{role:'admin'},{role:'superadmin'}];break;
    case 'company_users':payload=select==='id'?{id:'member-1'}:[{id:'member-1',company_id:company},{id:'member-2',company_id:company2}];break;
    case 'companies':payload=[{id:company,name:'Empresa Demo',slug:'empresa-demo',status:'ACTIVE'},{id:company2,name:'Empresa Segunda',slug:'segunda',status:'ACTIVE'}];break;
@@ -69,12 +70,12 @@ async function mockContext(browser,variant){
    case 'get_dashboard_period_product_insights':payload={metricVersion:2,products:[],totals:{},topItems:[]};break;
    case 'list_users_with_access':payload=[];break;
    case 'get_public_document_payload':case 'get_public_service_document_payload':payload={status:'not_found'};break;
-   case 'search_items_v2': if(r.postDataJSON().p_query==='fallo')return route.fulfill({status:503,headers:h,body:JSON.stringify({message:'QA error'})});payload=[original];break; case 'search_items':throw new Error('Legacy search invoked');   case 'stock_movements': {
+   case 'search_items_v2': if(r.postDataJSON().p_query==='fallo')return route.fulfill({status:503,headers:h,body:JSON.stringify({message:'QA error'})});payload=[original];break; case 'search_items':throw new Error('Legacy search invoked');   case 'register_manual_stock_movement_atomic': {
      if(r.method()==='POST'){
-       const body=r.postDataJSON();const entry=Array.isArray(body)?body[0]:body;movementAttempts.push(entry);
+       const b=r.postDataJSON();const entry={id:b.p_operation_id,company_id:b.p_company_id,item_id:b.p_item_id,type:b.p_type,quantity:b.p_quantity,reference:b.p_reference,unit_cost_ars:b.p_unit_cost_ars,purchase_supplier:b.p_purchase_supplier,created_by:uid};movementAttempts.push(entry);
        if(failNext){failNext=false;return route.fulfill({status:400,headers:h,body:JSON.stringify({code:'22023',message:'QA rechazo confirmado'})});}
        savedMovements.push(entry);mockStock+=Number(entry.quantity);payload=[];
-     }else payload=[];
+     } break; } case 'stock_movements': { payload=savedMovements.filter(x=>u.searchParams.get("id")==="eq."+x.id&&u.searchParams.get("company_id")==="eq."+x.company_id);
      break;
    }
  case 'user':payload=user;break;

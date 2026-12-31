@@ -63,43 +63,34 @@ function formatMargin(value: number | null | undefined) {
   return `${value.toLocaleString("es-AR", { maximumFractionDigits: 1 })}%`;
 }
 
-function operationalStatus(meta: ItemOperationalMeta | undefined, demand?: string | null) {
-  const stock = meta?.stock;
+function commercialStatus(meta: ItemOperationalMeta | undefined) {
   const baseCost = meta?.base_cost;
   const mainPrice = meta?.main_price;
   const issues: string[] = [];
 
-  if (baseCost === null || baseCost === undefined || baseCost <= 0) {
+  if (baseCost === null || baseCost === undefined || baseCost < 0) {
     issues.push("costo");
   }
-  if (meta?.main_price_pending) issues.push("precio pendiente");
   if (meta?.main_price_unverified) issues.push("precio sin verificar");
+  else if (meta?.main_price_pending) issues.push("precio pendiente");
   else if (mainPrice === null || mainPrice === undefined || mainPrice <= 0) {
     issues.push("precio");
   }
-  if (stock === null || stock === undefined || stock <= 0) {
-    issues.push("stock");
-  } else {
-    const isLow = isLowCatalogStock(stock, demand);
-    if (isLow) issues.push("stock bajo");
-  }
-
   if (issues.length === 0) {
     return {
       label: "OK",
-      detail: "Sin alertas operativas",
+      detail: "Costo y precio sin alertas",
       tone: "success" as const,
     };
   }
 
-  const issueLabels: Record<string, string> = { costo: "Sin costo", precio: "Sin precio", "precio pendiente": "Precio pendiente", "precio sin verificar": "Precio sin verificar", stock: "Revisar stock", "stock bajo": "Stock bajo" };
+  const issueLabels: Record<string, string> = { costo: "Sin costo", precio: "Sin precio", "precio pendiente": "Precio pendiente", "precio sin verificar": "Precio sin verificar" };
   const label = issues.length === 1 ? issueLabels[issues[0]] : `${issues.length} alertas`;
-  const hasBlockingIssue = issues.some((issue) => issue !== "stock bajo");
 
   return {
     label,
     detail: issues.map(issue => issueLabels[issue]).join(", "),
-    tone: hasBlockingIssue ? "danger" as const : "warning" as const,
+    tone: "danger" as const,
   };
 }
 
@@ -165,7 +156,7 @@ function ItemsDataTableComponent({
           onToggleSort={() => onSort("sku")}
         />
       ),
-      cell: ({ row }) => <span className="block break-all font-mono text-[11px]">{row.original.sku}</span>,
+      cell: ({ row }) => <span className="block break-all font-mono text-xs">{row.original.sku}</span>,
       meta: {
         className: "min-w-[9.5rem]",
 
@@ -383,7 +374,7 @@ function ItemsDataTableComponent({
           <DataState variant="empty" title="No se encontraron ítems" actionLabel={onClearFilters ? "Limpiar filtros" : undefined} onAction={onClearFilters} />
         ) : items.map((item) => {
           const meta = operationalMetaByItemId.get(item.id);
-          const status = operationalStatus(meta, item.demand_profile);
+          const status = commercialStatus(meta);
           const isSelected = selectedItemIds.includes(item.id);
 
           return (
@@ -403,7 +394,7 @@ function ItemsDataTableComponent({
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <p className="break-words text-sm font-semibold">{item.name}</p>
-                      <p className="break-all font-mono text-[11px] text-muted-foreground">{item.sku}</p>
+                      <p className="break-all font-mono text-xs text-muted-foreground">{item.sku}</p>
                     </div>
                     <StatusBadge tone={item.is_active ? "success" : "muted"} className="shrink-0">
                       {item.is_active ? "Activo" : "Inactivo"}
@@ -423,7 +414,7 @@ function ItemsDataTableComponent({
                   <div className="mt-1"><StockExistence total={stockByItemId.get(item.id)} unit={item.unit} low={isLowCatalogStock(stockByItemId.get(item.id) ?? 0, item.demand_profile)} /></div>
                 </div>
                 <div>
-                  <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Estado operativo</p>
+                  <p className="text-xs font-medium text-muted-foreground">Costo y precio</p>
                   <span title={status.detail}>
                     <HealthBadge tone={status.tone} className="mt-1">
                       {status.label}
@@ -432,12 +423,12 @@ function ItemsDataTableComponent({
                   {status.detail !== status.label && status.label !== "OK" ? <p className="mt-1 break-words text-xs text-muted-foreground">{status.detail}</p> : null}
                 </div>
                 <div>
-                  <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Costo base</p>
+                  <p className="text-xs font-medium text-muted-foreground">Costo base</p>
                   <p className="mt-0.5 font-medium">{formatMoney(meta?.base_cost)}</p>
                   <p className="text-xs text-muted-foreground">Venta: {formatMoney(meta?.main_price)} {meta?.main_price_pending ? "· Pendiente" : ""}</p>
                 </div>
                 <div>
-                  <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Margen</p>
+                  <p className="text-xs font-medium text-muted-foreground">Margen</p>
                   <p className="mt-0.5 font-medium">{formatMargin(meta?.margin_pct)}</p>
                 </div>
               </div>

@@ -54,6 +54,16 @@ describe("PriceListProductsTable", () => {
     expect(screen.getAllByText("Actualizado")).toHaveLength(1);
   });
 
+  it("shows a valid 100% gross margin only for explicit zero cost and positive manual price", () => {
+    render(<TooltipProvider><PriceListProductsTable rows={[
+      {...row, item_id:"zero", name:"Bonificado",base_cost:0,cost_known:true,manual_price_enabled:true,final_price_override:1210},
+      {...row, item_id:"unknown",name:"Sin costo",base_cost:0,cost_known:false,manual_price_enabled:true,final_price_override:1210}
+    ]} columnVisibility={{}} taxPct={21} /></TooltipProvider>);
+    expect(screen.getByText("100%")).toBeInTheDocument();
+    expect(screen.getByText("Actualizado")).toBeInTheDocument();
+    expect(screen.getAllByText("Sin costo")).not.toHaveLength(0);
+    expect(screen.getAllByText("$1.210,00")).toHaveLength(2);
+  });
   it("shows the rounded operational price when rounding is enabled", () => {
     renderTable({ enabled: true, increment: 500 });
 

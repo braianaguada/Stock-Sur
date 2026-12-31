@@ -52,6 +52,12 @@ describe("BasePricesTable", () => {
     expect(onSaveDraftValue).toHaveBeenCalledWith("item-1", 125);
   });
 
+  it("retains explicit, recorded zero in the edit field", async () => {
+    const user=userEvent.setup();
+    render(<TooltipProvider><BasePricesTable rows={[{...row,cost_known:true}]} isSaving={false} pageSize={10} columnVisibility={{}} renderUserName={()=>""} onSaveDraftValue={vi.fn()}/></TooltipProvider>);
+    await user.click(screen.getByRole("button",{name:"Cambiar costo base"}));
+    expect(screen.getByLabelText("Nuevo costo")).toHaveValue(0);
+  });
   it("keeps the editor and entered value when saving fails", async () => {
     const user = userEvent.setup();
     const handler = vi.fn().mockRejectedValue(new Error("network"));

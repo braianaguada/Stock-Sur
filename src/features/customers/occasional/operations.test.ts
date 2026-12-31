@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { BillingDocumentRow } from "@/features/billing/types";
-import type { CashSaleRow, RemitoOption } from "@/features/cash/types";
+import type { OccasionalAdjustment, OccasionalRemito, OccasionalSale } from "./operations";
 import {
   buildOccasionalOperations,
   calculateOccasionalTotals,
@@ -9,10 +9,12 @@ import {
   resolveOccasionalFiscalStatus,
 } from "./operations";
 
-const remito = (overrides: Partial<RemitoOption> = {}): RemitoOption => ({
+const remito = (overrides: Partial<OccasionalRemito> = {}): OccasionalRemito => ({
   id: "remito-1",
   doc_type: "REMITO",
   customer_id: null,
+  customer_kind: "GENERAL",
+  internal_remito_type: null,
   customer_name: "Consumidor final",
   point_of_sale: 1,
   document_number: 42,
@@ -28,7 +30,7 @@ const remito = (overrides: Partial<RemitoOption> = {}): RemitoOption => ({
   ...overrides,
 });
 
-const sale = (overrides: Partial<CashSaleRow> = {}): CashSaleRow => ({
+const sale = (overrides: Partial<OccasionalSale> = {}): OccasionalSale => ({
   id: "sale-1",
   sold_at: "2026-06-08T10:15:00.000Z",
   business_date: "2026-06-08",
@@ -37,6 +39,7 @@ const sale = (overrides: Partial<CashSaleRow> = {}): CashSaleRow => ({
   receipt_kind: "REMITO",
   status: "REGISTRADA",
   document_id: "remito-1",
+  customer_id: null,
   closure_id: null,
   receipt_reference: "0001-00000042",
   customer_name_snapshot: "Consumidor final",
@@ -152,5 +155,131 @@ describe("occasional customer operations", () => {
       fiscalStatus: "PENDING_INVOICE_B",
       closureStatus: "ALL",
     })).toHaveLength(1);
+  });
+});
+
+
+describe("integridad de Consumidor Final", () => {
+  const original = remito({ total: 1000 });
+  const returned = remito({ id: "return-1", doc_type: "REMITO_DEVOLUCION", total: 300, origin_document_id: original.id });
+  const originalSale = sale({ amount_total: 1000, status: "COMPROBANTADA", closure_id: "cl-open" });
+  const adjustment: OccasionalAdjustment = {
+    id: "adjust-1", document_id: returned.id, customer_id: null, refund_origin_cash_sale_id: originalSale.id,
+    business_date: "2026-06-09", closure_id: "cl-closed", amount_total: 250, signed_amount: -250,
+    cancelled_at: null, adjustment_kind: "REMITO_DEVOLUCION",
+  };
+
+  it("incluye sólo remitos emitidos comerciales y descuenta devolución documental sin inventar reintegro", () => {
+    const operations = buildOccasionalOperations({
+      remitos: [original,
+        remito({ id: "internal", customer_kind: "INTERNO", total: 0, technician_id: "tech" }),
+        remito({ id: "draft", status: "BORRADOR", total: 800 }),
+        remito({ id: "annulled", status: "ANULADO", total: 500 }),
+        returned],
+      sales: [originalSale], billingDocuments: [], closures: [{ id: "cl-open", status: "ABIERTO" }],
+    });
+    expect(operations.map(row => row.id)).toEqual(expect.arrayContaining(["remito-1", "return-1"]));
+    expect(operations).toHaveLength(2);
+    expect(operations.find(row => row.id === returned.id)).toMatchObject({ amount: -300, sale: null, adjustment: null, fiscalStatus: "NOT_APPLICABLE" });
+    expect(operations.find(row => row.id === original.id)?.closureStatus).toBe("PENDING_CLOSURE");
+    expect(calculateOccasionalTotals(operations)).toMatchObject({
+      operationsCount: 2, remitosCount: 1, returnsCount: 1, grossDocumentTotal: 1000,
+      returnedDocumentTotal: 300, totalAmount: 700, cashSalesTotal: 1000, commercialAdjustmentTotal: 0,
+      byPaymentMethod: { POINT: 1000 },
+    });
+  });
+
+  it("separa un ajuste comercial realmente registrado y no lo resta al medio original", () => {
+    const operations = buildOccasionalOperations({
+      remitos: [original, returned], sales: [originalSale], adjustments: [adjustment],
+      billingDocuments: [], closures: [{ id: "cl-open", status: "ABIERTO" }, { id: "cl-closed", status: "CERRADO" }],
+    });
+    expect(operations.find(row => row.id === returned.id)).toMatchObject({
+      adjustment, closureStatus: "IN_CLOSED_CASH", amount: -300, date: returned.issue_date,
+    });
+    expect(calculateOccasionalTotals(operations)).toMatchObject({
+      totalAmount: 700, commercialAdjustmentTotal: -250, cashAdjustmentsCount: 1,
+      cashSalesTotal: 1000, byPaymentMethod: { POINT: 1000 },
+    });
+  });
+
+  it("agrupa por emisión aunque el original y ajuste sean de otra fecha, sin introducir una venta fuera del cohort", () => {
+    const operations = buildOccasionalOperations({
+      remitos: [returned], origins: [{ ...original, issue_date: "2026-06-01" }], sales: [originalSale],
+      adjustments: [adjustment], billingDocuments: [],
+    });
+    expect(calculateOccasionalTotals(operations)).toMatchObject({ operationsCount: 1, totalAmount: -300, cashSalesTotal: 0, commercialAdjustmentTotal: -250 });
+  });
+
+  it("excluye devoluciones de un original interno o registrado, y advierte las de origen ausente", () => {
+    const invalid = remito({ id: "missing", doc_type: "REMITO_DEVOLUCION", origin_document_id: "absent" });
+    const wrong = { ...returned, id: "registered-return", origin_document_id: "registered" };
+    const operations = buildOccasionalOperations({
+      remitos: [returned, wrong, invalid, remito({ id: "legacy-tech", technician_id: "tech" })],
+      origins: [{ ...original, customer_kind: "INTERNO" }, remito({ id: "registered", customer_id: "customer" })],
+      sales: [], billingDocuments: [],
+    });
+    expect(operations).toHaveLength(1);
+    expect(operations[0]).toMatchObject({ id: "missing", amount: null });
+    expect(calculateOccasionalTotals(operations)).toMatchObject({ unverifiedReturnsCount: 1, totalAmount: 0 });
+  });
+
+  it.each([null, "different-sale"])("no presume vínculo financiero de un ajuste legado o contradictorio (%s)", refund_origin_cash_sale_id => {
+    const operations = buildOccasionalOperations({
+      remitos: [original, returned], sales: [originalSale],
+      adjustments: [{ ...adjustment, refund_origin_cash_sale_id }], billingDocuments: [],
+    });
+    expect(operations.find(row => row.id === returned.id)).toMatchObject({ adjustment: null, adjustmentUnverified: true });
+    expect(calculateOccasionalTotals(operations)).toMatchObject({ commercialAdjustmentTotal: 0, unverifiedAdjustmentsCount: 1 });
+  });
+
+  it("ignora ajuste anulado y venta anulada aunque existan referencias", () => {
+    const operations = buildOccasionalOperations({
+      remitos: [original, returned], sales: [{ ...originalSale, status: "ANULADA" }],
+      adjustments: [{ ...adjustment, cancelled_at: "2026-06-09" }], billingDocuments: [],
+    });
+    expect(calculateOccasionalTotals(operations)).toMatchObject({ totalAmount: 700, cashSalesCount: 0, cashAdjustmentsCount: 0, withoutSaleCount: 1 });
+  });
+
+  it("no atribuye cobros duplicados ni de otro cliente", () => {
+    const operations = buildOccasionalOperations({
+      remitos: [original, remito({ id: "other", total: 10 })],
+      sales: [originalSale, { ...originalSale, id: "duplicate" }, sale({ id: "other-sale", document_id: "other", customer_id: "other-customer" })],
+      billingDocuments: [],
+    });
+    expect(operations.every(row => row.sale === null && row.closureStatus === "UNVERIFIED")).toBe(true);
+    expect(calculateOccasionalTotals(operations).cashSalesTotal).toBe(0);
+  });
+
+  it("fiscal neto separado, NC parciales acumuladas una sola vez, borrador posterior no suplanta factura autorizada", () => {
+    const invoice = billingDocument({ total: 1000 });
+    const note1 = billingDocument({ id: "nc-1", source_type: "CREDIT_NOTE_FROM_INVOICE", source_id: invoice.id,
+      related_billing_document_id: invoice.id, document_kind: "CREDIT_NOTE", invoice_type: "NOTA_CREDITO_B", total: 200 });
+    const note2 = { ...note1, id: "nc-2", total: 100 };
+    const operations = buildOccasionalOperations({
+      remitos: [original, returned], sales: [originalSale], adjustments: [adjustment],
+      billingDocuments: [invoice, invoice, note1, note2, note2, billingDocument({ id: "draft-new", fiscal_status: "DRAFT", created_at: "2026-06-09", total: 2000 })],
+    });
+    expect(operations.find(row => row.id === original.id)?.invoiceB?.id).toBe(invoice.id);
+    expect(calculateOccasionalTotals(operations)).toMatchObject({
+      totalAmount: 700, cashSalesTotal: 1000, commercialAdjustmentTotal: -250,
+      authorizedInvoiceBTotal: 1000, authorizedCreditNoteBTotal: 300, netFiscalTotal: 700,
+      invoiceBAuthorizedCount: 1, creditNoteBAuthorizedCount: 2,
+    });
+  });
+
+  it("usa el origen fiscal sólo como evidencia de vínculo y no como venta adicional", () => {
+    const operation = buildOccasionalOperations({ remitos: [original], sales: [], fiscalSourceSales: [{id: originalSale.id, document_id: original.id}], billingDocuments: [billingDocument({ total: 1000 })] })[0];
+    expect(operation).toMatchObject({sale:null,fiscalStatus:"INVOICE_B_AUTHORIZED"});
+    expect(calculateOccasionalTotals([operation])).toMatchObject({cashSalesTotal:0,authorizedInvoiceBTotal:1000,totalAmount:1000});
+  });
+
+  it("retiene importes documentales aunque Caja/Fiscal no sean accesibles, sin fingir estados verificados", () => {
+    const operations = buildOccasionalOperations({
+      remitos: [original, returned], sales: [originalSale], billingDocuments: [billingDocument()],
+      cashAvailable: false, fiscalAvailable: false,
+    });
+    expect(operations.every(row => row.fiscalStatus === "UNAVAILABLE" && row.closureStatus === "UNAVAILABLE" && !row.sale)).toBe(true);
+    expect(calculateOccasionalTotals(operations)).toMatchObject({ totalAmount: 700, cashSalesCount: 0, invoiceBAuthorizedCount: 0 });
   });
 });

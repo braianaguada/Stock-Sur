@@ -1,3 +1,4 @@
+import { loadMaterialCostCoverage, summarizeMaterialCostCoverage, materialCostLabel, coverageLabel } from "@/features/stock/material-cost-coverage";
 import { useState, useDeferredValue } from "react";
 import { useMutation,useQuery,useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
@@ -80,6 +81,13 @@ export function WorkMaterialsPanel({companyId, jobId, services=[], readonly=fals
   const rows=(query.data??[]).filter(r=>(filter==="ALL"||r.technician_id===filter)&&(purpose==="ALL"||(purpose==="DIRECT"?!r.job_id:Boolean(r.job_id)))&&(!destinationSearch.trim()||[r.job_title,r.service_title,r.description,label(r)].filter(Boolean).join(" ").toLocaleLowerCase("es").includes(destinationSearch.trim().toLocaleLowerCase("es"))));
   const stats=summarizeWorkMaterials(rows); const active=rows.filter(r=>r.document_status==="EMITIDO"&&r.line_id);
   const docs=Array.from(new Map(rows.map(r=>[r.document_id,r])).values());
+  const visibleLineIds=new Set(active.map(r=>r.line_id));
+  const activeDocIds=new Set(active.map(r=>r.document_id));
+  const partiallyVisibleDocs=new Set((query.data??[]).filter(r=>r.line_id&&!visibleLineIds.has(r.line_id)).map(r=>r.document_id));
+  const completeDocs=docs.filter(d=>d.document_status==="EMITIDO"&&activeDocIds.has(d.document_id)&&!partiallyVisibleDocs.has(d.document_id)).map(d=>d.document_id);
+  const canViewCosts=Boolean(has("stock.view")&&canRead);
+  const actualCosts=useQuery({queryKey:["work-material-cost-coverage",companyId,auth.user?.id,completeDocs.join(",")],enabled:canViewCosts&&moduleAvailable&&completeDocs.length>0,retry:false,queryFn:()=>loadMaterialCostCoverage(companyId,completeDocs,true)});
+  const costCoverage=summarizeMaterialCostCoverage(completeDocs.map(id=>({id})),actualCosts.isError?undefined:actualCosts.data);
   const pageSize=25, totalPages=Math.max(1,Math.ceil(active.length/pageSize)), currentPage=Math.min(page,totalPages);
   const visibleActive=active.slice((currentPage-1)*pageSize,currentPage*pageSize);
   const currentService=services.find(s=>s.id===serviceId);
@@ -88,7 +96,7 @@ export function WorkMaterialsPanel({companyId, jobId, services=[], readonly=fals
   return <Card className="min-w-0 border-border/70 shadow-none"><CardHeader className="gap-3">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <div><CardTitle>Materiales {jobId?"del trabajo":"a cargo"}</CardTitle><p className="text-sm text-muted-foreground">Saldo histórico, independiente del período de actividad.</p></div>
-      <div className="flex gap-2"><Button variant="outline" size="sm" onClick={()=>void query.refetch()} disabled={query.isFetching}>Actualizar</Button>
+      <div className="flex gap-2"><Button variant="outline" size="sm" onClick={()=>{void query.refetch();if(completeDocs.length&&canViewCosts)void actualCosts.refetch();}} disabled={query.isFetching}>Actualizar</Button>
       {canCreate&&<Button size="sm" disabled={!moduleAvailable} onClick={()=>{setDraftId(null);setDraftItems([]);setItemSearch("");setServiceId("");setTechnicianId("");setCreating(true)}}>Nuevo retiro interno</Button>}</div>
     </div>
     {!jobId&&<div className="grid gap-2 sm:grid-cols-3"><Select value={filter} onValueChange={value=>{setFilter(value);setPage(1)}}><SelectTrigger aria-label="Filtrar material a cargo por técnico" className="max-w-xs"><SelectValue/></SelectTrigger><SelectContent><SelectItem value="ALL">Todos los técnicos</SelectItem>{technicians.map(t=><SelectItem key={t.id} value={t.id}>{t.name}</SelectItem>)}</SelectContent></Select>
@@ -101,7 +109,8 @@ export function WorkMaterialsPanel({companyId, jobId, services=[], readonly=fals
       <MetricCard label="Retiros emitidos" value={stats.withdrawals} format="plain"/>
       <MetricCard label="Líneas entregadas" value={stats.lines} format="plain"/>
       <MetricCard label="Por verificar" value={stats.pendingLines} format="plain"/>
-      <MetricCard label="Costo confirmado" value={stats.confirmedCost===null?"No disponible":stats.confirmedCost} format={stats.confirmedCost===null?"plain":"currency"}/>
+      {canViewCosts&&<><MetricCard label="Costo de consumo verificado" value={stats.confirmedCost===null?"No disponible":stats.confirmedCost} format={stats.confirmedCost===null?"plain":"currency"} helper="Sólo consumo con costo unitario inequívoco"/>
+      {completeDocs.length>0&&<MetricCard label="Costo neto de retiros" value={actualCosts.isLoading?"Consultando":actualCosts.isError?"Sin verificar":materialCostLabel(costCoverage)} helper={coverageLabel(costCoverage)+" · Entregas menos devoluciones; no equivale al consumo."} format="plain"/>}</>}
     </MetricGrid>
     <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-100">Lo no devuelto no se presume consumido. Confirmar consumo no vuelve a mover stock ni registra caja.</p>
     {active.length===0?<DataState variant="empty" title="Sin materiales emitidos" description={stats.drafts?"Hay retiros en borrador por revisar.":"Los retiros emitidos aparecerán aquí."}/>:<>

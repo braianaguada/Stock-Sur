@@ -28,6 +28,7 @@ async function mockContext(browser,variant){
   const resource=u.pathname.split('/').at(-1),select=u.searchParams.get('select');let payload=[]; if(r.method()!=='GET'&&u.pathname.includes('/rest/v1')&&resource!=='open_cash_closure'&&(!u.pathname.includes('/rpc/')||resource==='get_or_create_cash_closure'||!/^(get_|list_|search_|lookup_|operational_workspace_alerts)/.test(resource))){unexpected.push(resource);return route.fulfill({status:403,headers:h,body:JSON.stringify({message:'QA no write allowed'})});}
   if(r.method()!=='GET' && u.pathname.includes('/rest/v1/')) writeResources.push(resource);
   switch(resource){
+   case 'stock_entry_capabilities':payload={legacy:true,v2:true,manual:true};break;
    case 'user_roles':payload=variant.permissions?[{role:'user'}]:[{role:'superadmin'}];break;
    case 'company_users':payload=select==='id'?{id:'member-1'}:[{id:'member-1',company_id:company},{id:'member-2',company_id:company2}];break;
    case 'companies':payload=[{id:company,name:'Empresa Demo',slug:'empresa-demo',status:'ACTIVE'},{id:company2,name:'Empresa Segunda',slug:'segunda',status:'ACTIVE'}];break;
@@ -44,7 +45,7 @@ async function mockContext(browser,variant){
    case 'list_items_page':payload={items:catalog,total:catalog.length,page:1,stats:{total:catalog.length,active:catalog.length,inStock:1,noStock:catalog.length-1},categories:['Cañería'],suppliers:['Proveedor Demo']};break;
    case 'suppliers':payload=[{id:'supplier-demo',company_id:company,name:'Proveedor Demo',is_active:true}];break;
    case 'price_lists':payload=[{id:listId,name:'Principal',flete_pct:10,utilidad_pct:55,impuesto_pct:21,round_mode:'none',round_to:null}];break;
-   case 'item_pricing_base':payload=u.searchParams.get('item_id')==='eq.'+original.id?{base_cost:10000,updated_at:'2026-12-28T12:00:00Z'}:null;break;
+   case 'item_pricing_base':payload=u.searchParams.has('item_id')?(u.searchParams.get('item_id')==='eq.'+original.id?{base_cost:10000,cost_known:true,updated_at:'2026-12-28T12:00:00Z'}:null):catalog.map(x=>({item_id:x.id,base_cost:10000,cost_known:true}));break;
    case 'price_list_items':payload=catalog.filter(item=>!item.name.startsWith('Válvula nueva')).filter(item=>!u.searchParams.get('item_id')||u.searchParams.get('item_id')==='eq.'+item.id).map(item=>({item_id:item.id,price_list_id:listId,price_lists:{name:'Principal',flete_pct:10,utilidad_pct:55,impuesto_pct:21},needs_recalculation:false,manual_price_note:null,is_active:true,base_cost:10000,calculated_price:19900,flete_pct:10,utilidad_pct:55,impuesto_pct:21,final_price_override:null,manual_price_enabled:false}));break;
    case 'get_remito_workflow_capability':payload={version:1,can_create:true,can_edit:true,can_issue:true,can_annul:true,can_refund:true};break;
    case 'list_document_salespeople':case 'documents_page_cash_usage':payload=[];break;

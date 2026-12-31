@@ -55,6 +55,11 @@ describe("buildDocumentLineFromItem", () => {
     });
   });
 
+  it("retains cost null for an explicit particular price instead of inventing a free cost",()=>{
+    const line=buildDocumentLineFromItem({item,quantity:1,priceListRow:{...priceRow,base_cost:null,calculated_price:0,manual_price_enabled:true,final_price_override:157},applyRounding:x=>x,forceListPrice:true});
+    expect(line).toMatchObject({unit_price:157,base_cost_snapshot:null});
+  });
+
   it("preserves manual price mode when refreshing an existing line", () => {
     const currentLine: LineDraft = {
       item_id: "item-1",

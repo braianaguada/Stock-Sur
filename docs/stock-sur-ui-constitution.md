@@ -48,7 +48,7 @@ Base 4 px. Escala permitida: 4, 8, 12, 16, 20, 24, 32, 40, 48. Gaps internos 8�
 
 ## 8. Radius
 
-Controles 8 px; superficies 10 px; overlays 12–16 px; pills 999 px. El radio no comunica dominio.
+Controles 8 px; superficies 10 px; overlays 12–16 px; pills semánticas 7 px. El radio no comunica dominio.
 
 ## 9. Borders
 
@@ -101,7 +101,7 @@ Altura 24, padding X 8, texto 12/16 semibold, radio pill, borde 1, icono 12–14
 
 ## 19. Filters
 
-Controles de 40 px y radio 10. Orden: búsqueda (280–360 px) → frecuentes → avanzados → columnas → limpiar → cantidad. Labels persistentes en fechas/rangos y campos ambiguos; búsqueda puede usar placeholder con `aria-label`. Chips sólo para filtros activos. En mobile se apila búsqueda y se agrupan secundarios; no toolbar permanente de dos filas.
+Controles de 36 px en escritorio y mínimo 44 px en mobile; radio 8-10. Orden: búsqueda (280–360 px) → frecuentes → avanzados → columnas → limpiar → cantidad. Labels persistentes en fechas/rangos y campos ambiguos; búsqueda puede usar placeholder con `aria-label`. Chips sólo para filtros activos. En mobile se apila búsqueda y se agrupan secundarios; no toolbar permanente de dos filas.
 
 ## 20. Tabs
 

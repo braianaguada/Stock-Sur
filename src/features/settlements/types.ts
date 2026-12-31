@@ -91,3 +91,12 @@ export type EditableExpenseLine = {
   cash_amount: string;
   other_amount: string;
 };
+
+export type SettlementSnapshot = {
+  settlement: Settlement;
+  revision: string;
+  incomeLines: SettlementIncomeLine[];
+  expenseLines: SettlementExpenseLine[];
+};
+
+export type SettlementHistoryPage = { rows: SettlementListRow[]; total: number };

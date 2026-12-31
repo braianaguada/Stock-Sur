@@ -12,6 +12,7 @@ export interface QuoteFormState {
 }
 
 export interface QuoteListRow {
+  company_id?: string;
   id: string;
   quote_number: number;
   customer_name: string | null;

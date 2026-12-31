@@ -21,7 +21,7 @@ export function ItemsListFilters({ search, onSearchChange, criteria, onChange, c
   ].filter((chip) => chip !== null);
   return <div className="space-y-2">
     <FilterToolbar className="[&&]:flex-row [&&]:flex-wrap [&&]:items-center">
-      <div className="min-w-[min(100%,10rem)] flex-1"><ClearableSearchInput aria-label="Buscar ítems" placeholder="Buscar SKU, producto, marca…" value={search} onValueChange={onSearchChange} /></div>
+      <div className="min-w-[min(100%,10rem)] flex-1"><ClearableSearchInput aria-label="Buscar ítems" placeholder="SKU o producto" title="Buscar por SKU, producto o marca" value={search} onValueChange={onSearchChange} /></div>
       <div className="hidden min-w-36 lg:block"><Select value={criteria.status} onValueChange={(value) => onChange({ ...criteria, status: value as Criteria["status"] })}><SelectTrigger aria-label="Filtrar por estado"><SelectValue /></SelectTrigger><SelectContent>{Object.entries(states).map(([value,label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}</SelectContent></Select></div>
       <div className="hidden min-w-36 lg:block"><Select value={criteria.stock} onValueChange={(value) => onChange({ ...criteria, stock: value as Criteria["stock"] })}><SelectTrigger aria-label="Filtrar por stock"><SelectValue /></SelectTrigger><SelectContent>{Object.entries(stocks).map(([value,label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}</SelectContent></Select></div>
       <ListFilterDialog count={chips.length} open={open} onOpenChange={(next) => { if(next) setDraft(criteria); setOpen(next); }} onClear={() => setDraft(defaults)} onApply={() => { onChange(draft); setOpen(false); }}>

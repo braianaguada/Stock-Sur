@@ -5,6 +5,7 @@ import { describe,it,expect,vi,beforeEach } from "vitest";
 import { WorkMaterialsPanel } from "./WorkMaterialsPanel";
 import type { WorkMaterialRow } from "../lib/workMaterials";
 const {rpc}=vi.hoisted(()=>({rpc:vi.fn()}));
+vi.mock("@/features/stock/material-cost-coverage",async(importOriginal)=>({...await importOriginal<typeof import("@/features/stock/material-cost-coverage")>(),loadMaterialCostCoverage:vi.fn().mockResolvedValue([{document_id:"doc1",known_cost:2000,known_groups:1,total_groups:1}])}));
 vi.mock("@/features/services/db",()=>({serviceDb:{rpc}}));
 vi.mock("@/contexts/AuthContext",()=>({useAuth:()=>({companyRoleCodes:[],companyPermissionCodes:["customers.view","customers.edit","documents.view","documents.create","stock.view"]})}));
 vi.mock("@/hooks/use-toast",()=>({useToast:()=>({toast:vi.fn()})}));

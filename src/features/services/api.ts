@@ -85,7 +85,8 @@ export async function fetchActiveServiceDocumentShareLink(
     .order("created_at", { ascending: false })
     .limit(1);
   if (error) throw error;
-  return ((data as ServiceDocumentShareLink[] | null)?.[0] ?? null);
+  const link = (data as ServiceDocumentShareLink[] | null)?.[0] ?? null;
+  return link && (!link.expires_at || Date.parse(link.expires_at) > Date.now()) ? link : null;
 }
 
 export async function createServiceDocumentShareLink(documentId: string) {
@@ -94,7 +95,9 @@ export async function createServiceDocumentShareLink(documentId: string) {
     p_expires_at: null,
   });
   if (error) throw error;
-  return data as ServiceDocumentShareLink;
+  const link = data as ServiceDocumentShareLink | null;
+  if (!link?.enabled || !link.token) throw new Error("No se pudo confirmar el enlace. Reintentá desde Compartir.");
+  return link;
 }
 
 export async function revokeServiceDocumentShareLink(token: string) {

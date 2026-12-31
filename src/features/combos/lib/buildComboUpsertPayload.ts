@@ -7,6 +7,8 @@ export function buildComboUpsertPayload(params: {
   description: string;
   isActive: boolean;
   lines: ProductComboFormLine[];
+  expectedUpdatedAt: string | null;
+  expectedLineIds: string[];
 }) {
   const normalizedLines = params.lines
     .map((line, index) => ({
@@ -24,5 +26,7 @@ export function buildComboUpsertPayload(params: {
     p_description: params.description.trim() || null,
     p_is_active: params.isActive,
     p_lines: normalizedLines,
+    p_expected_updated_at: params.expectedUpdatedAt,
+    p_expected_line_ids: params.expectedLineIds,
   };
 }

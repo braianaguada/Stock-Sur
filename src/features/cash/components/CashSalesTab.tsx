@@ -92,7 +92,7 @@ export function CashSalesTab({
     {
       accessorKey: "payment_method",
       header: () => "Pago",
-      cell: ({ row }) => <span className="text-sm">{PAYMENT_LABEL[row.original.payment_method]}</span>,
+      cell: ({ row }) => <span className="text-sm">{row.original.movement_kind==="ADJUSTMENT"?"Sin medio atribuido":PAYMENT_LABEL[row.original.payment_method]}</span>,
       meta: { className: "w-[132px]", },
     },
     {

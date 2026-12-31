@@ -30,7 +30,7 @@ const meta: ItemOperationalMeta = {
   margin_pct: 33.3,
 };
 
-function renderTable(operationalMeta = meta, onDuplicate = vi.fn(), canManageCatalog = true) {
+function renderTable(operationalMeta = meta, onDuplicate = vi.fn(), canManageCatalog = true, stock = 10) {
   return render(
     <MemoryRouter>
       <TooltipProvider>
@@ -42,7 +42,7 @@ function renderTable(operationalMeta = meta, onDuplicate = vi.fn(), canManageCat
           columnVisibility={{}}
           sortBy="name"
           sortDirection="asc"
-          stockByItemId={new Map([["item-1", 10]])}
+          stockByItemId={new Map([["item-1", stock]])}
           operationalMetaByItemId={new Map([["item-1", operationalMeta]])}
           onSort={vi.fn()}
           onSelectionChange={vi.fn()}
@@ -87,7 +87,7 @@ describe("ItemsDataTable", () => {
     expect(within(card).getByText("Costo base")).toBeInTheDocument();
     expect(within(card).getByText("33,3%")).toBeInTheDocument();
     expect(within(card).getByText("OK").closest("[title]"))
-      .toHaveAttribute("title", "Sin alertas operativas");
+      .toHaveAttribute("title", "Costo y precio sin alertas");
     expect(within(card).getByRole("checkbox", { name: "Seleccionar Producto prueba" })).toBeInTheDocument();
     expect(within(card).getByRole("button", { name: "Duplicar ítem" })).toBeInTheDocument();
     expect(within(card).getByRole("button", { name: "Editar" })).toBeInTheDocument();
@@ -111,4 +111,26 @@ it("never exposes mutation actions or selection to stock viewers", () => {
   expect(screen.queryByRole("button", { name: "Desactivar" })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Duplicar ítem" })).not.toBeInTheDocument();
   expect(screen.queryByRole("checkbox", { name: /Seleccionar/i })).not.toBeInTheDocument();
+});
+
+it("keeps existence and commercial alerts separate, without repeating stock pills", () => {
+  renderTable({...meta, stock: 1}, vi.fn(), true, 1);
+  const card = within(screen.getByTestId("items-mobile-list")).getByTestId("item-mobile-card");
+  expect(within(card).getAllByText("Stock bajo")).toHaveLength(1);
+  expect(within(card).getByText("Costo y precio")).toBeInTheDocument();
+  expect(within(card).getByText("OK").closest("[title]")).toHaveAttribute("title", "Costo y precio sin alertas");
+});
+it("does not duplicate a stock deficit and still shows missing cost", () => {
+  renderTable({...meta, stock: -3, base_cost: null}, vi.fn(), true, -3);
+  const card = within(screen.getByTestId("items-mobile-list")).getByTestId("item-mobile-card");
+  expect(within(card).getAllByText("Negativo")).toHaveLength(1);
+  expect(within(card).getByText("Sin costo")).toBeInTheDocument();
+  expect(within(card).queryByText("Revisar stock")).not.toBeInTheDocument();
+});
+
+it("shows one commercial alert when a pending price is also unavailable", () => {
+  renderTable({...meta, main_price: null, main_price_pending: true});
+  const card = within(screen.getByTestId("items-mobile-list")).getByTestId("item-mobile-card");
+  expect(within(card).getByText("Precio pendiente")).toBeInTheDocument();
+  expect(within(card).queryByText("2 alertas")).not.toBeInTheDocument();
 });

@@ -36,7 +36,7 @@ export function isDraftSettlement(status: SettlementStatus | null | undefined) {
 }
 
 export function formatSettlementNumber(value: number | null) {
-  return value == null ? "Sin numero" : `#${String(value).padStart(5, "0")}`;
+  return value == null ? "Sin número" : `#${String(value).padStart(5, "0")}`;
 }
 
 export function createHeaderForm(settlement?: Settlement | null): SettlementHeaderForm {
@@ -64,33 +64,46 @@ export function optionalText(value: string) {
   return trimmed.length > 0 ? trimmed : null;
 }
 
-export function parseMoneyInput(value: string | number | null | undefined) {
-  if (typeof value === "number") return Number.isFinite(value) ? value : 0;
-  const normalized = String(value ?? "")
-    .trim()
-    .replace(/\s/g, "")
-    .replace(",", ".");
-  const parsed = Number(normalized);
-  return Number.isFinite(parsed) && parsed >= 0 ? parsed : 0;
+/** Decimal amounts with AR grouping, or ungrouped decimal point (DB representation).
+ * A lone period followed by three digits is an AR thousands separator.
+ * Invalid, negative and overprecision values are errors, never inferred as zero. */
+export function parseMoneyInput(value: string | number | null | undefined, optional = false): number {
+  const raw = String(value ?? "").trim();
+  if (!raw && optional) return 0;
+  let normalized: string;
+  if (typeof value === "number") normalized = raw;
+  else if (/^\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?$/.test(raw)) normalized = raw.replace(/\./g, "").replace(",", ".");
+  else if (/^\d+(?:[,.]\d{1,2})?$/.test(raw)) normalized = raw.replace(",", ".");
+  else throw new Error("Importe inválido. Usá hasta dos decimales (ej. 1.234,56), sin valores negativos.");
+  if (!/^\d+(?:\.\d{1,2})?$/.test(normalized)) throw new Error("Importe inválido: usá hasta dos decimales.");
+  const amount = Number(normalized);
+  if (!Number.isFinite(amount) || amount < 0 || amount > 999_999_999_999.99) {
+    throw new Error("Importe fuera del rango permitido.");
+  }
+  return amount;
+}
+
+export function settlementLineAmounts(line: Pick<EditableIncomeLine | EditableExpenseLine, "cash_amount" | "other_amount">) {
+  return { cash: parseMoneyInput(line.cash_amount), other: parseMoneyInput(line.other_amount, true) };
 }
 
 export function calculateSettlementTotals(
   incomeLines: Array<Pick<EditableIncomeLine, "cash_amount" | "other_amount">>,
   expenseLines: Array<Pick<EditableExpenseLine, "cash_amount" | "other_amount">>,
 ): SettlementTotals {
-  const incomeCash = incomeLines.reduce((sum, line) => sum + parseMoneyInput(line.cash_amount), 0);
-  const incomeOther = incomeLines.reduce((sum, line) => sum + parseMoneyInput(line.other_amount), 0);
-  const expenseCash = expenseLines.reduce((sum, line) => sum + parseMoneyInput(line.cash_amount), 0);
-  const expenseOther = expenseLines.reduce((sum, line) => sum + parseMoneyInput(line.other_amount), 0);
+  const incomeCash = incomeLines.reduce((sum, line) => sum + Math.round(settlementLineAmounts(line).cash * 100), 0);
+  const incomeOther = incomeLines.reduce((sum, line) => sum + Math.round(settlementLineAmounts(line).other * 100), 0);
+  const expenseCash = expenseLines.reduce((sum, line) => sum + Math.round(settlementLineAmounts(line).cash * 100), 0);
+  const expenseOther = expenseLines.reduce((sum, line) => sum + Math.round(settlementLineAmounts(line).other * 100), 0);
 
   return {
-    income_cash_total: incomeCash,
-    income_other_total: incomeOther,
-    income_total: incomeCash + incomeOther,
-    expense_cash_total: expenseCash,
-    expense_other_total: expenseOther,
-    expense_total: expenseCash + expenseOther,
-    settlement_total: incomeCash + incomeOther - expenseCash - expenseOther,
+    income_cash_total: incomeCash / 100,
+    income_other_total: incomeOther / 100,
+    income_total: (incomeCash + incomeOther) / 100,
+    expense_cash_total: expenseCash / 100,
+    expense_other_total: expenseOther / 100,
+    expense_total: (expenseCash + expenseOther) / 100,
+    settlement_total: (incomeCash + incomeOther - expenseCash - expenseOther) / 100,
   };
 }
 
@@ -151,7 +164,8 @@ export function expenseLineToForm(line: SettlementExpenseLine): EditableExpenseL
 }
 
 export function editableLineTotal(line: Pick<EditableIncomeLine | EditableExpenseLine, "cash_amount" | "other_amount">) {
-  return parseMoneyInput(line.cash_amount) + parseMoneyInput(line.other_amount);
+  const { cash, other } = settlementLineAmounts(line);
+  return (Math.round(cash * 100) + Math.round(other * 100)) / 100;
 }
 
 function comparableHeader(form: SettlementHeaderForm) {
@@ -167,7 +181,7 @@ function comparableIncomeLines(lines: EditableIncomeLine[]) {
     customer_name: optionalText(line.customer_name),
     concept: line.concept.trim(),
     cash_amount: parseMoneyInput(line.cash_amount),
-    other_amount: parseMoneyInput(line.other_amount),
+    other_amount: parseMoneyInput(line.other_amount, true),
     income_type: optionalText(line.income_type),
   }));
 }
@@ -180,7 +194,7 @@ function comparableExpenseLines(lines: EditableExpenseLine[]) {
     detail: line.detail.trim(),
     purchase_order: optionalText(line.purchase_order),
     cash_amount: parseMoneyInput(line.cash_amount),
-    other_amount: parseMoneyInput(line.other_amount),
+    other_amount: parseMoneyInput(line.other_amount, true),
   }));
 }
 

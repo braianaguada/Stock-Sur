@@ -27,7 +27,7 @@ vi.mock("@/contexts/AuthContext", () => ({
   }),
 }));
 vi.mock("@/contexts/company-brand-context", () => ({
-  useCompanyBrand: () => ({ settings: {} }),
+  useCompanyBrand: () => ({ settings: { company_id: "company-1" } }),
 }));
 vi.mock("@/hooks/use-toast", () => ({ useToast: () => ({ toast: vi.fn() }) }));
 vi.mock("@/lib/pdf-download", () => ({
@@ -55,7 +55,7 @@ vi.mock("@/features/services/hooks/useServiceDocuments", () => ({
     customers: [{ id: "cust-1", name: "Cliente Demo" }],
     documents: [
       {
-        id: "doc-1",
+        id: "doc-1", company_id:"company-1",
         type: documentType,
         customer_id: "cust-1",
         number: 12,
@@ -66,7 +66,7 @@ vi.mock("@/features/services/hooks/useServiceDocuments", () => ({
       },
     ],
     selectedDocument: {
-      id: "doc-1",
+      id: "doc-1", company_id:"company-1",
       type: documentType,
       customer_id: "cust-1",
       number: 12,
@@ -86,15 +86,21 @@ vi.mock("@/features/services/hooks/useServiceDocuments", () => ({
   },
 }));
 vi.mock("@/features/services/hooks/useServiceDocumentMutations", () => ({
-  calculateServiceLineTotal: () => 1500,
   useServiceDocumentMutations: () => ({
+    saveAttempt: { pending: null, recovering: false },
     upsertMutation: { mutate: vi.fn(), isPending: false },
     duplicateMutation: { mutate: vi.fn(), isPending: false },
     convertToRemitoMutation: { mutate: vi.fn(), isPending: false },
     transitionMutation: { mutate: vi.fn(), isPending: false },
   }),
 }));
-vi.mock("@/features/services/db", () => ({
+vi.mock("@/features/services/print-resources", () => ({
+  fetchServiceDocumentForPrint: async () => ({
+    document: { id:"doc-1",company_id:"company-1",type:documentType,customer_id:"cust-1",number:12,issue_date:"2026-04-29",status:"DRAFT",total:1500,subtotal:1500,customers:{name:"Cliente Demo"},reference:"Ref 1" },
+    lines: [{id:"line-1",description:"Trabajo",quantity:1,unit:"u",unit_price:1500,line_total:1500,sort_order:1}],
+    attachments: [],
+  }),
+}));vi.mock("@/features/services/db", () => ({
   serviceDb: {
     from: (table: string) => ({
       select: () => {
@@ -159,7 +165,8 @@ describe("ServiceDocumentsPage", () => {
     expect(screen.getAllByText("Cliente Demo").length).toBeGreaterThan(0);
 
     fireEvent.click(screen.getByText("Abrir impresión"));
-    await waitFor(() => expect(window.open).toHaveBeenCalled());
+    await waitFor(() => expect(screen.getByTitle("Vista previa de impresión")).toBeInTheDocument());
+    expect(window.open).not.toHaveBeenCalled(); fireEvent.click(screen.getByRole("button", { name: "Cerrar" }));
 
     fireEvent.click(screen.getByRole("button", { name: "Cerrar ventana" }));
     fireEvent.click(screen.getAllByTitle("Guardar PDF")[0]);
@@ -190,7 +197,8 @@ describe("ServiceDocumentsPage", () => {
       expect(screen.getByText("Trabajo")).toHaveClass("text-sm");
     }
     fireEvent.click(screen.getByText("Abrir impresión"));
-    await waitFor(() => expect(write).toHaveBeenCalledWith(expect.stringContaining(type === "REMITO" ? "density-normal large-paper" : "density-normal readable-quote")));
+    await waitFor(() => expect(screen.getByTitle("Vista previa de impresión").getAttribute("srcdoc")).toContain(type === "REMITO" ? "density-normal large-paper" : "density-normal readable-quote"));
+    expect(window.open).not.toHaveBeenCalled(); fireEvent.click(screen.getByRole("button", { name: "Cerrar" }));
 
     fireEvent.click(screen.getByRole("button", { name: "Cerrar ventana" }));
     fireEvent.click(screen.getAllByTitle("Guardar PDF")[0]);
@@ -243,6 +251,26 @@ describe("ServiceDocumentsPage", () => {
     expect(within(dialog).queryByText("Estado", { selector: "label" })).not.toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "Guardar borrador" })).toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "Emitir presupuesto" })).toBeInTheDocument();
+  });
+
+  it("recalculates a service line when its price or quantity is cleared or set to zero", () => {
+    renderPage();
+    fireEvent.click(screen.getByRole("button",{name:"Nuevo presupuesto"}));
+    const dialog=screen.getByRole("dialog");
+    const price=within(dialog).getByLabelText("Precio unitario trabajo 1");
+    const quantity=within(dialog).getByLabelText("Cantidad trabajo 1");
+    const row=price.closest("tr")!;
+    fireEvent.change(within(row).getByPlaceholderText(/Describ.*trabajo/),{target:{value:"QA trabajo"}});
+    fireEvent.change(quantity,{target:{value:"2"}});
+    fireEvent.change(price,{target:{value:"150"}});
+    expect(row).toHaveTextContent(/300,00/);
+    fireEvent.change(price,{target:{value:"0"}});
+    expect(row).not.toHaveTextContent(/300,00/);
+    expect(row).toHaveTextContent(/0,00/);
+    fireEvent.change(price,{target:{value:"150"}});
+    fireEvent.change(quantity,{target:{value:""}});
+    expect(row).not.toHaveTextContent(/300,00/);
+    expect(row).toHaveTextContent(/0,00/);
   });
 
   it("opens the AI assistant and renders a generated price preview", async () => {

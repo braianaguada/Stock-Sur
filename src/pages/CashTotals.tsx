@@ -129,7 +129,7 @@ export default function CashTotalsPage() {
           <Button type="button" variant="outline" onClick={resetFilters}><CalendarDays className="mr-2 h-4 w-4" /> Mes actual</Button>
           <Button type="button" variant="ghost" disabled={!currentCompany || Boolean(dateError) || reportQuery.isFetching} onClick={() => void reportQuery.refetch()}><RefreshCw className="mr-2 h-4 w-4" /> Actualizar</Button>
           <div className="col-span-2 basis-full text-sm text-muted-foreground">
-            {dateError ? <p role="alert" className="text-destructive">{dateError}</p> : <p>{formatBusinessDate(range.from)} — {formatBusinessDate(range.to)} · Anulaciones excluidas; las devoluciones ya están descontadas de ventas y medios.</p>}
+            {dateError ? <p role="alert" className="text-destructive">{dateError}</p> : <p>{formatBusinessDate(range.from)} — {formatBusinessDate(range.to)} · Anulaciones excluidas. Las devoluciones reducen ventas netas; no atribuyen un medio de pago ni una salida física de efectivo.</p>}
           </div>
         </FilterToolbar>
         {!currentCompany || dateError ? null : reportQuery.error ? (
@@ -153,11 +153,11 @@ export default function CashTotalsPage() {
               ["Transferencia", report.summary.transferTotal],
               ["Point / MP", report.summary.mercadoPagoTotal],
               ["Cuenta corriente", report.summary.accountCurrentTotal],
-              ["Servicios", report.summary.servicesRemitoTotal],
+              ["Servicios (ventas)", report.summary.servicesRemitoTotal],
               ["Otros medios", report.summary.otherPaymentTotal],
               ["Gastos efectivo", report.summary.expensesCashTotal],
               ["Gastos no efectivo", report.summary.expensesNonCashTotal],
-              ["Devoluciones", -report.summary.returnsTotal],
+              ["Ajustes por devolución", report.summary.adjustmentsTotal],
             ] as const).map(([label, amount]) => <div key={label}><dt className="text-xs text-muted-foreground">{label}</dt><dd><MoneyCell value={amount} /></dd></div>)}
           </dl>
         </details>
@@ -165,7 +165,7 @@ export default function CashTotalsPage() {
           <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3">
             <div>
               <CardTitle>Totales agrupados por día</CardTitle>
-              <CardDescription>Ventas netas de devoluciones. Abrí cada día para ver todos los medios de pago y ajustes.</CardDescription>
+              <CardDescription>Ventas netas de ajustes comerciales. Los medios de pago se muestran por separado.</CardDescription>
             </div>
             <div className="flex flex-wrap gap-2">
               <CountBadge>{report.days.length} {report.days.length === 1 ? "registro" : "registros"}</CountBadge>
@@ -193,8 +193,8 @@ export default function CashTotalsPage() {
             {([
               ["Efectivo remito", selectedDay.cashRemitoTotal], ["Efectivo facturable", selectedDay.cashFacturableTotal],
               ["Transferencia", selectedDay.transferTotal], ["Point / MP", selectedDay.mercadoPagoTotal],
-              ["Cuenta corriente", selectedDay.accountCurrentTotal], ["Servicios", selectedDay.servicesRemitoTotal],
-              ["Otros medios", selectedDay.otherPaymentTotal], ["Devoluciones", selectedDay.adjustmentsTotal],
+              ["Cuenta corriente", selectedDay.accountCurrentTotal], ["Servicios (ventas)", selectedDay.servicesRemitoTotal],
+              ["Otros medios", selectedDay.otherPaymentTotal], ["Ajustes por devolución", selectedDay.adjustmentsTotal],
               ["Gastos efectivo", selectedDay.expensesCashTotal], ["Gastos no efectivo", selectedDay.expensesNonCashTotal],
               ["Total vendido", selectedDay.grossSalesTotal], ["Efectivo neto", selectedDay.netCashTotal],
               ["Neto total del día", selectedDay.netTotal],

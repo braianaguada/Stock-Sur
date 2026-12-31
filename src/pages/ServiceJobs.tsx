@@ -1,3 +1,4 @@
+import { materialCostLabel, coverageLabel } from "@/features/stock/material-cost-coverage";
 import { WorkMaterialsPanel } from "@/features/service-jobs/components/WorkMaterialsPanel";
 import { ClearableSearchInput } from "@/components/common/ClearableSearchInput";
 import { EntityDialog } from "@/components/common/EntityDialog";
@@ -85,6 +86,7 @@ function JobStatusBadge({ status }: { status: ServiceJobListItem["status"] }) {
 
 export default function ServiceJobsPage() {
   const { currentCompany, user, companyRoleCodes, companyPermissionCodes } = useAuth();
+  const canViewStockCosts = Boolean(companyRoleCodes?.includes("admin") || companyPermissionCodes?.includes("stock.view"));
   const canReadMaterials = companyRoleCodes?.includes("admin") || (companyPermissionCodes?.includes("customers.view") && companyPermissionCodes?.includes("documents.view"));
   const preferences = tablePreferenceScope("service-jobs", currentCompany?.id, user?.id);
   const { toast } = useToast();
@@ -152,6 +154,7 @@ export default function ServiceJobsPage() {
   } = useServiceJobs({
     companyId: currentCompany?.id ?? null,
     userId: user?.id,
+    canViewStockCosts,
     search: deferredSearch,
     status,
     priority,
@@ -336,7 +339,7 @@ export default function ServiceJobsPage() {
           <MetricCard label="Trabajos abiertos" value={operationalStats.openJobs} format="plain" helper={`${operationalStats.inProgressJobs} en curso`} icon={<Wrench className="h-5 w-5" />} />
           <MetricCard label="Servicios pendientes" value={operationalStats.pendingServices} format="plain" helper={`${operationalStats.doneServices} realizados`} tone="warning" icon={<ClipboardList className="h-5 w-5" />} />
           <MetricCard label="Trabajos finalizados" value={operationalStats.doneJobs} format="plain" tone="success" icon={<CheckCircle2 className="h-5 w-5" />} />
-          <MetricCard label="Costo est. materiales" value={formatMoney(operationalStats.estimatedMaterialCost)} format="plain" tone="info" icon={<PackageCheck className="h-5 w-5" />} />
+          {canViewStockCosts&&<MetricCard label="Costo real de remitos neto" value={materialCostLabel(operationalStats.actualMaterialCost)} helper={coverageLabel(operationalStats.actualMaterialCost)+" · Incluye devoluciones vinculadas"} format="plain" tone="info" icon={<PackageCheck className="h-5 w-5" />} />}
         </MetricGrid>}
 
         <FilterToolbar>
@@ -453,7 +456,7 @@ export default function ServiceJobsPage() {
                       <TableCell><JobStatusBadge status={job.status} /></TableCell>
                       <TableCell>
                         <div className="font-medium">{job.serviceCount} servicios · {job.remitoCount} remitos</div>
-                        <div className="text-xs text-muted-foreground">{job.pendingServiceCount} pendientes · {PRIORITY_LABEL[job.priority ?? "NORMAL"]} · {formatMoney(job.estimatedMaterialCost)}</div>
+                        <div className="text-xs text-muted-foreground">{job.pendingServiceCount} pendientes · {PRIORITY_LABEL[job.priority ?? "NORMAL"]}{canViewStockCosts&&job.actualMaterialCost&&<> · {materialCostLabel(job.actualMaterialCost)}{!job.actualMaterialCost.complete?" (parcial)":""}</>}</div>
                       </TableCell>
                       <TableCell className="max-w-48 break-words">{job.technicianNames.join(", ") || "Sin técnico"}</TableCell>
                       <TableCell>{formatDateTime(job.lastActivityAt ?? job.updated_at)}</TableCell>

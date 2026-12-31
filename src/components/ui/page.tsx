@@ -31,16 +31,18 @@ export function PageTabs({
   value,
   onValueChange,
   className,
+  wrap = false,
 }: {
   tabs: Array<{ label: string; value: string }>;
   value: string;
   onValueChange?: (value: string) => void;
   className?: string;
+  wrap?: boolean;
 }) {
   return (
     <Tabs value={value} onValueChange={onValueChange} className={cn("w-full", className)}>
-      <div data-testid="page-header-tabs" className="max-w-full overflow-x-auto pb-1 [scrollbar-width:thin]">
-        <TabsList className="w-max min-w-full justify-start sm:min-w-0">
+      <div data-testid="page-header-tabs" className={cn("max-w-full pb-1", !wrap && "overflow-x-auto [scrollbar-width:thin]")}>
+        <TabsList className={wrap ? "flex w-full flex-wrap items-center justify-start" : "w-max min-w-full justify-start sm:min-w-0"}>
           {tabs.map((tab) => <TabsTrigger key={tab.value} value={tab.value}>{tab.label}</TabsTrigger>)}
         </TabsList>
       </div>
@@ -56,6 +58,7 @@ export function PageHeader(props: {
   tabs?: Array<{ label: string; value: string }>;
   activeTab?: string;
   onTabChange?: (value: string) => void;
+  wrapTabs?: boolean;
   actions?: ReactNode;
   meta?: ReactNode;
   divider?: boolean;
@@ -70,6 +73,7 @@ export function PageHeader(props: {
     tabs,
     activeTab,
     onTabChange,
+    wrapTabs,
     actions,
     meta,
     divider = true,
@@ -89,7 +93,7 @@ export function PageHeader(props: {
           </div>
           {meta ? <div className="flex flex-wrap items-center gap-2">{meta}</div> : null}
           {tabs && tabs.length > 0 && activeTab ? (
-            <PageTabs tabs={tabs} value={activeTab} onValueChange={onTabChange} />
+            <PageTabs tabs={tabs} value={activeTab} onValueChange={onTabChange} wrap={wrapTabs} />
           ) : null}
         </div>
         {actions ? (

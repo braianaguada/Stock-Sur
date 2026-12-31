@@ -15,7 +15,7 @@ function Toolbar({children,onClear}:{children:ReactNode;onClear:()=>void}) {retu
 export function MovementFilterBar({filters,onChange,situation,onSituationChange}:{filters:MovementFilters;onChange:(f:MovementFilters)=>void;situation:SituationFilter;onSituationChange:(s:SituationFilter)=>void}) {
   return <Toolbar onClear={()=>{onChange(EMPTY_MOVEMENT_FILTERS);onSituationChange("TODAS")}}>
     <div className="col-span-2 min-w-0 space-y-1 lg:col-span-1"><Label htmlFor="cash-movement-search" className="text-xs">Buscar</Label><Input id="cash-movement-search" placeholder="Comprobante, cliente o importe" value={filters.search} onChange={e=>onChange({...filters,search:e.target.value})}/></div>
-    <Criterion label="Medio" value={filters.payment} options={[["ALL","Todos"],...Object.entries(PAYMENT_LABEL).filter(([code])=>code!=="EFECTIVO")]} onChange={payment=>onChange({...filters,payment})}/>
+    <Criterion label="Medio" value={filters.payment} options={[["ALL","Todos"],...Object.entries(PAYMENT_LABEL).filter(([code])=>code!=="EFECTIVO"),["UNATTRIBUTED","Sin medio atribuido"]]} onChange={payment=>onChange({...filters,payment})}/>
     <Criterion label="Estado" value={filters.status} options={[["ALL","Todos"],...Object.entries(STATUS_LABEL)]} onChange={status=>onChange({...filters,status})}/>
     <Criterion label="Tipo" value={filters.kind} options={[["ALL","Todos"],["SALE","Venta"],["ADJUSTMENT","Devolución"]]} onChange={kind=>onChange({...filters,kind})}/>
     <Criterion label="Situación" value={situation} options={[["TODAS","Todas"],["PENDIENTE_CIERRE","Pendiente de cierre"],["EN_CAJA_CERRADA","En caja cerrada"],["POST_CIERRE","Post-cierre"],["ANULADA","Anuladas"]]} onChange={v=>onSituationChange(v as SituationFilter)}/>

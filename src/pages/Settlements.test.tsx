@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import SettlementsPage from "./Settlements";
+import type { EditableIncomeLine, EditableExpenseLine } from "@/features/settlements/types";
 
 const mocks = vi.hoisted(() => ({
   auth: {
@@ -15,6 +16,7 @@ const mocks = vi.hoisted(() => ({
   fetchSettlements: vi.fn(),
   fetchSettlementDetail: vi.fn(),
   fetchSettlementLines: vi.fn(),
+  transitionSettlement: vi.fn(),
   createSettlementDraft: vi.fn(),
   saveSettlementDraft: vi.fn(),
   toast: vi.fn(),
@@ -39,8 +41,9 @@ vi.mock("@/contexts/AuthContext", () => ({
 vi.mock("@/features/settlements/api", async (importActual) => ({
   ...(await importActual<typeof import("@/features/settlements/api")>()),
   fetchSettlements: mocks.fetchSettlements,
-  fetchSettlementDetail: mocks.fetchSettlementDetail,
-  fetchSettlementLines: mocks.fetchSettlementLines,
+  fetchSettlementSnapshot: async () => ({ settlement: await mocks.fetchSettlementDetail(), ...(await mocks.fetchSettlementLines()), revision: "revision-1" }),
+  fetchSettlementPreparerName: async () => "QA",
+  transitionSettlement: mocks.transitionSettlement,
   createSettlementDraft: mocks.createSettlementDraft,
   saveSettlementDraft: mocks.saveSettlementDraft,
 }));
@@ -156,10 +159,15 @@ describe("SettlementsPage", () => {
     vi.clearAllMocks();
     mocks.auth.currentCompany = { id: "company-1", name: "Empresa Uno", slug: "empresa-uno", status: "ACTIVE" };
     mocks.auth.companyPermissionCodes = ["settlements.view", "settlements.edit", "settlements.submit", "settlements.receive", "settlements.cancel", "settlements.create"];
-    mocks.fetchSettlements.mockResolvedValue([settlement("settlement-1", 1, "Listado Uno")]);
+    mocks.fetchSettlements.mockResolvedValue({ rows: [settlement("settlement-1", 1, "Listado Uno")], total: 1 });
     mocks.fetchSettlementDetail.mockResolvedValue({ ...settlement("settlement-1", 1, "Header Uno"), totals: undefined });
     mocks.fetchSettlementLines.mockResolvedValue({ incomeLines: [], expenseLines: [] });
-    mocks.saveSettlementDraft.mockResolvedValue({ id: "settlement-1" });
+    mocks.saveSettlementDraft.mockImplementation(async (params) => ({
+      settlement: { ...settlement("settlement-1", 1, "Header Uno"), ...params.headerForm },
+      revision: "revision-2",
+      incomeLines: params.incomeLines.map((line: EditableIncomeLine, index: number) => incomeLine({ ...line, id: line.id, cash_amount: Number(line.cash_amount), other_amount: Number(line.other_amount), display_order: index + 1 })),
+      expenseLines: params.expenseLines.map((line: EditableExpenseLine, index: number) => expenseLine({ ...line, id: line.id, cash_amount: Number(line.cash_amount), other_amount: Number(line.other_amount), display_order: index + 1 })),
+    }));
   });
 
   it("shows line totals as cash plus other amounts", async () => {
@@ -170,7 +178,7 @@ describe("SettlementsPage", () => {
 
     renderPage();
 
-    expect(await screen.findByText("Cliente")).toBeInTheDocument();
+    expect(await screen.findByRole("cell", { name: "Cliente" })).toBeInTheDocument();
     const incomeTotals = await screen.findAllByText(amountText("150,00"));
     expect(incomeTotals.length).toBeGreaterThan(0);
     expect(screen.getAllByText(amountText("25,00")).length).toBeGreaterThan(0);
@@ -179,16 +187,15 @@ describe("SettlementsPage", () => {
     expect(screen.getAllByText("Subtotal egresos").length).toBeGreaterThan(0);
   });
 
-  it("shows the operational tables directly without a settlements table or summary mode", async () => {
+  it("shows the active settlement, history and explicit workflow controls without creating automatically", async () => {
     renderPage();
 
     expect(await screen.findByRole("region", { name: "Ingresos" })).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "Egresos" })).toBeInTheDocument();
-    expect(screen.queryByText("Rendicion activa")).not.toBeInTheDocument();
-    expect(screen.queryByText("Datos de la rendicion")).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Actualizar/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Nueva rendicion/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Guardar|Presentar|Recibir|Anular/i })).not.toBeInTheDocument();
+    expect(screen.getByText("Historial de rendiciones")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Nueva rendición" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Presentar" })).toBeEnabled();
+    expect(mocks.createSettlementDraft).not.toHaveBeenCalled();
   });
 
   it("presents separate income and expense tables with a clear add action for each one", async () => {
@@ -215,8 +222,8 @@ describe("SettlementsPage", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: /Imprimir/i }));
 
-    expect(screen.getByRole("dialog", { name: "Imprimir rendicion" })).toBeInTheDocument();
-    expect(screen.getByLabelText("Periodo a imprimir")).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Imprimir rendición" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Período a imprimir")).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Nota para la hoja impresa"), { target: { value: "Entregar originales" } });
     expect(screen.getByDisplayValue("Entregar originales")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Abrir impresi.n/i })).toBeInTheDocument();
@@ -331,8 +338,12 @@ describe("SettlementsPage", () => {
 
   it("keeps the tables visible while an added line is being saved", async () => {
     let finishSave: (() => void) | undefined;
-    mocks.saveSettlementDraft.mockImplementation(() => new Promise<void>((resolve) => {
-      finishSave = resolve;
+    mocks.saveSettlementDraft.mockImplementation((params) => new Promise((resolve) => {
+      finishSave = () => resolve({
+        settlement: settlement("settlement-1", 1, "Header Uno"), revision: "revision-2",
+        incomeLines: params.incomeLines.map((line: EditableIncomeLine) => incomeLine({ ...line, cash_amount: Number(line.cash_amount), other_amount: Number(line.other_amount) })),
+        expenseLines: [],
+      });
     }));
 
     renderPage();
@@ -365,6 +376,50 @@ describe("SettlementsPage", () => {
     await waitFor(() => expect(mocks.saveSettlementDraft).toHaveBeenCalledWith(expect.objectContaining({ expenseLines: [expect.objectContaining({ supplier_name: "Proveedor registrado" })] })), { timeout: 2000 });
     fireEvent.click(screen.getByRole("button", { name: /Nuevo egreso/i }));
     expect(screen.getByLabelText("Proveedor asociado")).toHaveValue("");
+  });
+
+
+  it("never creates a blank draft on entry, and creates only on an explicit click", async () => {
+    mocks.fetchSettlements.mockResolvedValue({ rows: [], total: 0 });
+    mocks.createSettlementDraft.mockResolvedValue(settlement("settlement-1", 1, "QA"));
+    renderPage();
+    const create = await screen.findByRole("button", { name: "Nueva rendición" });
+    await waitFor(() => expect(create).toBeEnabled());
+    expect(mocks.createSettlementDraft).not.toHaveBeenCalled();
+    fireEvent.click(create);
+    await waitFor(() => expect(mocks.createSettlementDraft).toHaveBeenCalledTimes(1));
+  });
+
+  it("rejects invalid currency locally and accepts grouped Argentine amounts", async () => {
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Nuevo ingreso" }));
+    fireEvent.change(screen.getByLabelText("Cliente ingreso"), { target: { value: "Cliente QA" } });
+    fireEvent.change(screen.getByLabelText("Concepto pago ingreso"), { target: { value: "Cobro QA" } });
+    fireEvent.change(screen.getByLabelText("Efectivo ingreso"), { target: { value: "abc" } });
+    fireEvent.click(screen.getByRole("button", { name: "Agregar ingreso" }));
+    expect(screen.getByRole("dialog", { name: "Nuevo ingreso" })).toBeInTheDocument();
+    expect(mocks.saveSettlementDraft).not.toHaveBeenCalled();
+    expect(mocks.toast).toHaveBeenCalledWith(expect.objectContaining({ title: "Importe inválido" }));
+    fireEvent.change(screen.getByLabelText("Efectivo ingreso"), { target: { value: "1.234,56" } });
+    fireEvent.click(screen.getByRole("button", { name: "Agregar ingreso" }));
+    await waitFor(() => expect(mocks.saveSettlementDraft).toHaveBeenCalledWith(expect.objectContaining({
+      revision: "revision-1", incomeLines: [expect.objectContaining({ cash_amount: "1234.56" })],
+    })), { timeout: 2000 });
+  });
+
+  it("does not silently retry or discard a failed draft save", async () => {
+    mocks.saveSettlementDraft.mockRejectedValue(new Error("La rendición cambió desde la última lectura"));
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Nuevo egreso" }));
+    fireEvent.change(screen.getByLabelText("Detalle egreso"), { target: { value: "Egreso no confirmado" } });
+    fireEvent.change(screen.getByLabelText("Efectivo egreso"), { target: { value: "90" } });
+    fireEvent.click(screen.getByRole("button", { name: "Agregar egreso" }));
+    expect(await screen.findByText(/Hay cambios sin confirmar/)).toBeInTheDocument();
+    expect(screen.getByText("Egreso no confirmado")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Presentar" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Guardar borrador" })).toBeEnabled();
+    await new Promise(resolve => setTimeout(resolve, 800));
+    expect(mocks.saveSettlementDraft).toHaveBeenCalledTimes(1);
   });
 
 });

@@ -1,12 +1,12 @@
 import { RowActionButton, RowActions } from "@/components/common/RowActions";
 import { TableEmptyState } from "@/components/common/TableEmptyState";
 import { SupplierSelect } from "@/features/suppliers/components/SupplierSelect";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Pencil, Plus, Printer, Trash2, X } from "lucide-react";
 import { AppLayout } from "@/components/AppLayout";
 import { CompanyAccessNotice } from "@/components/common/CompanyAccessNotice";
-import { CountBadge, MetricCard, MetricGrid } from "@/components/common/VisualSystem";
+import { CountBadge, MetricCard, MetricGrid, StatusBadge } from "@/components/common/VisualSystem";
 import { DataTablePagination } from "@/components/data-table/DataTablePagination";
 import { Button } from "@/components/ui/button";
 import {
@@ -32,13 +32,13 @@ import { useCompanyBrand } from "@/contexts/company-brand-context";
 import { usePaginationSlice } from "@/hooks/use-pagination-slice";
 import {
   createSettlementDraft,
-  fetchSettlementDetail,
-  fetchSettlementLines,
+  fetchSettlementSnapshot,
+  transitionSettlement,
   fetchSettlementPreparerName,
   fetchSettlements,
   saveSettlementDraft,
 } from "@/features/settlements/api";
-import type { EditableExpenseLine, EditableIncomeLine, SettlementHeaderForm } from "@/features/settlements/types";
+import type { EditableExpenseLine, EditableIncomeLine, SettlementHeaderForm, SettlementSnapshot } from "@/features/settlements/types";
 import {
   EMPTY_SETTLEMENT_TOTALS,
   calculateSettlementTotals,
@@ -50,6 +50,9 @@ import {
   isDraftSettlement,
   makeExpenseLineDraft,
   makeIncomeLineDraft,
+  settlementLineAmounts,
+  formatSettlementNumber,
+  settlementStatusLabel,
 } from "@/features/settlements/utils";
 import { buildSettlementPrintHtml } from "@/features/settlements/print";
 import { useToast } from "@/hooks/use-toast";
@@ -58,33 +61,24 @@ import { currency, formatBusinessDate } from "@/lib/formatters";
 import {
   canCreateSettlements,
   canEditSettlements,
+  canSubmitSettlements,
+  canReceiveSettlements,
+  canCancelSettlements,
   canViewSettlements,
 } from "@/lib/permissions";
 import { queryKeys } from "@/lib/query-keys";
-import { openPrintWindow } from "@/lib/print";
+import { SettlementPrintPreview } from "@/features/settlements/SettlementPrintPreview";
 
 const SETTLEMENT_LINES_PAGE_SIZE = 10;
 
-type SettlementDraftSnapshot = {
-  headerForm: SettlementHeaderForm;
-  incomeLines: EditableIncomeLine[];
-  expenseLines: EditableExpenseLine[];
-};
-
-function cloneDraftSnapshot(snapshot: SettlementDraftSnapshot): SettlementDraftSnapshot {
-  return {
-    headerForm: { ...snapshot.headerForm },
-    incomeLines: snapshot.incomeLines.map((line) => ({ ...line })),
-    expenseLines: snapshot.expenseLines.map((line) => ({ ...line })),
-  };
-}
+const SETTLEMENT_HISTORY_PAGE_SIZE = 15;
 
 function moneyInput(value: string, onChange: (value: string) => void, disabled: boolean, required = false, ariaLabel?: string) {
   return (
     <Input
-      type="number"
-      min="0"
-      step="0.01"
+      type="text"
+      inputMode="decimal"
+      placeholder="0,00"
       value={value}
       onChange={(event) => onChange(event.target.value)}
       disabled={disabled}
@@ -117,8 +111,23 @@ export default function SettlementsPage() {
   const canView = canViewSettlements(roles, accessContext);
   const canCreate = canCreateSettlements(roles, accessContext);
   const canEdit = canEditSettlements(roles, accessContext);
+  const canSubmit = canSubmitSettlements(roles, accessContext);
+  const canReceive = canReceiveSettlements(roles, accessContext);
+  const canCancel = canCancelSettlements(roles, accessContext);
 
   const [selectedSettlementId, setSelectedSettlementId] = useState<string | null>(null);
+  const [historyPage, setHistoryPage] = useState(1);
+  const [historyExpanded, setHistoryExpanded] = useState(false);
+  const [baseline, setBaseline] = useState<SettlementSnapshot | null>(null);
+  const [printHtml, setPrintHtml] = useState<string | null>(null);
+  const [workflowAction, setWorkflowAction] = useState<"submit" | "receive" | "cancel" | null>(null);
+  const [receivedByName, setReceivedByName] = useState("");
+  const [discardOpen, setDiscardOpen] = useState(false);
+  const saveLock = useRef(false);
+  const createLock = useRef(false);
+  const workflowLock = useRef(false);
+  const scopeRef = useRef({ companyId, selectedSettlementId });
+  scopeRef.current = { companyId, selectedSettlementId };
   const [headerForm, setHeaderForm] = useState(createHeaderForm());
   const [incomeLines, setIncomeLines] = useState<EditableIncomeLine[]>([]);
   const [expenseLines, setExpenseLines] = useState<EditableExpenseLine[]>([]);
@@ -152,6 +161,12 @@ export default function SettlementsPage() {
     setExpenseSupplierId("");
     setExpenseDraft(makeExpenseLineDraft());
     setSelectedSettlementId(null);
+    setHistoryPage(1);
+    setHistoryExpanded(false);
+    setBaseline(null);
+    setPrintHtml(null);
+    setWorkflowAction(null);
+    setDiscardOpen(false);
     setHeaderForm(createHeaderForm());
     setIncomeLines([]);
     setExpenseLines([]);
@@ -166,6 +181,10 @@ export default function SettlementsPage() {
   }, [companyId]);
 
   useEffect(() => {
+    setBaseline(null);
+    setPrintHtml(null);
+    setWorkflowAction(null);
+    setDiscardOpen(false);
     setHeaderForm(createHeaderForm());
     setIncomeLines([]);
     setExpenseLines([]);
@@ -180,9 +199,9 @@ export default function SettlementsPage() {
   }, [selectedSettlementId]);
 
   const settlementsQuery = useQuery({
-    queryKey: queryKeys.settlements.list(companyId),
+    queryKey: [...queryKeys.settlements.list(companyId), historyPage],
     enabled: Boolean(companyId && canView),
-    queryFn: () => fetchSettlements(companyId!),
+    queryFn: () => fetchSettlements(companyId!, (historyPage - 1) * SETTLEMENT_HISTORY_PAGE_SIZE, SETTLEMENT_HISTORY_PAGE_SIZE),
   });
 
   const profileQuery = useQuery({
@@ -196,27 +215,25 @@ export default function SettlementsPage() {
     || "";
 
   useEffect(() => {
-    if (selectedSettlementId || !settlementsQuery.data?.length) return;
-    const activeDraft = settlementsQuery.data.find((settlement) => settlement.status === "DRAFT");
+    if (selectedSettlementId || !settlementsQuery.data?.rows.length) return;
+    const activeDraft = settlementsQuery.data.rows.find((settlement) => settlement.status === "DRAFT");
     if (activeDraft) setSelectedSettlementId(activeDraft.id);
   }, [selectedSettlementId, settlementsQuery.data]);
 
   const detailQuery = useQuery({
     queryKey: queryKeys.settlements.detail(companyId, selectedSettlementId),
     enabled: Boolean(companyId && selectedSettlementId && canView),
-    queryFn: () => fetchSettlementDetail(companyId!, selectedSettlementId!),
+    queryFn: () => fetchSettlementSnapshot(companyId!, selectedSettlementId!),
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    retry: false,
   });
 
-  const linesQuery = useQuery({
-    queryKey: queryKeys.settlements.lines(companyId, selectedSettlementId),
-    enabled: Boolean(companyId && selectedSettlementId && canView),
-    queryFn: () => fetchSettlementLines(companyId!, selectedSettlementId!),
-  });
-
-  const selectedSettlement = detailQuery.data ?? null;
-  const editorLoading = Boolean(selectedSettlementId && (detailQuery.isLoading || linesQuery.isLoading));
-  const editorError = detailQuery.error ?? linesQuery.error ?? null;
-  const editorBlocked = editorLoading || Boolean(editorError);
+  const baselineCurrent = baseline?.settlement.id === selectedSettlementId && baseline?.settlement.company_id === companyId;
+  const selectedSettlement = baselineCurrent ? baseline?.settlement ?? null : null;
+  const editorLoading = Boolean(selectedSettlementId && !baselineCurrent && !detailQuery.isError && (detailQuery.isLoading || detailQuery.isFetching || detailQuery.data));
+  const editorError = detailQuery.error;
+  const editorBlocked = editorLoading || detailQuery.isFetching || Boolean(editorError) || !baselineCurrent;
   const visibleIncomeSource = incomeLines;
   const visibleExpenseSource = expenseLines;
   const visibleIncomeLines = useMemo(
@@ -245,102 +262,141 @@ export default function SettlementsPage() {
     [expenseLines, headerForm, incomeLines, originalExpenseLines, originalHeaderForm, originalIncomeLines],
   );
 
-  useEffect(() => {
-    if (!detailQuery.data) return;
-    const nextHeaderForm = createHeaderForm(detailQuery.data);
-    setHeaderForm(nextHeaderForm);
-    setOriginalHeaderForm(nextHeaderForm);
-  }, [detailQuery.data]);
+  function adoptSnapshot(snapshot: SettlementSnapshot) {
+    setBaseline(snapshot);
+    const header = createHeaderForm(snapshot.settlement);
+    const incomes = snapshot.incomeLines.map(incomeLineToForm);
+    const expenses = snapshot.expenseLines.map(expenseLineToForm);
+    setHeaderForm(header);
+    setOriginalHeaderForm(header);
+    setIncomeLines(incomes);
+    setOriginalIncomeLines(incomes);
+    setExpenseLines(expenses);
+    setOriginalExpenseLines(expenses);
+  }
 
   useEffect(() => {
-    if (!linesQuery.data) return;
-    const nextIncomeLines = linesQuery.data.incomeLines.map(incomeLineToForm);
-    const nextExpenseLines = linesQuery.data.expenseLines.map(expenseLineToForm);
-    setIncomeLines(nextIncomeLines);
-    setExpenseLines(nextExpenseLines);
-    setOriginalIncomeLines(nextIncomeLines);
-    setOriginalExpenseLines(nextExpenseLines);
-  }, [linesQuery.data]);
+    const snapshot = detailQuery.data;
+    if (!snapshot || detailQuery.isFetching || detailQuery.isError ||
+        snapshot.settlement.id !== selectedSettlementId || snapshot.settlement.company_id !== companyId) return;
+    // Do not overwrite a local draft when a refetch returns a newer revision.
+    if (!baselineCurrent || (!draftHasChanges && baseline?.revision !== snapshot.revision)) adoptSnapshot(snapshot);
+  }, [baseline?.revision, baselineCurrent, companyId, detailQuery.data, detailQuery.isError, detailQuery.isFetching, draftHasChanges, selectedSettlementId]);
 
-  const invalidateSettlement = async (settlementId = selectedSettlementId) => {
-    if (!companyId) return;
-    await Promise.all([
-      queryClient.invalidateQueries({ queryKey: queryKeys.settlements.list(companyId) }),
-      queryClient.invalidateQueries({ queryKey: queryKeys.settlements.detail(companyId, settlementId) }),
-      queryClient.invalidateQueries({ queryKey: queryKeys.settlements.lines(companyId, settlementId) }),
-      queryClient.invalidateQueries({ queryKey: queryKeys.settlements.totals(companyId, settlementId) }),
-    ]);
+  useEffect(() => {
+    if (!draftHasChanges) return;
+    const beforeUnload = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ""; };
+    window.addEventListener("beforeunload", beforeUnload);
+    return () => window.removeEventListener("beforeunload", beforeUnload);
+  }, [draftHasChanges]);
+
+  const invalidateList = (scopeCompany: string) =>
+    queryClient.invalidateQueries({ queryKey: queryKeys.settlements.list(scopeCompany) });
+
+  const draftValidation = () => {
+    if (!headerForm.settlement_date || !headerForm.prepared_by_name.trim()) throw new Error("Indicá fecha y responsable de preparación.");
+    if (headerForm.period_from && headerForm.period_to && headerForm.period_from > headerForm.period_to) throw new Error("El período Desde no puede superar Hasta.");
+    for (const line of incomeLines) {
+      if (!line.line_date || !line.customer_name.trim() || !line.concept.trim()) throw new Error("Cada ingreso requiere fecha, cliente y concepto.");
+      settlementLineAmounts(line);
+    }
+    for (const line of expenseLines) {
+      if (!line.line_date || !line.detail.trim()) throw new Error("Cada egreso requiere fecha y detalle.");
+      settlementLineAmounts(line);
+    }
   };
 
   const persistDraft = async () => {
-    if (!companyId || !selectedSettlementId) throw new Error("Selecciona una rendicion.");
-    if (!selectedSettlement || !isDraftSettlement(selectedSettlement.status)) throw new Error("Solo los borradores se pueden modificar.");
-    if (!canEdit) throw new Error("No tenes permiso para editar rendiciones.");
-    if (editorBlocked) throw new Error("El detalle de la rendicion todavia no esta disponible.");
-    if (!headerForm.prepared_by_name.trim()) throw new Error("El responsable de preparacion es obligatorio.");
-    if (incomeLines.some((line) => !line.line_date || !line.customer_name.trim() || !line.concept.trim() || !line.cash_amount.trim())) {
-      throw new Error("Cada ingreso necesita fecha de cobro, cliente, concepto de pago y efectivo.");
-    }
-    if (expenseLines.some((line) => !line.line_date || !line.detail.trim() || !line.cash_amount.trim())) {
-      throw new Error("Cada egreso necesita fecha, detalle y efectivo.");
-    }
-
-    const snapshot = cloneDraftSnapshot({ headerForm, incomeLines, expenseLines });
-
-    await saveSettlementDraft({
-      settlementId: selectedSettlementId,
-      headerForm: snapshot.headerForm,
-      incomeLines: snapshot.incomeLines,
-      expenseLines: snapshot.expenseLines,
+    if (!companyId || !selectedSettlementId || !baseline || !baselineCurrent) throw new Error("Seleccioná una rendición completa.");
+    if (!isDraftSettlement(selectedSettlement?.status) || !canEdit || editorBlocked) throw new Error("No se puede editar esta rendición.");
+    draftValidation();
+    return saveSettlementDraft({
+      companyId, settlementId: selectedSettlementId, revision: baseline.revision,
+      headerForm, incomeLines, expenseLines, originalIncomeLines, originalExpenseLines,
     });
-
-    return snapshot;
   };
 
   const createMutation = useMutation({
     mutationFn: async () => {
-      if (!companyId) throw new Error("Necesitas una empresa activa.");
-      return createSettlementDraft(companyId, currentUserName || undefined);
+      if (!companyId || !user?.id || !canCreate) throw new Error("No tenés permiso para crear rendiciones.");
+      const storageKey = "stock-sur:settlement-create:" + companyId + ":" + user.id;
+      const requestId = sessionStorage.getItem(storageKey) || crypto.randomUUID();
+      sessionStorage.setItem(storageKey, requestId);
+      const settlement = await createSettlementDraft(companyId, currentUserName, requestId);
+      sessionStorage.removeItem(storageKey);
+      return settlement;
     },
     onSuccess: async (settlement) => {
-      setSelectedSettlementId(settlement.id);
-      await invalidateSettlement(settlement.id);
-      toast({ title: "Registro listo" });
+      if (scopeRef.current.companyId === settlement.company_id) {
+        setHistoryPage(1);
+        setHistoryExpanded(false);
+        setSelectedSettlementId(settlement.id);
+        toast({ title: "Borrador creado" });
+      }
+      await invalidateList(settlement.company_id);
     },
-    onError: (error) => toast({ title: "No se pudo crear", description: getErrorMessage(error), variant: "destructive" }),
+    onError: (error) => toast({ title: "No se pudo confirmar la creación", description: getErrorMessage(error), variant: "destructive" }),
+    onSettled: () => { createLock.current = false; },
   });
 
   const saveMutation = useMutation({
     mutationFn: persistDraft,
-    onSuccess: async (savedSnapshot) => {
-      setOriginalHeaderForm(savedSnapshot.headerForm);
-      setOriginalIncomeLines(savedSnapshot.incomeLines);
-      setOriginalExpenseLines(savedSnapshot.expenseLines);
-      await invalidateSettlement();
+    onSuccess: async (snapshot) => {
+      const { company_id: scopeCompany, id } = snapshot.settlement;
+      queryClient.setQueryData(queryKeys.settlements.detail(scopeCompany, id), snapshot);
+      if (scopeRef.current.companyId === scopeCompany && scopeRef.current.selectedSettlementId === id) adoptSnapshot(snapshot);
+      await invalidateList(scopeCompany);
     },
-    onError: (error) => toast({ title: "No se pudo guardar", description: getErrorMessage(error), variant: "destructive" }),
+    onError: (error) => toast({ title: "No se pudo confirmar el guardado", description: getErrorMessage(error), variant: "destructive" }),
+    onSettled: () => { saveLock.current = false; },
   });
 
-  useEffect(() => {
-    if (selectedSettlementId || !companyId || !canCreate || !canEdit || settlementsQuery.isLoading || createMutation.isPending) return;
-    if (settlementsQuery.data && !settlementsQuery.data.some((settlement) => settlement.status === "DRAFT")) {
-      createMutation.mutate();
-    }
-  }, [canCreate, canEdit, companyId, createMutation, selectedSettlementId, settlementsQuery.data, settlementsQuery.isLoading]);
+  const requestSave = () => {
+    if (saveLock.current || saveMutation.isPending || !draftHasChanges) return;
+    try { draftValidation(); }
+    catch (error) { toast({ title: "Revisá los datos", description: getErrorMessage(error), variant: "destructive" }); return; }
+    saveLock.current = true;
+    saveMutation.mutate();
+  };
 
   useEffect(() => {
-    if (!draftHasChanges || !selectedSettlement || !isDraftSettlement(selectedSettlement.status) || editorBlocked || saveMutation.isPending) return;
-    const validIncomeLines = incomeLines.every((line) => line.line_date && line.customer_name.trim() && line.concept.trim() && line.cash_amount.trim());
-    const validExpenseLines = expenseLines.every((line) => line.line_date && line.detail.trim() && line.cash_amount.trim());
-    if (!validIncomeLines || !validExpenseLines) return;
-    const timeout = window.setTimeout(() => saveMutation.mutate(), 700);
+    if (!draftHasChanges || !selectedSettlement || !isDraftSettlement(selectedSettlement.status) ||
+      !canEdit || editorBlocked || discardOpen || incomeDialogOpen || expenseDialogOpen || saveMutation.isPending || saveMutation.isError || saveLock.current) return;
+    try { draftValidation(); } catch { return; }
+    const timeout = window.setTimeout(requestSave, 700);
     return () => window.clearTimeout(timeout);
-  }, [draftHasChanges, editorBlocked, expenseLines, incomeLines, saveMutation, selectedSettlement]);
+  });
 
-  const mutationPending = saveMutation.isPending || createMutation.isPending;
+  const workflowMutation = useMutation({
+    mutationFn: async (action: "submit" | "receive" | "cancel") => {
+      if (!companyId || !selectedSettlementId || !baseline || !baselineCurrent || draftHasChanges || editorBlocked) throw new Error("Revisá y guardá la rendición antes de confirmar.");
+      return transitionSettlement(companyId, selectedSettlementId, baseline.revision, action, action === "receive" ? receivedByName.trim() : null);
+    },
+    onSuccess: async (snapshot) => {
+      const { company_id: scopeCompany, id } = snapshot.settlement;
+      queryClient.setQueryData(queryKeys.settlements.detail(scopeCompany, id), snapshot);
+      if (scopeRef.current.companyId === scopeCompany && scopeRef.current.selectedSettlementId === id) {
+        adoptSnapshot(snapshot);
+        setWorkflowAction(null);
+      }
+      await invalidateList(scopeCompany);
+      toast({ title: "Estado actualizado" });
+    },
+    onError: (error) => { toast({ title: "No se pudo confirmar el estado", description: getErrorMessage(error), variant: "destructive" }); void detailQuery.refetch(); },
+    onSettled: () => { workflowLock.current = false; },
+  });
+
+  const mutationPending = saveMutation.isPending || createMutation.isPending || workflowMutation.isPending;
   const editorLocked = editorBlocked || mutationPending;
   const canEditSelectedDraft = Boolean(selectedSettlement && isDraftSettlement(selectedSettlement.status) && canEdit);
   const editable = Boolean(canEditSelectedDraft && !editorLocked);
+  const canSwitch = !draftHasChanges && !mutationPending && !incomeDialogOpen && !expenseDialogOpen;
+  const historyRows = settlementsQuery.data?.rows ?? [];
+  const historyTotal = settlementsQuery.data?.total ?? 0;
+  const createDraft = () => {
+    if (!canSwitch || createLock.current || createMutation.isPending) return;
+    createLock.current = true; createMutation.mutate();
+  };
 
   const removeIncomeLine = (lineId: string) => setIncomeLines((current) => current.filter((line) => line.id !== lineId));
   const removeExpenseLine = (lineId: string) => setExpenseLines((current) => current.filter((line) => line.id !== lineId));
@@ -367,7 +423,11 @@ export default function SettlementsPage() {
       return;
     }
     if (!editable) return;
-    setIncomeLines((current) => editingIncomeId ? current.map(line => line.id === editingIncomeId ? incomeDraft : line) : [...current, incomeDraft]);
+    let amounts: ReturnType<typeof settlementLineAmounts>;
+    try { amounts = settlementLineAmounts(incomeDraft); }
+    catch (error) { toast({ title: "Importe inválido", description: getErrorMessage(error), variant: "destructive" }); return; }
+    const normalized = { ...incomeDraft, cash_amount: String(amounts.cash), other_amount: String(amounts.other) };
+    setIncomeLines((current) => editingIncomeId ? current.map(line => line.id === editingIncomeId ? normalized : line) : [...current, normalized]);
     if (!editingIncomeId) setIncomePage(Math.max(1, Math.ceil((visibleIncomeLines.length + 1) / SETTLEMENT_LINES_PAGE_SIZE)));
     setIncomeDialogOpen(false);
   };
@@ -377,18 +437,22 @@ export default function SettlementsPage() {
       return;
     }
     if (!editable) return;
-    setExpenseLines((current) => editingExpenseId ? current.map(line => line.id === editingExpenseId ? expenseDraft : line) : [...current, expenseDraft]);
+    let amounts: ReturnType<typeof settlementLineAmounts>;
+    try { amounts = settlementLineAmounts(expenseDraft); }
+    catch (error) { toast({ title: "Importe inválido", description: getErrorMessage(error), variant: "destructive" }); return; }
+    const normalized = { ...expenseDraft, cash_amount: String(amounts.cash), other_amount: String(amounts.other) };
+    setExpenseLines((current) => editingExpenseId ? current.map(line => line.id === editingExpenseId ? normalized : line) : [...current, normalized]);
     if (!editingExpenseId) setExpensePage(Math.max(1, Math.ceil((visibleExpenseLines.length + 1) / SETTLEMENT_LINES_PAGE_SIZE)));
     setExpenseDialogOpen(false);
   };
   const confirmDeletion = () => {
-    if (!pendingDeletion) return;
+    if (!pendingDeletion || !editable) return;
     if (pendingDeletion.type === "income") removeIncomeLine(pendingDeletion.id);
     else removeExpenseLine(pendingDeletion.id);
     setPendingDeletion(null);
   };
   const openPrintDialog = () => {
-    if (!originalHeaderForm) return;
+    if (!originalHeaderForm || editorLocked || draftHasChanges || !canView) return;
     setPrintRange(originalHeaderForm.period_from || originalHeaderForm.period_to ? "period" : "all");
     setPrintFrom(originalHeaderForm.period_from);
     setPrintTo(originalHeaderForm.period_to);
@@ -397,12 +461,13 @@ export default function SettlementsPage() {
   };
 
   const printSettlement = () => {
-    if (!selectedSettlement || !originalHeaderForm) return;
+    if (!selectedSettlement || !originalHeaderForm || editorLocked || draftHasChanges || !canView) return;
     const from = printRange === "all" ? "" : printRange === "period" ? originalHeaderForm.period_from : printFrom;
     const to = printRange === "all" ? "" : printRange === "period" ? originalHeaderForm.period_to : printTo;
-    const win = openPrintWindow(buildSettlementPrintHtml({
+    if (from && to && from > to) { toast({ title: "Rango inválido", description: "Desde no puede superar Hasta.", variant: "destructive" }); return; }
+    setPrintHtml(buildSettlementPrintHtml({
       companyName: currentCompany?.name ?? "Stock Sur",
-      companyLogoUrl: companySettings.logo_url,
+      companyLogoUrl: companySettings.company_id === companyId ? companySettings.logo_url : null,
       settlementNumber: selectedSettlement.settlement_number,
       status: selectedSettlement.status,
       header: originalHeaderForm,
@@ -412,10 +477,11 @@ export default function SettlementsPage() {
       filterFrom: from,
       filterTo: to,
       printNote,
-      preparedByName: currentUserName,
+      preparedByName: originalHeaderForm.prepared_by_name,
+      receivedByName: selectedSettlement.received_by_name,
+      receivedAt: selectedSettlement.received_at,
     }));
-    if (!win) toast({ title: "No se pudo abrir la impresion", description: "Habilita las ventanas emergentes e intenta nuevamente.", variant: "destructive" });
-    else setPrintOpen(false);
+    setPrintOpen(false);
   };
 
   const renderAccessState = () => {
@@ -441,48 +507,104 @@ export default function SettlementsPage() {
     <AppLayout>
       <PageContainer archetype="analytical" className="page-shell">
         <PageHeader
-          eyebrow="Administracion"
+          eyebrow="Administración"
           title="Rendiciones"
           variant="analytical"
         />
 
         {accessState ? accessState : (
           <div className="space-y-5">
+            <Card>
+              <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div><div className="flex items-center gap-2"><CardTitle>Historial de rendiciones</CardTitle>{settlementsQuery.isSuccess ? <CountBadge>{historyTotal}</CountBadge> : null}</div><CardDescription>Consultá registros sin generar movimientos.</CardDescription></div>
+                <div className="flex flex-wrap gap-2">
+                  {selectedSettlementId ? <Button type="button" variant="outline" aria-expanded={historyExpanded} aria-controls="settlement-history" onClick={() => setHistoryExpanded(value => !value)}>{historyExpanded ? "Ocultar historial" : "Ver historial"}</Button> : null}
+                  {canCreate ? <Button type="button" onClick={createDraft} disabled={!canSwitch || settlementsQuery.isLoading || settlementsQuery.isError}><Plus className="mr-2 h-4 w-4" /> Nueva rendición</Button> : null}
+                </div>
+              </CardHeader>
+              <CardContent id="settlement-history" className="space-y-3" hidden={Boolean(selectedSettlementId && !historyExpanded)}>
+                {settlementsQuery.isLoading ? <p role="status" className="text-sm text-muted-foreground">Cargando historial...</p>
+                  : settlementsQuery.isError ? <div role="alert" className="space-y-2 text-sm text-destructive">No se pudo cargar el historial. <Button variant="outline" size="sm" onClick={() => void settlementsQuery.refetch()}>Reintentar</Button></div>
+                  : historyRows.length === 0 ? <p className="text-sm text-muted-foreground">No hay rendiciones en esta página.</p>
+                  : <div className="divide-y rounded-lg border">
+                    {historyRows.map(row => <button key={row.id} type="button"
+                      onClick={() => { if (canSwitch) { setSelectedSettlementId(row.id); setHistoryExpanded(false); } }}
+                      disabled={!canSwitch || row.id === selectedSettlementId}
+                      aria-current={row.id === selectedSettlementId ? "true" : undefined}
+                      className="flex w-full flex-wrap items-center justify-between gap-3 px-3 py-2.5 text-left text-sm transition-colors hover:bg-muted/60 disabled:cursor-default aria-[current=true]:bg-muted">
+                      <span className="min-w-0 flex-1"><span className="block font-medium">{formatSettlementNumber(row.settlement_number)} · {readOnlyDate(row.settlement_date)}</span>
+                        <span className="block break-words text-muted-foreground">{row.prepared_by_name || "Responsable sin registrar"}</span></span>
+                      <StatusBadge tone={row.status === "RECEIVED" ? "success" : row.status === "SUBMITTED" ? "info" : "default"}>{settlementStatusLabel(row.status)}</StatusBadge>
+                      <span className="text-right font-semibold tabular-nums">{currency.format(row.totals.settlement_total)}</span>
+                    </button>)}
+                  </div>}
+                {historyTotal > SETTLEMENT_HISTORY_PAGE_SIZE ? <DataTablePagination page={historyPage}
+                  totalPages={Math.ceil(historyTotal / SETTLEMENT_HISTORY_PAGE_SIZE)} totalItems={historyTotal}
+                  rangeStart={(historyPage - 1) * SETTLEMENT_HISTORY_PAGE_SIZE + 1}
+                  rangeEnd={Math.min(historyPage * SETTLEMENT_HISTORY_PAGE_SIZE, historyTotal)}
+                  onPageChange={setHistoryPage} itemLabel="rendiciones" /> : null}
+                {!canSwitch && draftHasChanges ? <p className="text-sm text-muted-foreground">Guardá o descartá los cambios antes de abrir otra rendición.</p> : null}
+              </CardContent>
+            </Card>
             <section className="space-y-5" aria-label="Detalle de la rendicion">
-              {settlementsQuery.error ? (
-                <Card>
-                  <CardContent className="rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">
-                    {getErrorMessage(settlementsQuery.error, "No se pudieron cargar los ingresos y egresos.")}
-                  </CardContent>
-                </Card>
-              ) : editorLoading || createMutation.isPending ? (
+              {editorLoading || createMutation.isPending ? (
                 <Card>
                   <CardContent className="p-8 text-center text-sm text-muted-foreground">
                     Preparando ingresos y egresos...
                   </CardContent>
                 </Card>
-              ) : editorError ? (
+              ) : editorError && !baselineCurrent ? (
                 <Card>
                   <CardContent className="rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">
-                    {getErrorMessage(editorError, "No se pudo cargar el detalle de la rendicion.")}
+                    {getErrorMessage(editorError, "No se pudo cargar el detalle de la rendición.")} <Button variant="outline" size="sm" onClick={() => void detailQuery.refetch()}>Reintentar detalle</Button>
                   </CardContent>
                 </Card>
               ) : !selectedSettlement ? (
                 <Card>
                   <CardContent className="p-8 text-center text-sm text-muted-foreground">
-                    No hay un registro editable disponible.
+                    Elegí una rendición del historial o creá un nuevo borrador.
                   </CardContent>
                 </Card>
               ) : (
                 <>
+                  <Card>
+                    <CardHeader className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+                      <div><div className="flex flex-wrap items-center gap-2"><CardTitle>{formatSettlementNumber(selectedSettlement.settlement_number)} · Datos de la rendición</CardTitle>
+                        <StatusBadge tone={selectedSettlement.status === "RECEIVED" ? "success" : selectedSettlement.status === "SUBMITTED" ? "info" : "default"}>{settlementStatusLabel(selectedSettlement.status)}</StatusBadge></div>
+                        <CardDescription>{selectedSettlement.status === "DRAFT" ? "Los cambios válidos se guardan automáticamente; verificá el estado antes de presentar." : "Registro de solo lectura."}</CardDescription>
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        {canEditSelectedDraft && draftHasChanges ? <>
+                          <Button type="button" variant="outline" disabled={editorLocked} onClick={requestSave}>Guardar borrador</Button>
+                          <Button type="button" variant="ghost" disabled={mutationPending || detailQuery.isFetching} onClick={() => setDiscardOpen(true)}>Descartar cambios y recargar</Button>
+                        </> : null}
+                        {selectedSettlement.status === "DRAFT" && canSubmit ? <Button type="button" onClick={() => setWorkflowAction("submit")} disabled={editorLocked || draftHasChanges}>Presentar</Button> : null}
+                        {selectedSettlement.status === "SUBMITTED" && canReceive ? <Button type="button" onClick={() => { setReceivedByName(currentUserName); setWorkflowAction("receive"); }} disabled={editorLocked}>Recibir</Button> : null}
+                        {selectedSettlement.status !== "CANCELLED" && canCancel ? <Button type="button" variant="outline" onClick={() => setWorkflowAction("cancel")} disabled={editorLocked || draftHasChanges}>Anular</Button> : null}
+                      </div>
+                    </CardHeader>
+                    <CardContent className="space-y-3">
+                      {editorError ? <div role="alert" className="flex flex-wrap items-center gap-2 text-sm text-destructive">No se pudo actualizar el detalle. Los cambios locales se conservan. <Button variant="outline" size="sm" onClick={() => void detailQuery.refetch()}>Reintentar detalle</Button></div> : null}
+                      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                        <div className="space-y-1"><Label htmlFor="settlement-date">Fecha de rendición</Label><Input id="settlement-date" type="date" value={headerForm.settlement_date} disabled={!editable} onChange={e => setHeaderForm(form => ({ ...form, settlement_date: e.target.value }))} /></div>
+                        <div className="space-y-1"><Label htmlFor="settlement-from">Período desde</Label><Input id="settlement-from" type="date" value={headerForm.period_from} disabled={!editable} onChange={e => setHeaderForm(form => ({ ...form, period_from: e.target.value }))} /></div>
+                        <div className="space-y-1"><Label htmlFor="settlement-to">Período hasta</Label><Input id="settlement-to" type="date" value={headerForm.period_to} disabled={!editable} onChange={e => setHeaderForm(form => ({ ...form, period_to: e.target.value }))} /></div>
+                        <div className="space-y-1"><Label htmlFor="settlement-preparer">Preparado por</Label><Input id="settlement-preparer" value={headerForm.prepared_by_name} disabled={!editable} onChange={e => setHeaderForm(form => ({ ...form, prepared_by_name: e.target.value }))} /></div>
+                      </div>
+                      <div className="space-y-1"><Label htmlFor="settlement-notes">Observaciones</Label><Textarea id="settlement-notes" rows={2} value={headerForm.notes} disabled={!editable} onChange={e => setHeaderForm(form => ({ ...form, notes: e.target.value }))} /></div>
+                      {selectedSettlement.received_by_name ? <p className="text-sm text-muted-foreground">Recibido por {selectedSettlement.received_by_name} · {readOnlyDate(selectedSettlement.received_at?.slice(0, 10))}</p> : null}
+                      {saveMutation.isError && draftHasChanges ? <p role="alert" className="text-sm text-destructive">Hay cambios sin confirmar. {getErrorMessage(saveMutation.error)} No se descartaron los datos ingresados.</p>
+                        : draftHasChanges && !saveMutation.isPending ? <p role="status" className="text-sm text-muted-foreground">Cambios pendientes de guardar</p> : null}
+                    </CardContent>
+                  </Card>
                   <MetricGrid columns={3}>
                     <MetricCard label="Ingresos" value={displayedTotals.income_total} helper={`Efectivo ${currency.format(displayedTotals.income_cash_total)}`} />
                     <MetricCard label="Egresos" value={displayedTotals.expense_total} helper={`Efectivo ${currency.format(displayedTotals.expense_cash_total)}`} tone="warning" />
-                    <MetricCard label="Total a rendir" value={displayedTotals.settlement_total} tone={displayedTotals.settlement_total < 0 ? "danger" : "success"} />
+                    <MetricCard label="Total a rendir" value={displayedTotals.settlement_total} helper={filterFrom || filterTo ? "Total de las fechas visibles" : "Ingresos menos egresos"} tone={displayedTotals.settlement_total < 0 ? "danger" : "success"} />
                   </MetricGrid>
 
                   <FilterToolbar className="flex flex-col gap-3 lg:flex-row lg:items-end">
-                    <Button type="button" variant="outline" onClick={openPrintDialog} disabled={editorLocked}>
+                    <Button type="button" variant="outline" onClick={openPrintDialog} disabled={editorLocked || draftHasChanges}>
                       <Printer className="mr-2 h-4 w-4" /> Imprimir
                     </Button>
                     {saveMutation.isPending ? <p className="text-sm text-muted-foreground">Guardando cambios...</p> : null}
@@ -545,8 +667,8 @@ export default function SettlementsPage() {
                                 <TableCell>{line.quote || "-"}</TableCell>
                                 <TableCell>{line.customer_name}</TableCell>
                                 <TableCell>{line.concept}</TableCell>
-                                <TableCell className="text-right tabular-nums">{currency.format(Number(line.cash_amount || 0))}</TableCell>
-                                <TableCell className="text-right tabular-nums">{currency.format(Number(line.other_amount || 0))}</TableCell>
+                                <TableCell className="text-right tabular-nums">{currency.format(settlementLineAmounts(line).cash)}</TableCell>
+                                <TableCell className="text-right tabular-nums">{currency.format(settlementLineAmounts(line).other)}</TableCell>
                                 <TableCell>{line.income_type || "-"}</TableCell>
                                 <TableCell className="text-right font-medium tabular-nums">{currency.format(editableLineTotal(line))}</TableCell>
                                 <TableCell className="text-right">
@@ -608,12 +730,14 @@ export default function SettlementsPage() {
                               <TableHead>Detalle</TableHead>
                               <TableHead>O/C</TableHead>
                               <TableHead className="text-right">Efectivo</TableHead>
+                              <TableHead className="text-right">Otros medios</TableHead>
+                              <TableHead className="text-right">Total</TableHead>
                               <TableHead className="text-right">Acciones</TableHead>
                             </TableRow>
                           </TableHeader>
                           <TableBody>
                             {visibleExpenseLines.length === 0 ? (
-                              <TableEmptyState colSpan={7} title="Sin egresos cargados" />
+                              <TableEmptyState colSpan={9} title="Sin egresos cargados" />
                             ) : expensePagination.pagedItems.map((line) => (
                               <TableRow key={line.id}>
                                 <TableCell>{readOnlyDate(line.line_date)}</TableCell>
@@ -621,7 +745,9 @@ export default function SettlementsPage() {
                                 <TableCell>{line.supplier_name || "-"}</TableCell>
                                 <TableCell>{line.detail}</TableCell>
                                 <TableCell>{line.purchase_order || "-"}</TableCell>
-                                <TableCell className="text-right tabular-nums">{currency.format(Number(line.cash_amount || 0))}</TableCell>
+                                <TableCell className="text-right tabular-nums">{currency.format(settlementLineAmounts(line).cash)}</TableCell>
+                                <TableCell className="text-right tabular-nums">{currency.format(settlementLineAmounts(line).other)}</TableCell>
+                                <TableCell className="text-right font-medium tabular-nums">{currency.format(editableLineTotal(line))}</TableCell>
                                 <TableCell className="text-right">
                                   {editable ? (
                                     <RowActions><RowActionButton tone="edit" label="Editar egreso" onClick={() => editExpense(line)}><Pencil className="h-4 w-4" /></RowActionButton><RowActionButton tone="danger" label="Eliminar egreso" onClick={() => setPendingDeletion({ type: "expense", id: line.id })} disabled={!editable}>
@@ -633,6 +759,8 @@ export default function SettlementsPage() {
                             ))}
                             <TableRow className="bg-muted/40 font-semibold">
                               <TableCell colSpan={5}>Subtotal egresos</TableCell>
+                              <TableCell className="text-right tabular-nums">{currency.format(displayedTotals.expense_cash_total)}</TableCell>
+                              <TableCell className="text-right tabular-nums">{currency.format(displayedTotals.expense_other_total)}</TableCell>
                               <TableCell className="text-right tabular-nums">{currency.format(displayedTotals.expense_total)}</TableCell>
                               <TableCell>{visibleExpenseLines.length} filas</TableCell>
                             </TableRow>
@@ -660,20 +788,31 @@ export default function SettlementsPage() {
         )}
       </PageContainer>
 
+      {printHtml && baselineCurrent && canView ? <SettlementPrintPreview html={printHtml} onClose={() => setPrintHtml(null)} /> : null}
+      <Dialog open={Boolean(workflowAction)} onOpenChange={open => { if (!open && !workflowMutation.isPending) setWorkflowAction(null); }}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>{workflowAction === "submit" ? "Presentar rendición" : workflowAction === "receive" ? "Recibir rendición" : "Anular rendición"}</DialogTitle>
+            <DialogDescription>{workflowAction === "submit" ? "Se asignará un número y el registro quedará de solo lectura." : workflowAction === "receive" ? "Confirmá quién recibió el registro presentado." : "La rendición quedará anulada y seguirá disponible en el historial."}</DialogDescription></DialogHeader>
+          {workflowAction === "receive" ? <div className="space-y-2"><Label htmlFor="settlement-receiver">Recibido por</Label><Input id="settlement-receiver" value={receivedByName} onChange={e => setReceivedByName(e.target.value)} disabled={workflowMutation.isPending} /></div> : null}
+          {workflowMutation.isError ? <p role="alert" className="text-sm text-destructive">{getErrorMessage(workflowMutation.error)} Revisá el detalle antes de volver a confirmar.</p> : null}
+          <DialogFooter><Button type="button" variant="outline" disabled={workflowMutation.isPending} onClick={() => setWorkflowAction(null)}>Cancelar</Button>
+            <Button type="button" disabled={editorLocked || draftHasChanges || !workflowAction || (workflowAction === "receive" && !receivedByName.trim())} onClick={() => { if (workflowAction && !workflowLock.current) { workflowLock.current = true; workflowMutation.mutate(workflowAction); } }}>Confirmar</Button></DialogFooter>
+        </DialogContent>
+      </Dialog>
       <Dialog open={printOpen} onOpenChange={setPrintOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Imprimir rendicion</DialogTitle>
+            <DialogTitle>Imprimir rendición</DialogTitle>
             <DialogDescription>Elegí qué fechas incluir. La impresión usa únicamente información guardada.</DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
             <div className="space-y-2">
-              <Label htmlFor="print-range">Periodo a imprimir</Label>
+              <Label htmlFor="print-range">Período a imprimir</Label>
               <Select value={printRange} onValueChange={(value: "all" | "period" | "custom") => setPrintRange(value)}>
                 <SelectTrigger id="print-range"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">Todas las fechas</SelectItem>
-                  <SelectItem value="period">Periodo de la rendicion</SelectItem>
+                  <SelectItem value="period">Período de la rendición</SelectItem>
                   <SelectItem value="custom">Fecha o rango personalizado</SelectItem>
                 </SelectContent>
               </Select>
@@ -750,6 +889,7 @@ export default function SettlementsPage() {
             <div className="space-y-2"><Label>O/C</Label><Input aria-label="OC egreso" value={expenseDraft.purchase_order} onChange={(event) => setExpenseDraft((line) => ({ ...line, purchase_order: event.target.value }))} /></div>
             <div className="space-y-2 sm:col-span-2"><Label>Detalle *</Label><Input aria-label="Detalle egreso" value={expenseDraft.detail} onChange={(event) => setExpenseDraft((line) => ({ ...line, detail: event.target.value }))} /></div>
             <div className="space-y-2"><Label>Efectivo *</Label>{moneyInput(expenseDraft.cash_amount, (value) => setExpenseDraft((line) => ({ ...line, cash_amount: value })), false, true, "Efectivo egreso")}</div>
+            <div className="space-y-2"><Label>Otros medios</Label>{moneyInput(expenseDraft.other_amount, (value) => setExpenseDraft((line) => ({ ...line, other_amount: value })), false, false, "Otros medios egreso")}</div>
           </div>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => setExpenseDialogOpen(false)}>Cancelar</Button>
@@ -758,6 +898,15 @@ export default function SettlementsPage() {
         </DialogContent>
       </Dialog>
 
+      <AlertDialog open={discardOpen} onOpenChange={setDiscardOpen}>
+        <AlertDialogContent><AlertDialogHeader><AlertDialogTitle>¿Descartar cambios locales?</AlertDialogTitle><AlertDialogDescription>Se recargará la rendición guardada. Los cambios no confirmados en pantalla se perderán.</AlertDialogDescription></AlertDialogHeader>
+          <AlertDialogFooter><AlertDialogCancel>Seguir editando</AlertDialogCancel><AlertDialogAction onClick={async () => {
+            const current = await detailQuery.refetch();
+            if (current.data && !current.isError && current.data.settlement.id === scopeRef.current.selectedSettlementId && current.data.settlement.company_id === scopeRef.current.companyId) {
+              adoptSnapshot(current.data); saveMutation.reset();
+            }
+          }}>Descartar y recargar</AlertDialogAction></AlertDialogFooter></AlertDialogContent>
+      </AlertDialog>
       <AlertDialog open={Boolean(pendingDeletion)} onOpenChange={(open) => { if (!open) setPendingDeletion(null); }}>
         <AlertDialogContent>
           <AlertDialogHeader>

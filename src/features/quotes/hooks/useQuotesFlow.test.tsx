@@ -13,18 +13,17 @@ vi.mock("@/integrations/supabase/client", () => ({supabase:{from:fixture.from}})
 vi.mock("@/lib/deleteStrategy", () => ({deleteByStrategy:fixture.remove}));
 
 describe("legacy quote flow", () => {
-  it("finds a record beyond the original cap without a network query for each search and removes atomically by company", async () => {
+  it("finds a record beyond the original cap without a network query for each search and exposes no historical mutations", async () => {
     const client = new QueryClient({ defaultOptions:{queries:{retry:false}} });
     const toast = vi.fn();
-    const {result} = renderHook(() => useQuotesFlow({appName:"Stock Sur",currentCompanyId:"a",userId:"user",toast}),{wrapper:({children}:{children:ReactNode}) => <QueryClientProvider client={client}>{children}</QueryClientProvider>});
+    const {result} = renderHook(() => useQuotesFlow({appName:"Stock Sur",currentCompanyId:"a",toast}),{wrapper:({children}:{children:ReactNode}) => <QueryClientProvider client={client}>{children}</QueryClientProvider>});
     await waitFor(() => expect(result.current.quotes).toHaveLength(1001));
     act(() => result.current.setSearch("angel"));
     await waitFor(() => expect(result.current.quotes.map(x => x.id)).toEqual(["q1000"]));
     expect(fixture.range.mock.calls.filter(call => call[0] === "quotes")).toHaveLength(2);
-    act(() => result.current.setQuoteToDelete(result.current.quotes[0]));
-    await act(async () => { await result.current.deleteMutation.mutateAsync("q1000"); });
-    expect(fixture.remove).toHaveBeenCalledWith({table:"quotes",id:"q1000",eq:{company_id:"a"}});
+    expect(result.current).not.toHaveProperty("saveMutation");
+    expect(result.current).not.toHaveProperty("deleteMutation");
+    expect(fixture.remove).not.toHaveBeenCalled();
     expect(fixture.from).not.toHaveBeenCalledWith("quote_lines");
-    expect(result.current.quoteToDelete).toBeNull();
   });
 });

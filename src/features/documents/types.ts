@@ -143,7 +143,8 @@ export type DocumentDraftSubmissionIntent = "SAVE_DRAFT" | "ISSUE_REMITO" | "SEN
 export interface PriceListItemRow {
   item_id: string;
   is_active: boolean;
-  base_cost: number;
+  /** Null means no confirmed base cost, not an explicit zero. */
+  base_cost: number | null;
   calculated_price: number;
   flete_pct: number | null;
   utilidad_pct: number | null;

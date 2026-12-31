@@ -33,7 +33,7 @@ export function AnalysisSummary({ data, comparison, compareEnabled, onProducts, 
       <MetricCard label="Venta documentada neta" value={moneyOrUnknown(revenue)} format="plain" helper={`Sin IVA · remitos comerciales netos${compareEnabled ? " · " + changeLabel(ratioChange(revenue, previousRevenue)) : ""}`} />
       <MetricCard label="Ventas y ajustes de Caja" value={moneyOrUnknown(sales)} format="plain" helper={`Movimientos · ${intLabel(salesCount)} operaciones`} />
       <MetricCard label="Ventas con cobro registrado" value={moneyOrUnknown(collected)} format="plain" helper="Efectivo y medios electrónicos; no acredita depósito" />
-      <MetricCard label="Ganancia bruta conocida" value={moneyOrUnknown(profit)} format="plain" helper={margin === null ? "Costo histórico no verificable" : `${percentage(margin)} sobre ingresos con costo`} />
+      <MetricCard label="Ganancia bruta conocida" value={moneyOrUnknown(profit)} format="plain" helper={margin === null ? "Costo base al emitir no verificable" : `${percentage(margin)} según costo base al emitir; no FIFO`} />
     </MetricGrid>
     <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]">
       <AnalysisTrend title="Evolución de ventas documentadas" subtitle="Sin IVA · remitos emitidos menos devoluciones; fecha de emisión" points={makeTrend(buckets, prevBuckets, "netRevenue")} />
@@ -53,7 +53,7 @@ export function AnalysisSummary({ data, comparison, compareEnabled, onProducts, 
         <h2 className="font-semibold">Resultado del período</h2><p className="text-xs text-muted-foreground">Rentabilidad documentada con cobertura de costos</p>
         <div className="mt-4 flex flex-wrap justify-between gap-2 text-sm"><div><b className="tabular-nums">{moneyOrUnknown(knownRevenue)}</b><p className="text-xs text-muted-foreground">Ingresos de líneas con costo histórico</p></div><div className="text-right"><StatusBadge tone={coverage === 100 ? "success" : coverage === null ? "default" : "warning"}>{coverage === 100 ? "Completo" : coverage === null ? "Sin información" : "Parcial"}</StatusBadge><p className="mt-1 text-xs text-muted-foreground">{coverage === null ? "—" : percentage(coverage)} · {intLabel(known)}/{intLabel(count)} líneas</p></div></div>
         {coverage !== null ? <div className="mt-2 h-2 rounded-full bg-muted"><div className="h-full rounded-full bg-primary/70" style={{ width: `${Math.min(100, Math.max(0, coverage))}%` }} /></div> : null}
-        <dl className="mt-3 space-y-2 border-t pt-3 text-sm"><div className="flex justify-between gap-2"><dt>Costo histórico conocido</dt><dd className="font-semibold tabular-nums">{moneyOrUnknown(cost)}</dd></div><div className="flex justify-between gap-2"><dt>Ganancia conocida</dt><dd className="font-semibold tabular-nums">{moneyOrUnknown(profit)}</dd></div></dl>
+        <dl className="mt-3 space-y-2 border-t pt-3 text-sm"><div className="flex justify-between gap-2"><dt>Costo base al emitir (conocido)</dt><dd className="font-semibold tabular-nums">{moneyOrUnknown(cost)}</dd></div><div className="flex justify-between gap-2"><dt>Ganancia conocida</dt><dd className="font-semibold tabular-nums">{moneyOrUnknown(profit)}</dd></div></dl>
         {coverage !== null && coverage < 100 ? <p className="mt-3 rounded-md border border-warning/30 bg-warning/5 p-2.5 text-xs text-warning">Faltan costos históricos en {intLabel(count! - known!)} líneas. La ganancia es parcial; no se supone costo cero.</p> : null}
       </Card>
       <Card className="min-w-0 shadow-none border-border/70 p-4">

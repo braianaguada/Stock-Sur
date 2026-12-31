@@ -23,6 +23,8 @@ export type CustomerOption = {
 export type RemitoOption = {
   id: string;
   doc_type: "REMITO" | "REMITO_DEVOLUCION";
+  customer_kind?: "GENERAL" | "EMPRESA" | "INTERNO";
+  internal_remito_type?: string | null;
   customer_id: string | null;
   customer_name: string;
   point_of_sale: number;

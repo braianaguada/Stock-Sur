@@ -1,12 +1,13 @@
 import { normalizeSaleUnit } from '@/lib/stock-quantity';
 import { validateCatalogLineUnits, validateDraftDocumentLines, quotedLineTotal, quotedLinesTotal, roundQuotedPrice, roundQuotedQuantity } from '../lib/manual-budget-lines';
-import { useEffect, useMemo, useRef } from "react";
+import { useMemo } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { getErrorMessage } from "@/lib/errors";
 import { invalidateDocumentQueries, invalidateStockQueries } from "@/lib/invalidate";
 import { STATUS_LABEL } from "../constants";
-import { isDefiniteTransactionError, saveDraftWithCapability, type AtomicDraftArgs, type AtomicDraftRpc, type DraftSaveState } from "../lib/atomic-draft-save";
+import { isDefiniteTransactionError, type AtomicDraftArgs } from "../lib/atomic-draft-save";
+import { useDocumentSaveAttempt } from "../lib/useDocumentSaveAttempt";
 import { buildDocumentDraftPersistencePayload } from "../lib/draft-persistence";
 import type { RemitoCapability } from "../lib/remito-workflow";
 import type {
@@ -30,6 +31,7 @@ type ToastFn = (args: { title: string; description?: string; variant?: "default"
 type UseDocumentsMutationsParams = {
   currentCompanyId: string | null;
   userId: string | undefined;
+  actorId?: string;
   defaultPointOfSale?: number;
   documents: DocRow[];
   customers: Array<{ id: string; name: string; cuit: string | null; account_due_days?: number | null }>;
@@ -85,23 +87,24 @@ export function normalizeDraftLine({
   }
 
   const priceRow = priceListItemByItemId.get(line.item_id);
-  if (!priceRow || !priceByItem.has(line.item_id) || !hasVerifiedCatalogPrice(priceRow) || ((priceRow as PriceListItemRow & {needs_recalculation?:boolean}).needs_recalculation && line.pricing_mode === "MANUAL_MARGIN")) {
+  if (!priceRow || !priceByItem.has(line.item_id) || !hasVerifiedCatalogPrice(priceRow) || (line.pricing_mode === "MANUAL_MARGIN" && (priceRow.needs_recalculation || priceRow.base_cost == null))) {
     throw new Error("Hay productos sin precio confirmado en la lista seleccionada. Revisá el catálogo antes de guardar.");
   }
 
   const operationalPrice = getOperationalPrice({
-    calculatedPrice: Number(priceRow.calculated_price) || priceByItem.get(line.item_id) || 0,
+    calculatedPrice: priceRow.calculated_price ?? priceByItem.get(line.item_id) ?? 0,
     manualOverridePrice: priceRow.final_price_override,
     manualPriceEnabled: priceRow.manual_price_enabled,
     config: priceRoundingConfig,
   });
   const suggestedUnitPrice = operationalPrice.price;
-  const baseCost = Number(priceRow.base_cost) || 0;
+  const baseCost = typeof priceRow.base_cost === "number" && Number.isFinite(priceRow.base_cost) && priceRow.base_cost >= 0 ? priceRow.base_cost : null;
   const listFletePct = priceRow.flete_pct !== null ? Number(priceRow.flete_pct) : null;
   const listUtilidadPct = priceRow.utilidad_pct !== null ? Number(priceRow.utilidad_pct) : null;
   const listImpuestoPct = priceRow.impuesto_pct !== null ? Number(priceRow.impuesto_pct) : null;
 
   if (line.pricing_mode === "MANUAL_MARGIN") {
+    if (baseCost === null) throw new Error("El margen manual requiere un costo base confirmado.");
     const manualMarginPct = Number(line.manual_margin_pct ?? listUtilidadPct ?? 0);
     return {
       ...line,
@@ -153,6 +156,7 @@ export function useDocumentsMutations({
   currentCompanyId,
   defaultPointOfSale = 1,
   userId,
+  actorId = userId,
   documents,
   customers,
   technicians,
@@ -161,7 +165,6 @@ export function useDocumentsMutations({
   draftForm,
   totalDraft,
   editingDocId,
-  editorOpen,
   remitoWorkflow,
   catalogItems,
   priceByItem,
@@ -174,10 +177,7 @@ export function useDocumentsMutations({
   onRemitoIssued,
 }: UseDocumentsMutationsParams) {
   const qc = useQueryClient();
-  const draftSaveState = useRef<DraftSaveState>({ uncertain: false });
-  useEffect(() => {
-    if (editorOpen === false) draftSaveState.current = { uncertain: false };
-  }, [editorOpen]);
+  const saveAttempt = useDocumentSaveAttempt(currentCompanyId, actorId, "commercial");
 
   const customersById = useMemo(
     () => new Map(customers.map((customer) => [customer.id, customer])),
@@ -310,66 +310,16 @@ export function useDocumentsMutations({
         p_header: draftPayload,
         p_lines: payload,
       };
-      const atomic: AtomicDraftRpc = (parameters) =>
-        (supabase.rpc as unknown as (name: "save_document_draft_atomic", args: AtomicDraftArgs) => ReturnType<AtomicDraftRpc>)("save_document_draft_atomic", parameters);
-      const documentId = await saveDraftWithCapability(args, atomic, async () => {
-        let documentId = editingDocId;
-        if (!documentId) {
-          const { data: doc, error: docErr } = await supabase
-            .from("documents")
-            .insert({
-              company_id: currentCompanyId,
-              ...draftPayload,
-              status: "BORRADOR",
-              created_by: userId,
-            })
-            .select("id")
-            .single();
-          if (docErr) throw docErr;
-          documentId = doc.id;
-        } else {
-          const { error: updErr } = await supabase
-            .from("documents")
-            .update({
-              ...draftPayload,
-              updated_at: nowIso,
-            })
-            .eq("id", documentId)
-            .eq("status", "BORRADOR")
-            .eq("company_id", currentCompanyId)
-            .select("id")
-            .single();
-          if (updErr) throw updErr;
-
-          const { error: delErr } = await supabase
-            .from("document_lines")
-            .delete()
-            .eq("document_id", documentId);
-          if (delErr) throw delErr;
-        }
-
-        if (!documentId) throw new Error("No se pudo identificar el borrador");
-        const { error: lineErr } = await supabase.from("document_lines").insert(payload.map((line) => ({
-          ...line, document_id: documentId!, created_by: userId,
-        })));
-        if (lineErr) throw lineErr;
-        const { error: eventErr } = await supabase.from("document_events").insert({
-          document_id: documentId,
-          event_type: editingDocId ? "UPDATED" : "CREATED",
-          payload: { source: "ui" },
-          created_by: userId,
-        });
-        if (eventErr) throw eventErr;
-        return documentId;
-      }, draftSaveState.current);
+      const { documentId, attempt } = await saveAttempt.save(args);
 
       if (intent === "ISSUE_REMITO" || intent === "SEND_BUDGET") {
         try {
           const { error: issueError } = intent === "ISSUE_REMITO"
             ? await supabase.rpc("issue_document", { p_document_id: documentId })
             : await supabase.rpc("transition_document_status", { p_document_id: documentId, p_target_status: "ENVIADO" });
-          if (!issueError) return { intent, documentId, issued: intent === "ISSUE_REMITO", issueError: null };
+          if (!issueError) { saveAttempt.clear(attempt); return { intent, documentId, issued: intent === "ISSUE_REMITO", issueError: null }; }
           if (isDefiniteTransactionError(issueError)) {
+            saveAttempt.clear(attempt);
             return { intent, documentId, issued: false, issueError: getErrorMessage(issueError) };
           }
         } catch {
@@ -383,6 +333,7 @@ export function useDocumentsMutations({
         };
       }
 
+      saveAttempt.clear(attempt);
       return { intent, documentId, issued: false, issueError: null };
     },
     onSuccess: (result) => {
@@ -418,7 +369,7 @@ export function useDocumentsMutations({
       });
     },
     onError: (error: unknown) => {
-      if (draftSaveState.current.uncertain) void invalidateDocumentQueries(qc);
+      void invalidateDocumentQueries(qc);
       toast({
         title: "Error",
         description: getErrorMessage(error),
@@ -533,12 +484,9 @@ export function useDocumentsMutations({
         throw new Error("El documento seleccionado ya no esta disponible. Recarga Documentos e intenta de nuevo");
       }
 
-      const { data, error } = await supabase.rpc("duplicate_document", {
-        p_document_id: sourceId,
-      });
-      if (error) throw error;
-
-      return data.id as string;
+      const {documentId,attempt} = await saveAttempt.save({p_operation:"copy",p_source_document_id:sourceId});
+      saveAttempt.clear(attempt);
+      return documentId;
     },
     onSuccess: (newDocumentId) => {
       void invalidateDocumentQueries(qc);
@@ -611,6 +559,7 @@ export function useDocumentsMutations({
 
   return {
     upsertDraftMutation,
+    saveAttempt,
     issueMutation,
     transitionMutation,
     cloneAsRemitoMutation,

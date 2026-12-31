@@ -28,6 +28,10 @@ type StockMovementDialogProps = {
   open: boolean;
   form: StockMovementForm;
   cleanForm?: StockMovementForm;
+  pendingMovement?: boolean;
+  attemptStorageError?: string|null;
+  onVerifyPending?: ()=>void;
+  onRetryPending?: ()=>void;
   itemSearch: string;
   availableItems: SearchableItem[];
   stockByItemId: Map<string, number>;
@@ -45,7 +49,7 @@ type StockMovementDialogProps = {
 
 export function StockMovementDialog({
   open,
-  form, cleanForm,
+  form, cleanForm, pendingMovement, attemptStorageError, onVerifyPending, onRetryPending,
   itemSearch,
   availableItems,
   stockByItemId,
@@ -59,7 +63,11 @@ export function StockMovementDialog({
   onSelectedItemChange,
 }: StockMovementDialogProps) {
   const formId = useId();
-  const guard = useDialogDiscardGuard({ open, snapshot: JSON.stringify(form), baselineSnapshot: cleanForm ? JSON.stringify(cleanForm) : undefined, busy: isSaving, onClose: () => onOpenChange(false) });
+  const pendingLocked=Boolean(pendingMovement||attemptStorageError);
+  const editingLocked=isSaving||pendingLocked;
+  // A durable unresolved request can be closed without discarding it. It
+  // will reopen from its own marker, independently of the editable draft.
+  const guard = useDialogDiscardGuard({ open, snapshot: JSON.stringify(form), baselineSnapshot: pendingLocked?JSON.stringify(form):cleanForm ? JSON.stringify(cleanForm) : undefined, busy: isSaving, onClose: () => onOpenChange(false) });
   const selectedStock = selectedItem ? stockByItemId.get(selectedItem.id) : undefined;
   const hasSearch = itemSearch.trim().length > 0;
   const [confirmRemove, setConfirmRemove] = useState(false);
@@ -71,20 +79,28 @@ export function StockMovementDialog({
   const costInvalid = !isRemoval && Boolean(rawCost) && parsePriceDraft(rawCost) === null;
   const estimatedStock = selectedStock !== undefined && validQuantity && quantity !== null
     ? selectedStock + (isRemoval ? -quantity : quantity) : null;
-  useEffect(() => setConfirmRemove(false), [open, form.item_id, form.type, form.adjustment_direction, form.quantity]);
+  useEffect(() => setConfirmRemove(false), [open, form.item_id, form.type, form.adjustment_direction, form.quantity,pendingLocked]);
 
   return (
     <>
-    <EntityDialog open={open} onOpenChange={(next) => { if (next) onOpenChange(true); else guard.requestClose(); }} title="Nuevo movimiento" busy={isSaving} footer={<EntityFormActions uxControl="stock.save" formId={formId} onCancel={guard.requestClose} isSaving={isSaving} disabled={!form.item_id || !validQuantity || costInvalid} label="Registrar" showRequired />}>
+    <EntityDialog open={open} onOpenChange={(next) => { if (next) onOpenChange(true); else guard.requestClose(); }} title="Nuevo movimiento" busy={isSaving} footer={<EntityFormActions uxControl="stock.save" formId={formId} onCancel={guard.requestClose} isSaving={isSaving} disabled={pendingLocked || !form.item_id || !validQuantity || costInvalid} label="Registrar" showRequired />}>
       <form id={formId}
         onSubmit={(event) => {
           event.preventDefault();
-          if (isSaving || !validQuantity || !form.item_id || costInvalid) return;
+          if (editingLocked || !validQuantity || !form.item_id || costInvalid) return;
           if (isRemoval) setConfirmRemove(true);
           else onSubmit();
         }}
         className="space-y-4"
       >
+        {pendingLocked&&<section role="alert" className="space-y-2 rounded-lg border border-warning/30 bg-warning/5 p-3 text-sm">
+          <h3 className="font-semibold">{attemptStorageError?"No se pudo verificar la solicitud local":"Hay un movimiento pendiente de confirmación"}</h3>
+          <p>{attemptStorageError||"La solicitud original está conservada. Verificá si se registró o reintentá con el mismo identificador. No se enviará un movimiento distinto hasta resolverla. Podés cerrar esta ventana sin perder la solicitud."}</p>
+          <div className="flex flex-wrap gap-2">
+            {onVerifyPending&&<Button type="button" variant="outline" size="sm" disabled={isSaving} onClick={onVerifyPending}>Verificar resultado</Button>}
+            {pendingMovement&&!attemptStorageError&&onRetryPending&&<Button type="button" size="sm" disabled={isSaving} onClick={onRetryPending}>Reintentar misma solicitud</Button>}
+          </div>
+        </section>}
         <div className="space-y-2">
           <Label htmlFor="movement-item-search">Buscar ítem</Label>
           <div className="overflow-hidden rounded-2xl border border-border/80 bg-background/95 shadow-sm focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2">
@@ -92,7 +108,7 @@ export function StockMovementDialog({
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <Input
                 id="movement-item-search"
-                disabled={isSaving}
+                disabled={editingLocked}
                 autoFocus
                 value={itemSearch}
                 onChange={(event) => onItemSearchChange(event.target.value)}
@@ -169,7 +185,7 @@ export function StockMovementDialog({
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-2">
             <Label htmlFor="movement-type">Tipo</Label>
-            <Select value={form.type} onValueChange={(value) => { const next = { ...form, type: value as MovementType }; onFormChange(isPositiveIngress(next) ? next : { ...next, unit_cost_ars: "", purchase_supplier: "" }); }}>
+            <Select disabled={editingLocked} value={form.type} onValueChange={(value) => { const next = { ...form, type: value as MovementType }; onFormChange(isPositiveIngress(next) ? next : { ...next, unit_cost_ars: "", purchase_supplier: "" }); }}>
               <SelectTrigger id="movement-type">
                 <SelectValue />
               </SelectTrigger>
@@ -184,7 +200,7 @@ export function StockMovementDialog({
             <Label htmlFor="movement-quantity">Cantidad</Label>
             <Input
               id="movement-quantity"
-              disabled={isSaving}
+              disabled={editingLocked}
               type="number"
               min={0}
               step="any"
@@ -198,7 +214,7 @@ export function StockMovementDialog({
           <div className="space-y-2">
             <Label htmlFor="movement-adjustment">Sentido del ajuste</Label>
             <Select
-              value={form.adjustment_direction}
+              disabled={editingLocked} value={form.adjustment_direction}
               onValueChange={(value) => { const next = { ...form, adjustment_direction: value as "ADD" | "REMOVE" }; onFormChange(isPositiveIngress(next) ? next : { ...next, unit_cost_ars: "", purchase_supplier: "" }); }}
             >
               <SelectTrigger id="movement-adjustment">
@@ -216,7 +232,7 @@ export function StockMovementDialog({
           <Label htmlFor="movement-reference">Referencia</Label>
           <Input
             id="movement-reference"
-            disabled={isSaving}
+            disabled={editingLocked}
             value={form.reference}
             onChange={(event) => onFormChange({ ...form, reference: event.target.value })}
             placeholder="Ej.: Ajuste, compra, remito..."
@@ -229,7 +245,7 @@ export function StockMovementDialog({
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1">
               <Label htmlFor="movement-cost">Costo unitario sin IVA (ARS)</Label>
-              <Input id="movement-cost" type="text" inputMode="decimal" disabled={isSaving} value={form.unit_cost_ars ?? ""}
+              <Input id="movement-cost" type="text" inputMode="decimal" disabled={editingLocked} value={form.unit_cost_ars ?? ""}
                 onChange={event => onFormChange({ ...form, unit_cost_ars: event.target.value })}
                 placeholder="Ej. 450,50" aria-invalid={costInvalid || undefined} aria-describedby="movement-cost-help" />
               <p id="movement-cost-help" className="text-xs text-muted-foreground">Vacío = sin costo registrado. 0 = costo cero. Sin separador de miles.</p>
@@ -237,7 +253,7 @@ export function StockMovementDialog({
             </div>
             <div className="space-y-1">
               <Label htmlFor="movement-purchase-supplier">Proveedor de ingreso</Label>
-              <Input id="movement-purchase-supplier" disabled={isSaving} value={form.purchase_supplier ?? ""}
+              <Input id="movement-purchase-supplier" disabled={editingLocked} value={form.purchase_supplier ?? ""}
                 onChange={event => onFormChange({ ...form, purchase_supplier: event.target.value })} placeholder="Proveedor (opcional)" />
             </div>
           </div>
@@ -255,7 +271,7 @@ export function StockMovementDialog({
       title={form.type === "OUT" ? "Confirmar salida de stock" : "Confirmar ajuste negativo"}
       description={`${selectedItem?.name ?? "Ítem"}: se restarán ${quantity ?? ""} ${selectedItem?.unit ?? ""} de la existencia.${estimatedStock === null ? "" : ` Saldo estimado: ${estimatedStock}.`}`}
       confirmLabel="Registrar movimiento" isPending={isSaving}
-      onConfirm={() => { if (!isSaving && validQuantity && form.item_id) onSubmit(); }} />
+      onConfirm={() => { if (!editingLocked && validQuantity && form.item_id) onSubmit(); }} />
     </>
   );
 }

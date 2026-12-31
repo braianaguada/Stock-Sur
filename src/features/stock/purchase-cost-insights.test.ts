@@ -21,6 +21,10 @@ describe("purchase cost insights", () => {
     expect(sold.averageKnownCost).toBe(1200);
     expect(sold.points).toHaveLength(2);
   });
+  it("excludes estimates from confirmed cost average and purchase history",()=>{
+    const result=analyzePurchaseCosts([lot("real",1000,4,"2026-10-10T00:00:00Z"),{...lot("estimate",1200,2,"2026-10-11T00:00:00Z"),manual_cost_source:"ESTIMATED"}]);
+    expect(result.averageKnownCost).toBe(1000);expect(result.estimatedValue).toBe(2400);expect(result.confirmedCoverage).toBeCloseTo(4/6*100);expect(result.points.map(p=>p.id)).toEqual(["real"]);
+  });
   it("does not invent cost, average a shortage, or divide by zero", () => {
     const result = analyzePurchaseCosts([
       lot("a",0,1,"2026-10-10T00:00:00Z"),

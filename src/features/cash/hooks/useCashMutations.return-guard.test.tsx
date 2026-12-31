@@ -13,7 +13,7 @@ const form:CashSaleFormState={amount:"100",paymentMethod:"SERVICIOS_REMITO",rece
 function setup(){
  const client=new QueryClient({defaultOptions:{mutations:{retry:false}}});
  const wrapper=({children}:{children:ReactNode})=><QueryClientProvider client={client}>{children}</QueryClientProvider>;
- return renderHook(()=>useCashMutations({currentCompanyId:"co",businessDate:"2026-12-27",customers:[],remitos:[doc,{...doc,id:"sale-id",doc_type:"REMITO"},{...doc,id:"invoice-id",doc_type:"REMITO",external_invoice_status:"ACTIVE",external_invoice_number:"0007-00123456"}],usedReceiptReferences:new Set(),closure:null,closureError:null,closeNotes:"",refreshCash:vi.fn().mockResolvedValue(undefined),toast:mocks.toast,onCreateSaleSuccess:vi.fn(),onCreateExpenseSuccess:vi.fn(),onAttachReceiptSuccess:vi.fn()}),{wrapper});
+ return renderHook(()=>useCashMutations({currentCompanyId:"co",businessDate:"2026-12-27",customers:[],remitos:[doc,{...doc,id:"sale-id",doc_type:"REMITO"},{...doc,id:"internal-id",doc_type:"REMITO",customer_kind:"INTERNO"},{...doc,id:"invoice-id",doc_type:"REMITO",external_invoice_status:"ACTIVE",external_invoice_number:"0007-00123456"}],usedReceiptReferences:new Set(),closure:null,closureError:null,closeNotes:"",refreshCash:vi.fn().mockResolvedValue(undefined),toast:mocks.toast,onCreateSaleSuccess:vi.fn(),onCreateExpenseSuccess:vi.fn(),onAttachReceiptSuccess:vi.fn()}),{wrapper});
 }
 describe("Caja return entry guard",()=>{
  beforeEach(()=>{vi.clearAllMocks();mocks.register.mockResolvedValue({});});
@@ -23,6 +23,12 @@ describe("Caja return entry guard",()=>{
    await expect(result.current.createSaleMutation.mutateAsync({...form,receiptKind})).rejects.toThrow(/devolución/i);
   }
   expect(mocks.rpc).not.toHaveBeenCalled();expect(mocks.from).not.toHaveBeenCalled();expect(mocks.register).not.toHaveBeenCalled();
+ });
+ it("rejects a stale or forged internal remito before sale/receipt write",async()=>{
+   const {result}=setup();
+   await expect(result.current.createSaleMutation.mutateAsync({...form,receiptKind:"REMITO",selectedRemitoId:"internal-id",paymentMethod:"EFECTIVO_REMITO"})).rejects.toThrow(/interno/);
+   await expect(result.current.attachReceiptMutation.mutateAsync({selectedSale:{id:"sale"} as never,pendingReceiptKind:"REMITO",pendingRemitoId:"internal-id",pendingReceiptReference:""})).rejects.toThrow(/venta comercial/);
+   expect(mocks.register).not.toHaveBeenCalled();expect(mocks.rpc).not.toHaveBeenCalled();
  });
  it("preserves normal remito and invoice registration",async()=>{
   const {result}=setup();

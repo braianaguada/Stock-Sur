@@ -1,3 +1,4 @@
+import { DocumentSaveRecoveryNotice } from "@/features/documents/components/DocumentSaveRecoveryNotice";
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearchParams } from "react-router-dom";
@@ -235,6 +236,7 @@ export default function DocumentsPage() {
   const [registerCashOpen, setRegisterCashOpen] = useState(false);
   const [pendingAction, setPendingAction] = useState<PendingDocumentAction | null>(null);
   const [shareDocument, setShareDocument] = useState<ShareableDocument | null>(null);
+  const activeShare = useRef<{ companyId: string; documentId: string } | null>(null);
   const [shareCustomerId, setShareCustomerId] = useState("");
   const [sharePhone, setSharePhone] = useState("");
   const [shareLink, setShareLink] = useState<DocumentShareLink | null>(null);
@@ -308,7 +310,7 @@ export default function DocumentsPage() {
     sourceDocumentLabel,
     sourceDocument,
     combos,
-    comboLinesByComboId,
+    comboLinesByComboId, combosUnavailable, refetchCombos,
   } = useDocumentsData({
     page: documentsPage,
     pageSize: documentsPageSize,
@@ -504,6 +506,7 @@ export default function DocumentsPage() {
 
   const {
     upsertDraftMutation,
+    saveAttempt,
     issueMutation,
     transitionMutation,
     cloneAsRemitoMutation,
@@ -512,6 +515,7 @@ export default function DocumentsPage() {
     defaultPointOfSale,
     currentCompanyId: currentCompany?.id ?? null,
     userId: user?.id,
+    actorId: actorUser?.id ?? user?.id,
     documents: Array.from(documentsById.values()),
     customers,
     technicians,
@@ -719,7 +723,7 @@ export default function DocumentsPage() {
 
   const onAddCombo = (comboId: string, quantity: number) => {
     const combo = combosById.get(comboId);
-    if (!combo || !combo.is_active || !Number.isFinite(quantity) || quantity <= 0) return;
+    if (combosUnavailable || !combo || !combo.is_active || !Number.isFinite(quantity) || quantity <= 0) return;
     const comboLines = comboLinesByComboId.get(comboId) ?? [];
     if (comboLines.length === 0) return;
     if (!draftForm.price_list_id || pricesQueryState?.fetchStatus !== "idle" || comboLines.some(line => !hasVerifiedCatalogPrice(priceListItemByItemId.get(line.item_id)) || !itemsById.has(line.item_id))) {
@@ -960,6 +964,9 @@ export default function DocumentsPage() {
       toast({ title: "Documento no compartible", description: "Los links públicos están disponibles para presupuestos y remitos." });
       return;
     }
+    const scope = { companyId: currentCompany.id, documentId: document.id };
+    activeShare.current = scope;
+    const isCurrentShare = () => activeShare.current === scope && companyContext.current === scope.companyId;
     setShareDocument(document);
     setShareCustomerId(document.customer_id ?? "");
     setSharePhone(customers.find((customer) => customer.id === document.customer_id)?.phone ?? "");
@@ -982,22 +989,28 @@ export default function DocumentsPage() {
         .order("created_at", { ascending: false })
         .limit(1);
       if (error) throw error;
-      const activeLink = ((data ?? []) as unknown as DocumentShareLink[])[0] ?? null;
+      if (!isCurrentShare()) return;
+      const observed = ((data ?? []) as unknown as DocumentShareLink[])[0] ?? null;
+      const activeLink = observed && (!observed.expires_at || Date.parse(observed.expires_at) > Date.now()) ? observed : null;
       setShareLink(activeLink);
       if (activeLink) setShareMessageText(buildDocumentShareMessage(document, buildPublicDocumentUrl(activeLink.token, getVatDisplay(document.id))));
     } catch (error) {
       toast({ title: "No se pudo consultar el link", description: getErrorMessage(error), variant: "destructive" });
     } finally {
-      setShareLinkLoading(false);
+      if (isCurrentShare()) setShareLinkLoading(false);
     }
   };
 
   const ensureDocumentShareLink = async () => {
-    if (!shareDocument) return null;
-    if (shareLink?.enabled) return shareLink;
+    if (!shareDocument || !activeShare.current) return null;
+    const scope = activeShare.current;
+    const isCurrentShare = () => activeShare.current === scope && companyContext.current === scope.companyId;
+    if (!isCurrentShare()) return null;
+    if (shareLink?.enabled && (!shareLink.expires_at || Date.parse(shareLink.expires_at) > Date.now())) return shareLink;
     setShareLinkLoading(true);
     try {
       const link = await createDocumentShareLink(shareDocument.id);
+      if (!isCurrentShare()) return null;
       setShareLink(link);
       setShareMessageText(buildDocumentShareMessage(shareDocument, buildPublicDocumentUrl(link.token, getVatDisplay(shareDocument.id))));
       return link;
@@ -1005,7 +1018,7 @@ export default function DocumentsPage() {
       toast({ title: "No se pudo generar el link", description: getErrorMessage(error), variant: "destructive" });
       return null;
     } finally {
-      setShareLinkLoading(false);
+      if (isCurrentShare()) setShareLinkLoading(false);
     }
   };
 
@@ -1038,6 +1051,11 @@ export default function DocumentsPage() {
         ) : null}
 
         {downloadFeedback}
+        {!dialogOpen && saveAttempt.pending && <DocumentSaveRecoveryNotice busy={saveAttempt.recovering} recover={saveAttempt.recover} onRecovered={(result) => {
+          void invalidateDocumentQueries(queryClient);
+          if (result.documentId) openDocumentDetail(result.documentId, true);
+          toast({ title: result.documentId ? "Documento recuperado" : "Intento anterior cerrado", description: result.documentId ? "Verificá su estado antes de emitir nuevamente." : "No se registró un documento con ese intento; podés guardar de nuevo." });
+        }} />}
         <PageHeader
           eyebrow="Presupuestos y remitos"
           title="Documentos"
@@ -1200,6 +1218,8 @@ export default function DocumentsPage() {
             stockError={stockError}
             onRetryStock={() => void refetchStock()}
             combos={combos}
+            combosUnavailable={combosUnavailable}
+            onRetryCombos={() => void refetchCombos()}
             onAddItem={onAddItem}
             onLinkManualLine={onLinkManualLine}
             onAddCombo={onAddCombo}
@@ -1369,6 +1389,7 @@ export default function DocumentsPage() {
         open={Boolean(shareDocument)}
         onOpenChange={(open) => {
           if (!open) {
+            activeShare.current = null;
             setShareDocument(null);
             setShareCustomerId("");
             setShareLink(null);
@@ -1480,6 +1501,7 @@ export default function DocumentsPage() {
               type="button"
               variant="outline"
               onClick={() => {
+                activeShare.current = null;
                 setShareDocument(null);
                 setShareCustomerId("");
                 setShareLink(null);

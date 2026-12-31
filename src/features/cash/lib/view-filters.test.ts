@@ -13,6 +13,8 @@ describe("Cash view filters",()=>{
   it("keeps signed returns and filters the movement kind separately from its status",()=>{
     const row={...sale,id:"return",movement_kind:"ADJUSTMENT",payment_method:"SERVICIOS_REMITO",display_amount:-30} as CashMovementRow;
     expect(summarizeVisibleMovements(filterCashMovements([sale,row],{...EMPTY_MOVEMENT_FILTERS,kind:"ADJUSTMENT"})).net).toBe(-30);
+    expect(filterCashMovements([sale,row],{...EMPTY_MOVEMENT_FILTERS,payment:"SERVICIOS_REMITO"})).toEqual([]);
+    expect(filterCashMovements([sale,row],{...EMPTY_MOVEMENT_FILTERS,payment:"UNATTRIBUTED"})).toEqual([row]);
   });
   it("separates expense media and excludes canceled items from displayed sums",()=>{
     const expenses=[{id:"a",description:"Flete Córdoba",category:"ENVIO",expense_kind:"CAJA",amount_total:25,cancelled_at:null},{id:"b",description:"Flete Córdoba",category:"ENVIO",expense_kind:"CUENTA_CORRIENTE",amount_total:50,cancelled_at:"2026-12-28"}] as CashExpenseRow[];

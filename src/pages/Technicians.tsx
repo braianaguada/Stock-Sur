@@ -1,3 +1,4 @@
+import { coverageLabel, materialCostLabel } from "@/features/stock/material-cost-coverage";
 import { WorkMaterialsPanel } from "@/features/service-jobs/components/WorkMaterialsPanel";
 import { ClearableSearchInput } from "@/components/common/ClearableSearchInput";
 import { TableEmptyState } from "@/components/common/TableEmptyState";
@@ -94,6 +95,7 @@ function MaterialRowsTable({ rows }: { rows: MaterialSummaryRow[] }) {
 
 export default function TechniciansPage() {
   const { currentCompany, user, companyRoleCodes, companyPermissionCodes } = useAuth();
+  const canViewStockCosts=Boolean(companyRoleCodes?.includes("admin")||companyPermissionCodes?.includes("stock.view"));
   const canReadMaterials = companyRoleCodes?.includes("admin") || (companyPermissionCodes?.includes("customers.view") && companyPermissionCodes?.includes("documents.view"));
   const preferences = tablePreferenceScope("technicians", currentCompany?.id, user?.id);
   const { toast } = useToast();
@@ -136,6 +138,8 @@ export default function TechniciansPage() {
   const materialControl = useTechnicianMaterialControl({
     companyId: currentCompany?.id,
     state: controlState,
+    canViewStockCosts,
+    actorId:user?.id,
   });
 
   const selectedMaterials = useMemo(
@@ -368,6 +372,7 @@ export default function TechniciansPage() {
             <MetricGrid>
               <MetricCard label="Valor documentos" value={materialControl.report.totals.commercialBalance} tone="info" />
               <MetricCard label="Valor neto materiales del período" value={materialControl.report.totals.materialBalance} />
+              {canViewStockCosts&&materialControl.actualMaterialCost&&<MetricCard label="Costo real neto del período" value={materialControl.costsLoading?"Consultando":materialControl.costsError?"Sin verificar":materialCostLabel(materialControl.actualMaterialCost)} helper={coverageLabel(materialControl.actualMaterialCost)} format="plain" tone={materialControl.actualMaterialCost.complete?"info":"warning"}/>}
               <MetricCard label="Remitos" value={materialControl.report.totals.remitos} format="plain" />
             </MetricGrid>
             <MetricGrid columns={3}>

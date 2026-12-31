@@ -31,6 +31,7 @@ export type MaterialControlLine = {
   unit_price: number;
   line_total: number;
   base_cost_snapshot: number | null;
+  base_cost_snapshot_known?: boolean|null;
 };
 
 export type MaterialControlTechnician = {
@@ -69,7 +70,8 @@ export type MaterialControlMovement = {
   materialValue: number;
   commercialTotal: number;
   estimatedCost: number;
-  grossMargin: number;
+  unknownCostLines?: number;
+  grossMargin: number|null;
   externalInvoiceNumber: string | null;
   originDocumentId: string | null;
   documentUrl: string;
@@ -94,7 +96,8 @@ export type TechnicianMaterialSummary = {
   costDeliveredValue: number;
   costReturnedValue: number;
   costNetValue: number;
-  grossMargin: number;
+  unknownCostLines?: number;
+  grossMargin: number|null;
   movements: MaterialControlMovement[];
 };
 
@@ -111,7 +114,8 @@ export type MaterialSummaryRow = {
   deliveredCost: number;
   returnedCost: number;
   netCost: number;
-  grossMargin: number;
+  unknownCostLines?: number;
+  grossMargin: number|null;
 };
 
 export type MaterialControlReport = {
@@ -129,7 +133,8 @@ export type MaterialControlReport = {
     costDeliveredValue: number;
     costReturnedValue: number;
     costNetValue: number;
-    grossMargin: number;
+    unknownCostLines?: number;
+    grossMargin: number|null;
     remitos: number;
     devoluciones: number;
     clients: number;
@@ -156,7 +161,8 @@ function estimateLineValue(line: MaterialControlLine) {
 }
 
 function estimateLineCost(line: MaterialControlLine) {
-  const baseCost = Number(line.base_cost_snapshot) || 0;
+  const baseCost = line.base_cost_snapshot == null ? null : Number(line.base_cost_snapshot);
+  if (baseCost===null||!Number.isFinite(baseCost)||baseCost<0||(baseCost===0&&line.base_cost_snapshot_known!==true)) return null;
   return (Number(line.quantity) || 0) * baseCost;
 }
 
@@ -200,7 +206,9 @@ export function buildMaterialControlReport(params: {
       const documentLines = linesByDocument.get(document.id) ?? [];
       const materialValue = documentLines.reduce((sum, line) => sum + estimateLineValue(line), 0);
       const commercialTotal = Number(document.total) || 0;
-      const estimatedCost = documentLines.reduce((sum, line) => sum + estimateLineCost(line), 0);
+      const costEntries=documentLines.map(estimateLineCost);
+      const estimatedCost = costEntries.reduce<number>((sum, cost) => sum + (cost??0), 0);
+      const unknownCostLines=costEntries.filter(cost=>cost===null).length+(documentLines.length?0:1);
       const documentLabel = formatDocumentNumber(document.point_of_sale, document.document_number);
 
       return {
@@ -224,7 +232,8 @@ export function buildMaterialControlReport(params: {
         materialValue,
         commercialTotal,
         estimatedCost,
-        grossMargin: commercialTotal - estimatedCost,
+        unknownCostLines,
+        grossMargin: unknownCostLines ? null : commercialTotal - estimatedCost,
         externalInvoiceNumber: document.external_invoice_number,
         originDocumentId: document.origin_document_id ?? document.source_document_id,
         documentUrl: getDocumentControlUrl(document.id),
@@ -290,7 +299,8 @@ export function buildMaterialControlReport(params: {
     summary.materialBalance = summary.materialDeliveredValue - summary.materialReturnedValue;
     summary.commercialBalance = summary.commercialDeliveredTotal - summary.commercialReturnedTotal;
     summary.costNetValue = summary.costDeliveredValue - summary.costReturnedValue;
-    summary.grossMargin = summary.commercialBalance - summary.costNetValue;
+    summary.unknownCostLines=(summary.unknownCostLines??0)+(movement.unknownCostLines??0);
+    summary.grossMargin = summary.unknownCostLines ? null : summary.commercialBalance - summary.costNetValue;
     summaryMap.set(movement.technicianId, summary);
 
     const currentMaterialMap = materialMapByTechnician.get(movement.technicianId) ?? new Map<string, MaterialSummaryRow>();
@@ -313,7 +323,9 @@ export function buildMaterialControlReport(params: {
       };
       const quantity = Number(line.quantity) || 0;
       const value = estimateLineValue(line);
-      const cost = estimateLineCost(line);
+      const knownCost = estimateLineCost(line);
+      const cost=knownCost??0;
+      if(knownCost===null) row.unknownCostLines=(row.unknownCostLines??0)+1;
       if (movement.documentType === "REMITO") {
         row.deliveredQuantity += quantity;
         row.deliveredValue += value;
@@ -326,7 +338,7 @@ export function buildMaterialControlReport(params: {
       row.netQuantity = row.deliveredQuantity - row.returnedQuantity;
       row.netValue = row.deliveredValue - row.returnedValue;
       row.netCost = row.deliveredCost - row.returnedCost;
-      row.grossMargin = row.netValue - row.netCost;
+      row.grossMargin = row.unknownCostLines ? null : row.netValue - row.netCost;
       currentMaterialMap.set(key, row);
     }
     materialMapByTechnician.set(movement.technicianId, currentMaterialMap);
@@ -383,7 +395,8 @@ export function buildMaterialControlReport(params: {
       costDeliveredValue,
       costReturnedValue,
       costNetValue,
-      grossMargin: commercialBalance - costNetValue,
+      unknownCostLines: activeMovements.reduce((sum,m)=>sum+(m.unknownCostLines??0),0),
+      grossMargin: activeMovements.some(m=>m.unknownCostLines) ? null : commercialBalance - costNetValue,
       remitos: activeMovements.filter((movement) => movement.documentType === "REMITO").length,
       devoluciones: activeMovements.filter((movement) => movement.documentType === "REMITO_DEVOLUCION").length,
       clients: new Set(activeMovements.map((movement) => movement.customerId ?? movement.customerName).filter(Boolean)).size,

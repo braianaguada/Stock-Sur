@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
-import { ArrowRight, ClipboardList, Eye, PackageCheck, PackagePlus, ShoppingCart, SlidersHorizontal, Send, Trash2, XCircle } from "lucide-react";
+import { ClipboardList, Eye, MoreHorizontal, PackageCheck, PackagePlus, ShoppingCart, SlidersHorizontal, Send, Trash2, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogActionGrid, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { ClearableSearchInput } from "@/components/common/ClearableSearchInput";
 import { MoneyCell, PrimaryCell, StatusBadge } from "@/components/common/VisualSystem";
@@ -36,7 +37,7 @@ export type PurchaseOrdersWorkspaceProps = {
   onCatalog: () => void;
   onCompare: () => void;
   templates?: ReactNode;
-  operations?: ReactNode;
+  operations?: Array<{ label: string; onSelect: () => void }>;
 };
 
 const statuses = {
@@ -88,12 +89,21 @@ export function PurchaseOrdersWorkspace({
   ],[canEdit,actionsBusy,onOpen,onAction,selectedOrderId]);
 
   return <div className="grid min-w-0 gap-3">
-    <PageHeader eyebrow="Compras" title="Órdenes de compra" description="Organizá pedidos, recepciones y seguimiento de proveedores." actions={<div className="flex flex-wrap gap-2">
-      {canEdit && <Button onClick={onNew}><ClipboardList className="mr-2 h-4 w-4"/>Nueva orden de compra</Button>}
-      {canReceive && <Button variant="outline" onClick={onDirect}><PackagePlus className="mr-2 h-4 w-4"/>Cargar compra directa</Button>}
-      <Button variant="outline" onClick={onCatalog}><ShoppingCart className="mr-2 h-4 w-4"/>Armar desde catálogos</Button>
-    </div>}/>
-    {operations&&<section className="grid gap-2 rounded-xl border bg-card p-3 lg:flex lg:items-center lg:justify-between"><div className="min-w-0"><h2 className="text-sm font-semibold">Operaciones de compra</h2><p className="text-xs text-muted-foreground">Conciliación de comprobantes y seguimiento por proveedor.</p></div><div className="flex flex-wrap gap-2">{operations}</div></section>}
+    <PageHeader eyebrow="Compras" title="Órdenes de compra" description="Organizá pedidos, recepciones y seguimiento de proveedores." actions={<>
+      {canEdit ? <Button onClick={onNew} aria-label="Nueva orden de compra"><ClipboardList className="h-4 w-4" aria-hidden="true"/><span className="sm:hidden">Nueva orden</span><span className="hidden sm:inline">Nueva orden de compra</span></Button> : <Button variant="outline" onClick={onCompare}>Comparar proveedores</Button>}
+      <Dialog>
+        <DialogTrigger asChild><Button variant="outline" aria-label="Más acciones de compras"><MoreHorizontal className="h-4 w-4" aria-hidden="true"/>Más acciones</Button></DialogTrigger>
+        <DialogContent variant="quick">
+          <DialogHeader><DialogTitle>Más acciones de compras</DialogTitle><DialogDescription>Catálogos, compras directas, comprobantes y otras operaciones según tus permisos.</DialogDescription></DialogHeader>
+          <DialogActionGrid className="[&_button]:min-h-11 sm:[&_button]:min-h-10">
+            {canReceive && <DialogClose asChild><Button variant="outline" onClick={onDirect}><PackagePlus className="h-4 w-4" aria-hidden="true"/>Cargar compra directa</Button></DialogClose>}
+            <DialogClose asChild><Button variant="outline" onClick={onCatalog}><ShoppingCart className="h-4 w-4" aria-hidden="true"/>Armar desde catálogos</Button></DialogClose>
+            {canEdit && <DialogClose asChild><Button variant="outline" onClick={onCompare}>Comparar proveedores</Button></DialogClose>}
+            {operations?.map(operation => <DialogClose key={operation.label} asChild><Button variant="outline" onClick={operation.onSelect}>{operation.label}</Button></DialogClose>)}
+          </DialogActionGrid>
+        </DialogContent>
+      </Dialog>
+    </>}/>
     <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
       {([{state:"DRAFT",label:"Borradores",sub:"Preparar pedido"},{state:"SENT",label:"Por recibir",sub:"Enviadas sin ingreso"},{state:"PARTIAL",label:"Recepción parcial",sub:"Con saldo pendiente"},{state:"COMPLETE",label:"Recibidas",sub:"Ingreso completo"}] as const).map(metric => {
         const enabled=healthy && (metric.state==="DRAFT"||receiptSchemaAvailable);
@@ -104,7 +114,7 @@ export function PurchaseOrdersWorkspace({
     </div>
     {!receiptSchemaAvailable && healthy && <p role="status" className="rounded-lg border bg-muted/40 p-3 text-sm">Recepciones vinculadas no disponibles en esta base. Las cantidades recibidas no se presuponen.</p>}
     <section className="grid min-w-0 gap-3 rounded-xl border bg-card p-3 xl:grid-cols-[minmax(220px,1fr)_minmax(0,2fr)] xl:items-center">
-      <div className="flex flex-wrap items-center justify-between gap-2 xl:justify-start"><div><h2 className="text-sm font-semibold">Importes del pedido</h2><p className="text-xs text-muted-foreground">Órdenes filtradas, salvo canceladas. No representa deuda ni stock recibido.</p></div><Button variant="outline" size="sm" onClick={onCompare}>Comparar proveedores<ArrowRight className="ml-1 h-4 w-4"/></Button></div>
+      <div className="flex flex-wrap items-center justify-between gap-2 xl:justify-start"><div><h2 className="text-sm font-semibold">Importes del pedido</h2><p className="text-xs text-muted-foreground">Órdenes filtradas, salvo canceladas. No representa deuda ni stock recibido.</p></div></div>
       <div className="grid grid-cols-2 gap-2">{(["ARS","USD"] as const).map(curr=><div key={curr} className="min-w-0 rounded-lg border bg-muted/20 p-3"><span className="block text-xs text-muted-foreground">{curr==="ARS"?"Pesos argentinos":"Dólares estadounidenses"}</span><span className="mt-1 block break-words text-base font-semibold tabular-nums sm:text-lg">{healthy&&!invalidRange&&totals[curr]!==undefined?money(curr,totals[curr]):"—"}</span></div>)}</div>
     </section>
     <FilterToolbar className="max-md:grid max-md:grid-cols-2">

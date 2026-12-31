@@ -14,6 +14,7 @@ export interface BasePriceRow {
   unit: string | null;
   previous_base_cost: number | null;
   base_cost: number;
+  cost_known?: boolean | null;
   cost_variation_pct: number | null;
   updated_at: string | null;
   updated_by: string | null;
@@ -49,6 +50,7 @@ export interface PriceListProductRow {
   unit: string | null;
   previous_base_cost: number | null;
   base_cost: number;
+  cost_known?: boolean | null;
   cost_variation_pct: number | null;
   calculated_price: number;
   final_price_override: number | null;
@@ -65,6 +67,7 @@ export interface PriceListSnapshot {
   price_list_id: string;
   item_id: string;
   base_cost: number;
+  cost_known?: boolean | null;
   calculated_price: number;
   final_price_override: number | null;
   manual_price_enabled: boolean;

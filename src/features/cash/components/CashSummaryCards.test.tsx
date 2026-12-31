@@ -1,5 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import { CashOverviewPanel } from "./CashSummaryCards";
+import { currency } from "@/lib/formatters";
 import type { CashSummary } from "../types";
 
 const summary: CashSummary = {
@@ -52,4 +53,12 @@ it("clearly labels stored closure figures separately from the day",()=>{
   render(<CashOverviewPanel summary={summary} closureCut="15/05/2026 17:00" />);
   expect(screen.getByText("Importes al corte del cierre")).toBeInTheDocument();
   expect(screen.getByText(/no incluye movimientos posteriores/)).toBeInTheDocument();
+});
+
+it("shows service sales and commercial returns as distinct amounts",()=>{
+  render(<CashOverviewPanel summary={{ ...summary, serviciosRemito: 750 }} returnTotal={-250}/>);
+  const services = screen.getAllByText("Servicios / remito (ventas)");
+  const returns = screen.getAllByText("Ajustes comerciales por devolución");
+  expect(services.every(el=>el.parentElement?.querySelector("[title]")?.getAttribute("title")===currency.format(1000))).toBe(true);
+  expect(returns.every(el=>el.parentElement?.querySelector("[title]")?.getAttribute("title")===currency.format(-250))).toBe(true);
 });

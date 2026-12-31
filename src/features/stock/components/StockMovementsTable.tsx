@@ -84,7 +84,7 @@ export function StockMovementsTable({
   ], [typeLabel, onView]);
 
   return (
-    <DataTable tableId="stock-movements" pattern="list" mobile={{primary:"item",labels:{created_at:"Fecha y hora",created_by_name:"Usuario",type:"Tipo",quantity:"Cantidad",reference:"Referencia"},wide:["reference"]}}
+    <DataTable tableId="stock-movements" pattern="list" mobile={{primary:"item",labels:{created_at:"Fecha y hora",created_by_name:"Usuario",type:"Tipo",quantity:"Cantidad",reference:"Referencia"},wide:["created_at","reference"]}}
       errorMessage={errorMessage} onRetry={onRetry}
       columns={columns}
       data={movements}

@@ -591,9 +591,9 @@ export default function ItemsPage() {
           eyebrow="Catálogo maestro"
           title="Ítems"
           actions={canManageCatalog && (
-            <><Button variant="outline" disabled={!hasPermission("stock.view")} onClick={()=>setNormalizationOpen(true)}>Normalizar catálogo</Button><Button data-ux-control="items.new" onClick={openCreate}>
-              <Plus className="mr-2 h-4 w-4" /> Nuevo ítem
-            </Button></>
+            <><Button data-ux-control="items.new" onClick={openCreate}>
+              <Plus className="h-4 w-4" aria-hidden="true"/> Nuevo ítem
+            </Button><Button variant="outline" aria-label="Normalizar catálogo" title="Normalizar catálogo" disabled={!hasPermission("stock.view")} onClick={()=>setNormalizationOpen(true)}><span className="sm:hidden">Normalizar</span><span className="hidden sm:inline">Normalizar catálogo</span></Button></>
           )}
           meta={(
             <div className="flex gap-2">
@@ -773,7 +773,7 @@ export default function ItemsPage() {
           runningSave.current = true;
           saveMutation.mutate(undefined, {onSettled: () => { runningSave.current = false; }});
         }}
-        initialOperations={!editingItem && <InitialOperationsFields companyId={currentCompany?.id ?? ""} form={form} onChange={setForm} canPrice={hasPermission("price_lists.edit") && hasPermission("price_lists.view")} rounding={priceRoundingConfig} />}
+        initialOperations={!editingItem && <InitialOperationsFields companyId={currentCompany?.id ?? ""} form={form} onChange={setForm} canPrice={hasPermission("price_lists.edit") && hasPermission("price_lists.view")} canCostStock={hasPermission("stock.edit")&&hasPermission("stock.view")} canSelectLotSupplier={hasPermission("suppliers.view")} rounding={priceRoundingConfig} />}
         onFormChange={setForm}
         onGenerateSku={() => setForm((prev) => ({ ...prev, sku: "" }))}
         onNewAliasChange={setNewAlias}

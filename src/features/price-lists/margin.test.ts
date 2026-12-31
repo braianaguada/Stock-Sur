@@ -31,6 +31,16 @@ describe("price-list margin helpers", () => {
     const summary = summarizePriceListMargins({ rows:[row({needs_recalculation:true}),row({item_id:"item-2"})],freightPct:10,taxPct:10,targetMarginPct:20,resolveOperationalPrice:r=>r.calculated_price });
     expect(summary.evaluableCount).toBe(1); expect(summary.missingCostCount).toBe(1);
   });
+  it("counts explicit zero cost against positive manual price but not an unknown default", () => {
+    const summary = summarizePriceListMargins({rows:[
+      row({base_cost:0,cost_known:true,manual_price_enabled:true,final_price_override:1210,needs_recalculation:true}),
+      row({base_cost:0,cost_known:false,manual_price_enabled:true,final_price_override:1210}),
+      row({base_cost:0,cost_known:true,calculated_price:0}),
+    ],freightPct:10,taxPct:21,targetMarginPct:30,resolveOperationalPrice:r=>r.final_price_override??r.calculated_price});
+    expect(summary).toMatchObject({evaluableCount:1,missingCostCount:2,averageMarginPct:100});
+    expect(calculateGrossMargin({baseCost:0,baseCostKnown:true,grossPrice:0,freightPct:10,taxPct:21})).toBeNull();
+    expect(calculateGrossMargin({baseCost:100,baseCostKnown:false,grossPrice:1210,freightPct:10,taxPct:21})).toBeNull();
+  });
   it("converts markup over cost into gross margin over net sales", () => {
     expect(markupToGrossMargin(20)).toBeCloseTo(16.6667, 3);
   });

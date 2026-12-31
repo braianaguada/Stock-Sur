@@ -1,3 +1,4 @@
+import { loadMaterialCostCoverage, type MaterialCostCoverage } from "@/features/stock/material-cost-coverage";
 import { useMemo } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getErrorMessage } from "@/lib/errors";
@@ -27,6 +28,7 @@ type ToastFn = (args: { title: string; description?: string; variant?: "default"
 export function useServiceJobs(params: {
   companyId: string | null;
   userId: string | null | undefined;
+  canViewStockCosts?: boolean;
   search: string;
   status: string;
   priority: string;
@@ -36,7 +38,7 @@ export function useServiceJobs(params: {
   to: string;
   toast: ToastFn;
 }) {
-  const { companyId, userId, search, status, priority, archived, technicianId, from, to, toast } = params;
+  const { companyId, userId, canViewStockCosts=false, search, status, priority, archived, technicianId, from, to, toast } = params;
   const qc = useQueryClient();
   const trimmedSearch = search.trim();
 
@@ -76,7 +78,7 @@ export function useServiceJobs(params: {
   });
 
   const jobsQuery = useQuery({
-    queryKey: queryKeys.serviceJobs.list(companyId, trimmedSearch, status, technicianId, from, to, priority, archived),
+    queryKey: [...queryKeys.serviceJobs.list(companyId, trimmedSearch, status, technicianId, from, to, priority, archived), "costs", canViewStockCosts, userId],
     enabled: Boolean(companyId),
     queryFn: async () => {
       const jobs = await fetchAllPages(() => {
@@ -138,20 +140,22 @@ export function useServiceJobs(params: {
         const linesData = await fetchAllPagesByChunks(remitoIds, (ids) =>
           serviceDb
             .from("document_lines")
-            .select("id, document_id, quantity, base_cost_snapshot")
+            .select("id, document_id")
             .in("document_id", ids)
             .order("document_id")
             .order("id"),
-        ) as { document_id: string; quantity: number | string | null; base_cost_snapshot: number | string | null }[];
+        ) as { document_id: string }[];
         for (const line of linesData) {
           const documentId = String(line.document_id);
           const current = lineStatsByDocument.get(documentId) ?? { lineCount: 0, estimatedCost: 0 };
           current.lineCount += 1;
-          current.estimatedCost += (Number(line.quantity) || 0) * (Number(line.base_cost_snapshot) || 0);
           lineStatsByDocument.set(documentId, current);
         }
       }
 
+      let coverage:MaterialCostCoverage[]|undefined;
+      if(canViewStockCosts) try { coverage=await loadMaterialCostCoverage(companyId!,remitos.filter(r=>r.status==="EMITIDO").map(r=>r.id),true); } catch { /* Unknown, never fabricate a cost. */ }
+      const byDocument=new Map((coverage??[]).map(row=>[row.document_id,row]));
       return {
         jobs,
         services,
@@ -160,7 +164,8 @@ export function useServiceJobs(params: {
           ...remito,
           total: Number(remito.total) || 0,
           lineCount: lineStatsByDocument.get(remito.id)?.lineCount ?? 0,
-          estimatedCost: lineStatsByDocument.get(remito.id)?.estimatedCost ?? 0,
+          estimatedCost: 0, // legacy field, no catalog cost used as real acquisition cost
+          costCoverage: byDocument.get(remito.id),
         })),
       };
     },

@@ -15,7 +15,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { splitDocumentIncludedVat } from "../lib/included-vat";
 import { PRICING_MODE_LABEL } from "@/features/documents/constants";
-import { DocumentProductPicker, canPickDocumentItem, type DocumentPickerItem } from "./DocumentProductPicker";
+import { DocumentProductPicker } from "./DocumentProductPicker";
+import { canPickDocumentItem, type DocumentPickerItem } from "../lib/documentProductPicker";
 import type {
   DocumentFormState,
   DocumentDraftSubmissionIntent,
@@ -87,6 +88,8 @@ interface DocumentsEditorDialogProps {
   stockError?: unknown;
   onRetryStock?: () => void;
   combos: ComboOption[];
+  combosUnavailable?: boolean;
+  onRetryCombos?: () => void;
   onPriceListChange: (priceListId: string) => void;
   onAddItem: (itemId: string) => void;
   onLinkManualLine?: (index: number, itemId: string) => boolean;
@@ -178,7 +181,7 @@ export function DocumentsEditorDialog({
   onRetryAliases,
   stockError,
   onRetryStock,
-  combos,
+  combos, combosUnavailable, onRetryCombos,
   onPriceListChange,
   onAddItem,
   onLinkManualLine,
@@ -732,6 +735,9 @@ export function DocumentsEditorDialog({
               {documentForm.price_list_id ? <Button type="button" disabled={isSubmitting || priceDataLoading} className="min-h-11 sm:min-h-9" onClick={()=>{setShowCatalog(true);searchRef.current?.querySelector("input")?.focus();}}><Plus className="mr-2 h-4 w-4"/> Del catálogo</Button>:null}
             </div>
             {isBudget && !documentForm.price_list_id ? <p className="text-xs text-muted-foreground">Sin lista: completá la descripción, unidad, cantidad y precio. Seleccioná una lista para buscar productos del catálogo.</p> : null}
+            {combosUnavailable && documentForm.price_list_id && itemSearch.trim() && linkingManualIndex === null && (
+              <div role="alert" className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">No se pudo confirmar el catálogo de combos. <Button variant="outline" type="button" size="sm" onClick={onRetryCombos}>Reintentar combos</Button></div>
+            )}
             {filteredCombos.length > 0 ? (
               <div className="max-h-40 overflow-y-auto space-y-1 rounded-xl border border-border/70 bg-background/70 p-2">
                 <p className="px-1 text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">Combos</p>
@@ -983,7 +989,7 @@ export function DocumentsEditorDialog({
                         <SelectTrigger aria-label={`Modo de precio de ${line.description}`} className="h-9 text-sm"><SelectValue /></SelectTrigger>
                         <SelectContent>
                           <SelectItem value="LIST_PRICE">{PRICING_MODE_LABEL.LIST_PRICE}</SelectItem>
-                          <SelectItem value="MANUAL_MARGIN">{PRICING_MODE_LABEL.MANUAL_MARGIN}</SelectItem>
+                          <SelectItem value="MANUAL_MARGIN" disabled={line.base_cost_snapshot == null || !Number.isFinite(line.base_cost_snapshot)}>{PRICING_MODE_LABEL.MANUAL_MARGIN}</SelectItem>
                           <SelectItem value="MANUAL_PRICE">{PRICING_MODE_LABEL.MANUAL_PRICE}</SelectItem>
                         </SelectContent>
                       </Select>}

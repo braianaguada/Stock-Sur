@@ -1740,6 +1740,7 @@ export type Database = {
       item_pricing_base: {
         Row: {
           base_cost: number
+          cost_known: boolean
           company_id: string
           item_id: string
           updated_at: string
@@ -1747,6 +1748,7 @@ export type Database = {
         }
         Insert: {
           base_cost?: number
+          cost_known?: boolean
           company_id: string
           item_id: string
           updated_at?: string
@@ -1754,6 +1756,7 @@ export type Database = {
         }
         Update: {
           base_cost?: number
+          cost_known?: boolean
           company_id?: string
           item_id?: string
           updated_at?: string
@@ -3066,6 +3069,8 @@ export type Database = {
       list_item_purchase_price_history: { Args: { p_company_id: string; p_item_id: string; p_price_list_id: string; p_days?: number; p_limit?: number }; Returns: Json };
       list_item_purchase_lot_sources: { Args: { p_company_id: string; p_item_id: string }; Returns: Json };
       get_stock_purchase_valuation: { Args: { p_company_id: string }; Returns: Json };
+      stock_entry_capabilities: { Args: { p_company_id: string }; Returns: Json };
+      get_document_material_cost_coverage: { Args: { p_company_id: string; p_document_ids: string[]; p_include_returns?: boolean }; Returns: Json };
       ux_analytics_can_manage: { Args: { p_company_id: string }; Returns: boolean };
       ux_analytics_state: { Args: { p_company_id: string }; Returns: Json };
       ux_analytics_set_enabled: { Args: { p_company_id: string; p_enabled: boolean }; Returns: Json };
@@ -3095,6 +3100,10 @@ export type Database = {
       revoke_document_share_link: { Args: { p_token: string }; Returns: undefined };
       list_users_with_access: { Args: Record<PropertyKey, never>; Returns: { user_id: string; email: string | null; full_name: string | null; global_roles: string[]; companies: Json }[] };
       upsert_product_combo_with_lines: { Args: { p_company_id: string; p_combo_id?: string | null; p_name?: string | null; p_description?: string | null; p_is_active?: boolean; p_lines?: Json }; Returns: string };
+      upsert_product_combo_with_lines_v2: { Args: { p_company_id: string; p_combo_id: string | null; p_name: string; p_description: string | null; p_is_active: boolean; p_lines: Json; p_expected_updated_at: string | null; p_expected_line_ids: string[] }; Returns: string };
+      set_product_combo_active_v2: { Args: { p_company_id: string; p_combo_id: string; p_is_active: boolean; p_expected_updated_at: string }; Returns: string };
+      get_product_combo_catalog_v2: { Args: { p_company_id: string; p_include_inactive: boolean }; Returns: Json };
+      create_product_combo_atomic_v3: { Args: { p_company_id: string; p_request_id: string; p_name: string; p_description: string | null; p_is_active: boolean; p_lines: Json; p_cancel_if_missing: boolean }; Returns: Json };
 
       get_stock_overview: { Args: { p_company_id: string }; Returns: Json }
       list_stock_cost_lots: { Args: { p_company_id: string; p_item_id: string }; Returns: Json }
@@ -3197,6 +3206,18 @@ export type Database = {
       apply_reviewed_item_normalization: { Args: { p_company_id: string; p_operation_id: string; p_rows: Json }; Returns: Json }
       list_item_normalization_events: { Args: { p_company_id: string; p_page?: number; p_page_size?: number }; Returns: Json }
       revert_item_normalization: { Args: { p_company_id: string; p_event_id: string; p_expected_updated_at: string }; Returns: Json }
+      register_cash_expense_atomic: {
+        Args: { p_company_id: string; p_operation_id: string; p_business_date: string; p_expense_kind: Database["public"]["Enums"]["cash_expense_kind"]; p_category: string; p_amount: number; p_description: string; p_has_receipt: boolean; p_receipt_reference: string | null; p_notes: string | null }
+        Returns: Json
+      }
+      verify_cash_expense_attempt: {
+        Args: { p_company_id: string; p_operation_id: string }
+        Returns: Json
+      }
+      register_manual_stock_movement_atomic: {
+        Args: { p_company_id: string; p_item_id: string; p_operation_id: string; p_type: Database["public"]["Enums"]["movement_type"]; p_quantity: number; p_reference: string | null; p_unit_cost_ars: number | null; p_purchase_supplier: string | null }
+        Returns: Database["public"]["Tables"]["stock_movements"]["Row"]
+      }
       register_item_stock_entry_atomic: {
         Args: { p_company_id: string; p_item_id: string; p_operation_id: string; p_quantity: number }
         Returns: Database["public"]["Tables"]["stock_movements"]["Row"]
